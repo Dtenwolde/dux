@@ -182,6 +182,36 @@ import DuckDBEngineMock
         await instance.close()
     }
 
+    @Test func whatIsExpandedStaysWithItsRowInAnotherOrder() async throws {
+        let engine = MockEngine()
+        let instance = try await engine.open(.memory, options: InstanceOptions())
+        let session = try instance.newSession()
+        guard case .result(let result) = await session.run("SELECT * FROM events", onProgress: nil).status else {
+            Issue.record("Expected a result")
+            return
+        }
+        let grid = InlineNestedGrid(handle: result)
+        let value = NestedValuesOnOneLine.fields([("a", .null), ("b", .null)])
+        grid.toggleRoot(GridCell(row: 2, column: 0), value: value, isPartial: false)
+        #expect(grid.lineCount(row: 2) == 2 && grid.extraLineCount == 2)
+        // The rows the other way round, as far as their pages are there: row 2 of the result now lies at place 7.
+        var known = [7: 2, 2: 7]
+        grid.rowID = { known[$0] }
+        grid.show(result)
+        #expect(grid.isExpanded(GridCell(row: 7, column: 0)) && !grid.isExpanded(GridCell(row: 2, column: 0)))
+        #expect(grid.lineCount(row: 7) == 2 && grid.lineCount(row: 2) == 0 && grid.lineCount(row: 3) == 0 && grid.extraLineCount == 2)
+        #expect(grid.lines(GridCell(row: 7, column: 0)).map(\.label.plainText) == ["a", "b"])
+        // A row whose page is not there cannot be expanded: it is not known which row it is.
+        grid.toggleRoot(GridCell(row: 4, column: 0), value: value, isPartial: false)
+        #expect(grid.extraLineCount == 2)
+        known[4] = 5
+        var changes: [GridCell?] = []
+        grid.onChange = { changes.append($0) }
+        grid.toggleRoot(GridCell(row: 7, column: 0), value: value, isPartial: false)
+        #expect(grid.extraLineCount == 0 && changes == [GridCell(row: 7, column: 0)])
+        await instance.close()
+    }
+
     @Test func copiedPathsReadTheSelectedJSONAndVariantMembers() async throws {
         let scratch = try QAScratch()
         let window = try await scratch.window()

@@ -149,18 +149,17 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         slot = new
         handle = newHandle
         focusedChild = nil
-        inlineGrid = newHandle.map { InlineNestedGrid(handle: $0) }
-        inlineGrid?.onChange = { [weak self] cell in
-            guard let self else { return }
-            if self.selection?.focus == cell, let child = self.focusedChild, child >= (self.inlineGrid?.lines(cell).count ?? 0) { self.focusedChild = nil }
-            self.fitExpandedColumn(at: cell)
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0
-                self.tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: cell.row))
+        if new === slot, let newHandle, let inlineGrid {
+            // The same result in another order: what is expanded stays with its rows.
+            inlineGrid.show(newHandle)
+        } else {
+            inlineGrid = newHandle.map { InlineNestedGrid(handle: $0) }
+            inlineGrid?.rowID = { [weak self] row in
+                guard let self else { return nil }
+                // (In the result's own order a row is known by its place, before its page is there.)
+                return self.cache?.rowID(row: row) ?? (self.handle === self.slot?.base ? row : nil)
             }
-            self.configureRow(cell.row)
-            self.wantVisibleRows()
-            self.onExpansionChange?()
+            inlineGrid?.onChange = { [weak self] cell in self?.expansionChanged(at: cell) }
         }
         if let newHandle {
             let cache = ResultPageCache(handle: newHandle)
@@ -347,6 +346,8 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
             }
             applyKeptOrigin()
         }
+        // (In another order a row is known when its page is there: only now is it known which of these are expanded.)
+        if let inlineGrid, inlineGrid.extraLineCount > 0, handle !== slot?.base { noteHeights(of: rows) }
         // Every row that has a view, in sight or not: a grid inside something that scrolls (an answer with several
         // tables) has rows that were made while they were out of sight, and they are not made again when the outer
         // view brings them in. Left to the rows in sight, those stayed placeholders for good.
@@ -737,6 +738,8 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         userSized.insert(tableView.tableColumns[column + 1].identifier)
     }
     /// As a click and a shift-click.
+    func heightForChecks(ofRow row: Int) -> CGFloat { tableView.rect(ofRow: row).height }
+
     func selectForChecks(_ new: GridSelection) { selection = new.clamped(rowCount: rowCount, columnCount: columnCount) }
 
     /// For screenshots and tests: scrolls so that `row` is the first visible one.
@@ -844,6 +847,28 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
     }
 
     // MARK: nested values
+
+    /// A value was expanded or collapsed, or the lines of one arrived. Without a cell it is not known where
+    /// (the order changed meanwhile): the rows on screen are measured again.
+    private func expansionChanged(at cell: GridCell?) {
+        let rows = cell.map { $0.row..<($0.row + 1) } ?? visibleRows
+        if let cell {
+            if selection?.focus == cell, let child = focusedChild, child >= (inlineGrid?.lines(cell).count ?? 0) { focusedChild = nil }
+            fitExpandedColumn(at: cell)
+        }
+        noteHeights(of: rows)
+        for row in rows { configureRow(row) }
+        wantVisibleRows()
+        onExpansionChange?()
+    }
+
+    private func noteHeights(of rows: Range<Int>) {
+        guard !rows.isEmpty else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: rows))
+        }
+    }
 
     private func fitExpandedColumn(at cell: GridCell) {
         guard let lines = inlineGrid?.lines(cell), !lines.isEmpty,

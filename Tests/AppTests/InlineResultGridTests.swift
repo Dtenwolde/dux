@@ -83,4 +83,54 @@ import Workbench
         grid.show(nil)
         await instance.close()
     }
+
+    @Test func anotherOrderKeepsWhatIsExpandedWithItsRow() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let engine = try LocalEngine(configuration: .init(resultStoreDirectory: directory.appendingPathComponent("results"), threads: 2))
+        let instance = try await engine.open(.memory, options: .init(autoinstallExtensions: false))
+        let session = try instance.newSession()
+        guard case .result(let result) = await session.run("SELECT i AS id, {'items': [i, i + 1], 'price': 1.50} AS payload FROM range(3) r(i)", onProgress: nil).status else {
+            Issue.record("Expected a query result")
+            await instance.close()
+            return
+        }
+        _ = NSApplication.shared
+        let grid = ResultGridViewController()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentViewController = grid
+        window.setFrameOrigin(NSPoint(x: -30_000, y: -30_000))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        let slot = ResultSlot(result)
+        grid.show(slot)
+        grid.view.layoutSubtreeIfNeeded()
+        func loaded() async throws {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while grid.cache?.isLoaded(row: 0) != true && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            grid.view.layoutSubtreeIfNeeded()
+        }
+        try await loaded()
+        let collapsed = grid.heightForChecks(ofRow: 0)
+        #expect(grid.toggleExpansion(at: GridCell(row: 0, column: 1)))
+        let open = grid.heightForChecks(ofRow: 0)
+        #expect(open > collapsed && grid.heightForChecks(ofRow: 2) == collapsed)
+
+        // Descending by id: the first row of the result is the last one on screen, and still open.
+        await slot.toggleSort(column: 0)
+        await slot.toggleSort(column: 0)
+        grid.show(slot)
+        try await loaded()
+        #expect(grid.cache?.text(row: 2, column: 0) == .some("0"))
+        #expect(grid.heightForChecks(ofRow: 2) == open && grid.heightForChecks(ofRow: 0) == collapsed)
+        #expect(grid.displayedLineCount == 5)
+        // Collapsed where it now lies, it is collapsed in the first order too.
+        #expect(grid.toggleExpansion(at: GridCell(row: 2, column: 1)))
+        await slot.toggleSort(column: 0)
+        grid.show(slot)
+        try await loaded()
+        #expect((0..<3).allSatisfy { grid.heightForChecks(ofRow: $0) == collapsed } && grid.displayedLineCount == 3)
+        grid.show(nil)
+        await instance.close()
+    }
 }

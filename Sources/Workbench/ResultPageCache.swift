@@ -77,6 +77,12 @@ public final class ResultPageCache {
         return page.nested(row: row - page.offset, column: column)
     }
 
+    /// Which row of the result the row at this place is (`ResultPage.rowID`), if its page is here.
+    public func rowID(row: Int) -> Int? {
+        guard row >= 0, row < rowCount, let page = pages[row / pageSize] else { return nil }
+        return page.rowID(row: row - page.offset)
+    }
+
     /// The page carries only the beginning of this cell's text (`ResultPage.isCut`): mark it,
     /// and ask the result for the whole value when it is wanted.
     public func isCut(row: Int, column: Int) -> Bool {
