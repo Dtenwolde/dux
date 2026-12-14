@@ -14,9 +14,11 @@ import Workbench
 
 extension Core {
     /// What of the Mac's window this one has, where a setting or a command waits for it: `WindowsFeature.present`
-    /// in Workbench is the one place to say so when a part arrives (the editor's live preview, its completion and
-    /// documentation). The updater is there: its line in Settings is the row `SUEnableAutomaticChecks` of General
-    /// and its command `app.updates`; the window fills both with the updater's own controls.
+    /// in Workbench is the one place to say so when a part arrives. The editor's live preview and its
+    /// documentation are there: their lines in Settings are the editor's own settings (`Editing` reads the same
+    /// preferences), and Live Preview in the menu is the editor's Live button. The updater is there: its line in
+    /// Settings is the row `SUEnableAutomaticChecks` of General and its command `app.updates`; the window fills
+    /// both with the updater's own controls.
     static let features = WindowsFeature.present
     static let platform = AppPlatform.windows(features)
 
@@ -37,9 +39,11 @@ extension Core {
         let outline = Core.outline
         var checked: [String] = ["view.appearance." + outline.app.appearance.rawValue, mode == "ask" ? "view.ask" : mode == "terminal" ? "view.terminal" : "view.editor"]
         if outline.ask.hidesQueryLog { checked.append("view.hideQueryLog") }
+        if outline.workbench.livePreview { checked.append("query.livePreview") }
         var disabled: [String] = ["duckdb.version"]
         if mode != "sql" {
-            disabled += ["query.run", "query.runAll", "query.cancel", "query.format", "query.formatAll", "query.selectStatement", "query.renameTab", "query.nextTab", "query.previousTab",
+            disabled += ["query.run", "query.runAll", "query.cancel", "query.livePreview", "query.format", "query.formatAll", "query.selectStatement",
+                         "query.rename", "query.definition", "query.applyFix", "query.renameTab", "query.nextTab", "query.previousTab",
                          "file.closeTab", "edit.find", "edit.replace", "view.bigger", "view.smaller", "view.defaultSize"]
         } else {
             if model.tabs.count < 2 { disabled += ["query.nextTab", "query.previousTab", "file.closeTab"] }
@@ -74,6 +78,11 @@ extension Core {
             model.rename(tab, to: title)
         case "view.hideQueryLog":
             Core.outline.ask.hidesQueryLog.toggle()
+        case "query.livePreview":
+            // (The same setting as the editor's Live button and the line in Settings.)
+            guard mode == "sql" else { return ["done": false] }
+            Core.outline.workbench.livePreview.toggle()
+            editorSettingsChanged()
         default:
             return ["done": false]
         }
@@ -126,6 +135,7 @@ extension Core {
             return ["panes": panes, "title": "Settings", "version": aboutState()["line"] ?? ""]
         case "settingSet":
             let done = Core.outline.set(text("key"), to: text("value"))
+            editorSettingsChanged()
             changed()
             return ["done": done]
         case "settingsAction":
@@ -247,6 +257,8 @@ enum WindowsHelp {
             "chart.rows": Words.count(AskCharts.maxRows),
             "archive.files": Words.count(archive.files),
             "archive.size": ByteText.size(archive.bytes),
+            "preview.rows": Words.count(WorkbenchSettings.defaultPreviewRowLimit),
+            "preview.time": SettingsOutline.title(timeBudget: WorkbenchSettings.defaultPreviewTimeBudget),
             "text.default": String(Int(AppSettings.defaultFontSize)),
             "text.smallest": String(Int(AppSettings.fontSizes.lowerBound)),
             "text.largest": String(Int(AppSettings.fontSizes.upperBound)),

@@ -492,9 +492,10 @@ internal sealed class SqlEditor : UserControl
         {
             case VirtualKey.Space when control && !shift: e.Handled = true; Core.Call("completionToggle", Selection()); Assist(); break;
             case VirtualKey.Enter when alt && !shift: case (VirtualKey)190 when control && !shift: e.Handled = true; ApplyFix(); break;      // Alt+Enter, Ctrl+.
-            case VirtualKey.F1 when !control && !alt: e.Handled = true; rest.Stop(); cardFromPointer = false; Core.Call("hover", ("at", Box.SelectionStart), ("asked", true)); break;
+            // (F1 alone is the app's help, as everywhere in the window; with Shift it asks what this is.)
+            case VirtualKey.F1 when shift && !control && !alt: e.Handled = true; rest.Stop(); cardFromPointer = false; Core.Call("hover", ("at", Box.SelectionStart), ("asked", true)); break;
             case VirtualKey.F2 when !control && !alt: e.Handled = true; Rename(); break;
-            case VirtualKey.F12 when !control && !alt: e.Handled = true; Go(Core.Call("definition", Selection()), select: true); break;
+            case VirtualKey.F12 when !control && !alt: e.Handled = true; GoToDefinition(); break;
             case (VirtualKey)220 when control && shift: e.Handled = true; Go(Core.Call("bracket", Selection()), select: false); break;    // Ctrl+Shift+\
             case VirtualKey.Right when alt && shift: case VirtualKey.Left when alt && shift:
                 e.Handled = true;
@@ -558,6 +559,9 @@ internal sealed class SqlEditor : UserControl
     {
         if (Core.Call("fix", Selection().Append(("apply", (object?)true)).ToArray()).Part("edit") is JsonElement edit) Apply(edit, "command", "");
     }
+
+    /// <summary>Go to Definition: where the name under the cursor is defined in its statement.</summary>
+    public void GoToDefinition() => Go(Core.Call("definition", Selection()), select: true);
 
     /// <summary>To a place the core names: where a name is defined (selected), a bracket's partner.</summary>
     private void Go(JsonElement place, bool select)

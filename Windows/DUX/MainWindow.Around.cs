@@ -149,7 +149,7 @@ public sealed partial class MainWindow
                 }
                 var title = titles?.Text(id) is { Length: > 0 } now ? now : item.Text("title");
                 // (A command that is on or off shows which: the appearance, the mode, the query log.)
-                var ticks = id.StartsWith("view.appearance.") || id is "view.ask" or "view.editor" or "view.terminal" or "view.hideQueryLog";
+                var ticks = id.StartsWith("view.appearance.") || id is "view.ask" or "view.editor" or "view.terminal" or "view.hideQueryLog" or "query.livePreview";
                 MenuFlyoutItem entry = ticks ? new ToggleMenuFlyoutItem { IsChecked = ticked.Contains(id) } : new MenuFlyoutItem();
                 entry.Text = title;
                 entry.IsEnabled = !grey.Contains(id) && (page == null || WorksOverPage(id));
@@ -196,7 +196,7 @@ public sealed partial class MainWindow
                 Core.Call("command", ("id", id));
                 if (mode == "ask") askPane.FocusInput(); else editor.FocusBox();
                 break;
-            case "file.newTerminalWindow": case "file.reopenTab": case "view.hideQueryLog": case "query.nextTab": case "query.previousTab":
+            case "file.newTerminalWindow": case "file.reopenTab": case "view.hideQueryLog": case "query.nextTab": case "query.previousTab": case "query.livePreview":
                 Core.Call("command", ("id", id));
                 break;
             case "file.open": ChooseFile(); break;
@@ -218,6 +218,9 @@ public sealed partial class MainWindow
             case "query.format": editor.Format(false); editor.FocusBox(); break;
             case "query.formatAll": editor.Format(true); editor.FocusBox(); break;
             case "query.selectStatement": SelectStatement(); break;
+            case "query.rename": if (mode == "sql") { editor.FocusBox(); editor.Rename(); } break;
+            case "query.definition": if (mode == "sql") { editor.FocusBox(); editor.GoToDefinition(); } break;
+            case "query.applyFix": if (mode == "sql") { editor.FocusBox(); editor.ApplyFix(); } break;
             case "query.renameTab": RenameTab(); break;
             case "view.ask": SwitchTo("ask"); break;
             case "view.editor": SwitchTo("sql"); break;

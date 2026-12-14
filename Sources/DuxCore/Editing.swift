@@ -138,6 +138,13 @@ final class Editing {
 }
 
 extension Core {
+    /// A setting of the editor's was changed outside it (Settings, the menu): the selected tab's editor goes by it
+    /// at once, not at its next key.
+    func editorSettingsChanged() {
+        guard let tab = model.selectedTab else { return }
+        _ = editing.assistant(of: tab, core: self)
+    }
+
     private static func json(_ edit: TextEdit?) -> [String: Any] {
         guard let edit else { return [:] }
         return ["edit": ["start": edit.range.location, "length": edit.range.length, "text": edit.replacement,
@@ -209,6 +216,7 @@ extension Core {
         }
         if name == "editorSet" {
             editing.set(command)
+            editorSettingsChanged()
             changed()
             return [:]
         }

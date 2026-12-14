@@ -205,7 +205,7 @@ public sealed partial class MainWindow : Window
         RunPendingButton.Visibility = pending.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var live = Core.Call("state").Part("editor")!.Value.Flag("livePreview");
         if (LiveToggle.IsChecked != live) LiveToggle.IsChecked = live;
-        ToolTipService.SetToolTip(LiveToggle, live ? "Live Preview is on: queries are previewed as you type" : "Live Preview is off: queries run with Ctrl+Enter only");
+        ToolTipService.SetToolTip(LiveToggle, live ? "Live Preview is on: queries are previewed as you type (Ctrl+Shift+L)" : "Live Preview is off: queries run with Ctrl+Enter only (Ctrl+Shift+L)");
         // (While a newer text is previewed, or it is wrong, the last result stays, dimmed.)
         sqlGrid.Opacity = sql.Flag("dimmed") ? 0.55 : 1;
         var body = sql.Text("body");

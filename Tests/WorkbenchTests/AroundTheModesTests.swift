@@ -27,7 +27,7 @@ private let windowsSources: String = {
 /// Figures as the core gives them on Windows (Sources/DuxCore/AroundCore.swift), with stand-ins: this test is
 /// about the pages naming only what is given, not about the numbers.
 private let figureNames = ["app", "version", "issues", "model.name", "model.download", "model.memory", "model.source", "model.licence", "model.minimum", "model.folder",
-                           "ask.seconds", "ask.statement-seconds", "chart.rows", "archive.files", "archive.size", "text.default", "text.smallest", "text.largest",
+                           "ask.seconds", "ask.statement-seconds", "chart.rows", "archive.files", "archive.size", "preview.rows", "preview.time", "text.default", "text.smallest", "text.largest",
                            "folder.support", "folder.caches", "duckdb.version", "model.larger", "model.small.name", "model.small.download"]
 
 private let windowsPages: [HelpTopic: HelpDocument] = {
@@ -90,8 +90,31 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(mac.leftOut().isEmpty)
         for pane in SettingsPane.allCases { #expect(mac.rows(for: pane) == mac.allRows(for: pane)) }
         let later = SettingsOutline(store: MemoryDefaults(), platform: .windows([.livePreview, .editorHelp, .updates]))
-        #expect(later.rows(for: .editor).count == mac.rows(for: .editor).count)
+        // (All but the markers of a statement's parts, which the window for Windows does not draw.)
+        #expect(later.rows(for: .editor).map(\.key) == mac.rows(for: .editor).map(\.key).filter { $0 != WorkbenchSettings.Key.showPreviewMarkers })
         #expect(later.rows(for: .general).last?.key == SettingsOutline.updatesKey && later.rows(for: .general).last?.control == .place)
+    }
+
+    @Test func theEditorsPreviewAndItsHelpHaveTheirLinesOnWindows() {
+        // What the window for Windows has today: the live preview with its rows, its time and the remote files,
+        // the card of a name and the signature. The markers of a statement's parts are not there, and say why.
+        let store = MemoryDefaults()
+        let outline = SettingsOutline(store: store, platform: .windows(WindowsFeature.present))
+        #expect(outline.rows(for: .editor).map(\.title) == ["Preview queries while typing", "Rows of a live preview", "Time budget of a live preview", "Preview remote files while typing:",
+                                                            "Format SQL", "Keywords:", "Format pasted statements", "Show documentation when the pointer rests on a name",
+                                                            "Show a function’s signature while typing its arguments", "Close brackets and quotes automatically"])
+        #expect(outline.rows(for: .general).last?.key == SettingsOutline.updatesKey)
+        let out = outline.leftOut()
+        #expect(out.contains { $0.row.key == WorkbenchSettings.Key.showPreviewMarkers && $0.why.contains("not built on Windows yet") })
+        #expect(!out.contains { $0.row.key == WorkbenchSettings.Key.livePreview || $0.row.key == WorkbenchSettings.Key.signatureHelp })
+        // They are the settings the editor reads, under the Mac's names; the lines under the preview rest without it.
+        #expect(outline.set(WorkbenchSettings.Key.livePreview, to: "false") && !WorkbenchSettings(store: store).livePreview)
+        #expect(outline.rows(for: .editor)[1].isEnabled == false && outline.rows(for: .editor)[3].isEnabled == false)
+        #expect(outline.set(WorkbenchSettings.Key.previewRowLimit, to: "100") && WorkbenchSettings(store: store).previewPolicy.rowLimit == 100)
+        #expect(outline.set(WorkbenchSettings.Key.remotePreviews, to: "off") && WorkbenchSettings(store: store).previewPolicy.remotePreviews == .off)
+        #expect(outline.set(WorkbenchSettings.Key.signatureHelp, to: "false") && !WorkbenchSettings(store: store).showSignatureHelp)
+        #expect(outline.set(WorkbenchSettings.Key.hoverDocumentation, to: "false") && !WorkbenchSettings(store: store).showHoverDocumentation)
+        #expect(!outline.set(WorkbenchSettings.Key.showPreviewMarkers, to: "false"))
     }
 
     @Test func theLinesAsValuesSayTheComputerNotTheMac() throws {
@@ -123,6 +146,15 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         // And the ones that are usual on Windows.
         #expect(keys("app.settings") == ["Ctrl+,"] && keys("help.help") == ["F1"] && keys("file.open") == ["Ctrl+O"] && keys("file.newWindow") == ["Ctrl+N"] && keys("file.closeTab") == ["Ctrl+W"])
         #expect(keys("edit.redo") == ["Ctrl+Y"] && keys("edit.replace") == ["Ctrl+H"] && keys("view.fullScreen") == ["F11"] && keys("query.nextTab") == ["Ctrl+Tab"])
+        // The editor's helps: the menu names the editor's own keys and listens for Live Preview itself. F1 is the
+        // help's alone; what a name is, is asked with Shift+F1, which no command may take.
+        #expect(keys("query.livePreview") == ["Ctrl+Shift+L"] && keys("query.rename") == ["F2"] && keys("query.definition") == ["F12"] && keys("query.applyFix") == ["Alt+Enter", "Ctrl+."])
+        #expect(!AppCommands.editorKeys.contains("F1") && AppCommands.editorKeys.contains("Shift+F1"))
+        for id in ["query.rename", "query.definition", "query.applyFix"] {
+            guard case .menu(_, let listens)? = AppCommands.command(id)?.windows else { Issue.record("\(id) is not in the menu"); continue }
+            #expect(!listens)
+        }
+        for key in ["F2", "F12", "Alt+Enter", "Ctrl+.", "Ctrl+Shift+\\", "Shift+Alt+Right", "Shift+Alt+Left", "Shift+Alt+Down", "Shift+Alt+Up"] { #expect(AppCommands.editorKeys.contains(key), "\(key)") }
     }
 
     @Test func everyCommandOfTheMacIsInTheMenuOrSaysWhyNot() {
