@@ -79,6 +79,65 @@ are `EditorPalette` (the Mac's palette; a test holds the two together).
 No key is Ctrl+Alt with a letter: that is AltGr, which types characters on many keyboards. The Format button's
 menu has when the editor formats by itself (while typing, as on the Mac, unless chosen otherwise).
 
+### Around the modes: the menu, Settings, the help, About, the models
+
+A WinUI window has no menu bar. The Mac's commands are in one menu behind the button with the three dots at the
+right of the title bar (F10 opens it), in the Mac's menus as menus inside it: DUX, File, Edit, Query, View,
+DuckDB, Help. So a command has the same path on both platforms, and the help can name it. Which commands there
+are, where they stand, and their keys on both platforms is one list, `AppCommands` in
+`Sources/Workbench/Commands/AppCommands.swift`. A test on the Mac holds it against the menu bar the Mac app
+builds (`Tests/AppTests/HelpTests.swift`), command by command and key by key; the window for Windows builds its
+menu and its keys from it (`MainWindow.Around.cs`). A command says what it is on Windows: in the menu (with keys,
+and whether the menu has to listen for them or the editor already does), the system's (minimise, quit), the
+Mac's only, not built yet (with what it waits for), or a place another part fills.
+
+| Keys on Windows | Command | On the Mac |
+| --- | --- | --- |
+| F10 | The menu | the menu bar |
+| Ctrl+, | Settings… | ⌘, |
+| F1 | DUX Help | ⌘? |
+| Ctrl+N, Ctrl+Shift+N | New Window, New Terminal Window | ⌘N, ⌥⌘N |
+| Ctrl+T, Ctrl+W, Ctrl+Shift+T | New Tab, Close Tab, Reopen Closed Query Tab | ⌘T, ⌘W, ⌥⌘T |
+| Ctrl+O | Open… | ⌘O |
+| Ctrl+Shift+W (and Alt+F4) | Close Window | ⇧⌘W |
+| Ctrl+Z, Ctrl+Y | Undo, Redo | ⌘Z, ⇧⌘Z |
+| Ctrl+Tab, Ctrl+Shift+Tab | Show Next, Previous Query Tab | ⌃⇥, ⌃⇧⇥ |
+| Ctrl+1, Ctrl+2, Ctrl+3 | Ask, SQL, Terminal | ⌘1 (Editor), ⌘2 (Terminal) |
+| F11 | Full Screen | the system's ⌃⌘F |
+
+The editor's keys are in the table of the section above; the menu names them and does not listen for them a
+second time. `AppCommands.keyProblems()` (a test wants it empty) finds a key that is there twice, a key of the
+editor's taken for something else, and Ctrl+Alt with a letter. Ctrl+Shift+L and Ctrl+Shift+E are kept free for
+the live preview and the window of extensions. In the terminal the keys go to the client, except the modes'
+keys, F1, F10 and F11.
+
+Settings and the help are pages over the mode's view (`PageHost` in `MainWindow.xaml`; `SettingsPage.cs`,
+`HelpPage.cs`), with a way back at the top left, Esc and Alt+Left. About and the list of models from the menu are
+dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in the Ask section of Settings.
+
+- **Settings.** The lines are values made by `SettingsOutline` (`Sources/Workbench/Settings`): each line with the
+  name it is kept under, its words, what it can be set to and whether Windows has it. The Mac's four panes are four
+  sections. A setting is kept under the same name as on the Mac, through the same classes (`AppSettings`, now in
+  the target `AppBasics`, `WorkbenchSettings`, `AskSettings`). A line whose feature Windows does not have yet is
+  not shown; `SettingsOutline.leftOut()` lists them with the reason. `DUX_SETTINGS=<name>` keeps the settings
+  under another name (the scenes and the tests use it, so that they never change a person's).
+- **The help.** The pages for Windows are files of their own, `Resources/Help/windows/*.md`, because they describe
+  another window: they are read by the same code as the Mac's (`HelpDocument`), filled with this window's menu
+  and the app's own figures, searched by the same search, and shown by the window's own text controls, never by a
+  browser. `Tests/WorkbenchTests/AroundTheModesTests.swift` holds them against the menu, the settings and the
+  words in the window's code, on both platforms. The build copies them to `Help` beside the program.
+- **About.** `AboutOutline` says the version, the DuckDB inside and whose work is in the app; the licences are
+  files in `Licenses` beside the program, which the build copies from `ThirdParty`.
+- **The models.** `ModelsOutline` gives the list with the Mac's words and buttons (the Mac's list takes its
+  buttons from the same code). `DUX_MODEL_CATALOGUE=<file>` offers a list of one's own from an address on this
+  computer, for the scenes: `scripts/windows-ui/model-server.ps1` serves small files slowly, or breaks off.
+
+Where another part of the app has to add something there is one switch, `Core.features` in
+`Sources/DuxCore/AroundCore.swift` (`livePreview`, `editorHelp`, `updates`): naming a feature there brings its
+lines of Settings and its commands of the menu, in the Mac's places and words. The updater's own controls go
+into `SettingsPage.UpdatesPlace`, at the end of General, and its command is `app.updates` (DUX > Check for
+Updates…).
+
 Things that were learned the hard way:
 
 - A control that takes clicks must say it handled the press (`args.Handled = true`). A press nobody handled goes

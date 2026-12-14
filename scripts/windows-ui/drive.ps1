@@ -23,7 +23,7 @@
 #   clickat <id>                     a real click: the pointer is moved to the element's middle and the left button
 #                                    pressed and let go, as the system sees a mouse do it (SendInput)
 #   type <text>                      real key strokes, one for each character, to whatever has the keyboard
-#   key <Enter|Tab|Up|Down|Left|Right|Home|End|Escape|Back|Space|Delete|F3|F5|F6|Slash|Plus|Minus|a letter|a digit>
+#   key <Enter|Tab|Up|Down|Left|Right|Home|End|Escape|Back|Space|Delete|F1|F3|F5|F6|F10|F11|Slash|Plus|Minus|Comma|PageDown|PageUp|a letter|a digit>
 #                                    one real key stroke; with keys held: key Ctrl+Enter, key Ctrl+Shift+F, key Shift+Alt+F
 #   paste <text>                     puts the text on the clipboard and strikes Ctrl+V (\n is a line break)
 #   select <id> <start> <length>     selects a stretch of a text box's text (through its text pattern)
@@ -42,6 +42,11 @@
 #   ids <id prefix>                  prints the elements whose id begins so, with what they say
 #   count <id prefix> <number>       fails unless so many elements have an id that begins so
 #   width <id> <least> <most>        fails unless the element is so many pixels wide
+#   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
+#                                    into it with real key strokes and Enter chooses it
+#   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
+#   number <id> <value>              fails unless the box for a number is set to it
+#   enabled <id> <yes|no>            fails unless the control can (or cannot) be used
 #
 # The ids are the window's own (Windows/DUX): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor, Sql.Run, Sql.ChartToggle,
 # Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error, Sql.Tabs.Summary; Terminal.Screen, Terminal.Banner;
@@ -282,6 +287,8 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       'key' {
         $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Home = 0x24; End = 0x23; Escape = 0x1B; Back = 0x08; Space = 0x20; Delete = 0x2E
                     F3 = 0x72; F5 = 0x74; F6 = 0x75; Slash = 0xBF; Plus = 0xBB; Minus = 0xBD }
+        # (The keys of the menu, the pages and the window: also F1, F10, F11, Comma, PageDown, PageUp.)
+        $codes += @{ F1 = 0x70; F10 = 0x79; F11 = 0x7A; Comma = 0xBC; PageDown = 0x22; PageUp = 0x21 }
         $held = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12 }
         $parts = $rest -split '\+'
         $name = $parts[-1]
@@ -373,6 +380,26 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         }
         [Drive]::Front($main)
       }
+      'choose' {
+        # A file chooser of the system's has to come; the file's name is typed into it and Enter chooses it.
+        $seconds, $path = $rest -split ' ', 2
+        $until = (Get-Date).AddSeconds([double]$seconds); $found = [IntPtr]::Zero
+        while ($found -eq [IntPtr]::Zero -and (Get-Date) -lt $until) { $found = [Drive]::Dialog(); if ($found -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 300 } }
+        if ($found -eq [IntPtr]::Zero) { throw "no dialog came within $seconds s" }
+        Start-Sleep -Milliseconds 1500
+        [Drive]::SetWindowPos($found, [IntPtr]::Zero, 0, 0, 0, 0, 0x0005) | Out-Null; [Drive]::SetForegroundWindow($found) | Out-Null; Start-Sleep -Milliseconds 500
+        # (The keyboard is in the field for the file's name when the chooser opens.)
+        foreach ($c in $path.Replace('/', '\').ToCharArray()) { [Drive]::Char($c); Start-Sleep -Milliseconds 15 }
+        Start-Sleep -Milliseconds 400
+        [Drive]::Stroke(0x0D)
+        for ($i = 0; $i -lt 20 -and [Drive]::Dialog() -ne [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 300 }
+        if ([Drive]::Dialog() -ne [IntPtr]::Zero) {
+          [Drive]::PostMessage($found, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 1200
+          throw 'the dialog did not take the file'
+        }
+        Write-Output "ok: the file was chosen"
+        [Drive]::Front($main)
+      }
       'wheel' {
         $id, $notches = $rest -split ' '
         $x, $y = Reach $id
@@ -409,6 +436,42 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $w = [int](Element $id).Current.BoundingRectangle.Width
         if ($w -lt [int]$least -or $w -gt [int]$most) { throw "$id is $w pixels wide, not $least to $most" }
         Write-Output "ok: $id is $w pixels wide"
+      }
+      'is' {
+        # A switch, a ticked command of a menu, or one choice of several: whether it is on.
+        $id, $wanted = $rest -split ' '
+        $until = (Get-Date).AddSeconds(5); $now = ''
+        while ($true) {
+          $element = Element $id; $pattern = $null
+          if ($element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $now = if ($pattern.Current.ToggleState -eq 'On') { 'on' } else { 'off' } }
+          elseif ($element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $now = if ($pattern.Current.IsSelected) { 'on' } else { 'off' } }
+          else { throw "$id is neither on nor off" }
+          if ($now -eq $wanted) { break }
+          if ((Get-Date) -gt $until) { throw "$id is $now, not $wanted" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: $id is $now"
+      }
+      'number' {
+        # A box for a number: what it is set to.
+        $id, $wanted = $rest -split ' '
+        $until = (Get-Date).AddSeconds(5); $now = ''
+        while ($true) {
+          $pattern = $null
+          if (-not (Element $id).TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$pattern)) { throw "$id has no number" }
+          $now = [string][int]$pattern.Current.Value
+          if ($now -eq $wanted) { break }
+          if ((Get-Date) -gt $until) { throw "$id is $now, not $wanted" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: $id is $now"
+      }
+      'enabled' {
+        # Whether a control can be used: enabled <id> <yes|no>
+        $id, $wanted = $rest -split ' '
+        $now = if ((Element $id).Current.IsEnabled) { 'yes' } else { 'no' }
+        if ($now -ne $wanted) { throw "$id is enabled: $now, not $wanted" }
+        Write-Output "ok: $id is enabled: $now"
       }
       'focused' {
         [Drive]::Front($main)

@@ -16,6 +16,7 @@
 # for dark and light apps back and forth and leaves it at light.
 param([string]$App = '', [string]$Shots = '', [switch]$Ask, [string[]]$Only = @())
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $here = $PSScriptRoot
 $root = Split-Path -Parent (Split-Path -Parent $here)
 if (-not $App) { $App = Join-Path $root 'build\windows\DUX' }
@@ -75,6 +76,49 @@ $scenes += @(
   # (A folder for the app's own files with nothing in it: no model has been downloaded there.)
   @{ steps = '15-ask-models.txt'; arguments = @(); environment = @{ LOCALAPPDATA = $bare; DUX_WINDOW_STATE = $state } }
 )
+# What is around the modes: Settings, the menu and its keys, the help, About, and the list of models. The settings
+# these scenes set are kept under a name of their own (DUX_SETTINGS), not among the person's; the models are a
+# list of the scenes' own (DUX_MODEL_CATALOGUE): small files that model-server.ps1 serves on this computer, one
+# slowly, one that breaks off, one that is not what the list says, one that is not there.
+$apart = "org.duckdb.dux.proof"
+$around = @{ DUX_SETTINGS = $apart; DUX_WINDOW_STATE = $state; LOCALAPPDATA = $bare }
+$served = Join-Path $data 'served'
+$fresh = Join-Path $data 'fresh'
+New-Item -ItemType Directory -Force -Path $served, $fresh | Out-Null
+$port = 8123
+function ModelFile([string]$name, [int]$bytes) {
+  # (As a model file begins: the four letters and the version; the rest is of no meaning.)
+  $content = New-Object byte[] $bytes
+  (New-Object System.Random 7).NextBytes($content)
+  [Array]::Copy([byte[]](0x47, 0x47, 0x55, 0x46, 3, 0, 0, 0), $content, 8)
+  [IO.File]::WriteAllBytes((Join-Path $served $name), $content)
+  (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $served $name)).Hash.ToLower()
+}
+$models = @(
+  @{ id = 'slow'; name = 'Slow Model 9B'; file = 'slow-model.gguf'; bytes = 6291456; sha256 = (ModelFile 'slow-model.gguf' 6291456); tier = 16; summary = 'Arrives slowly: its download can be watched, paused and cancelled.' },
+  @{ id = 'quick'; name = 'Quick Model 4B'; file = 'quick-model.gguf'; bytes = 1048576; sha256 = (ModelFile 'quick-model.gguf' 1048576); tier = 8; summary = 'Arrives at once.' },
+  @{ id = 'breaks'; name = 'Breaking Model 12B'; file = 'breaks-model.gguf'; bytes = 2097152; sha256 = (ModelFile 'breaks-model.gguf' 2097152); tier = 24; summary = 'Its download breaks off half way.' },
+  @{ id = 'damaged'; name = 'Damaged Model 2B'; file = 'damaged-model.gguf'; bytes = 524288; sha256 = ('0' * 64); tier = 8; summary = 'Its file is not what the list says.' },
+  @{ id = 'large'; name = 'Large Model 70B'; file = 'missing-model.gguf'; bytes = 1048576; sha256 = ('1' * 64); tier = 64; memoryBytes = 68719476736; summary = 'Needs more memory than there is.' }
+)
+[void](ModelFile 'damaged-model.gguf' 524288)
+foreach ($model in $models) { $model.publisher = 'Proof'; $model.licence = 'Apache 2.0'; $model.source = 'this computer'; if (-not $model.memoryBytes) { $model.memoryBytes = 2147483648 } }
+$catalogue = Join-Path $data 'models.json'
+[IO.File]::WriteAllText($catalogue, (@{ address = "http://127.0.0.1:$port/"; memoryGB = 16; models = $models } | ConvertTo-Json -Depth 4), $utf8)
+# (A file to import that is a model file by its beginning, and one that is not.)
+Copy-Item -LiteralPath (Join-Path $served 'quick-model.gguf') -Destination (Join-Path $data 'my-own-model.gguf')
+[IO.File]::WriteAllText((Join-Path $data 'not-a-model.gguf'), 'This is not a model.', $utf8)
+$downloads = @{ DUX_SETTINGS = $apart; DUX_WINDOW_STATE = $state; LOCALAPPDATA = $fresh; DUX_MODEL_CATALOGUE = $catalogue }
+$scenes += @(
+  @{ steps = '20-settings.txt'; arguments = @(); environment = $around },
+  @{ steps = '21-settings-kept.txt'; arguments = @(); environment = $around },
+  @{ steps = '22-menu.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $around },
+  @{ steps = '23-help.txt'; arguments = @(); environment = $around },
+  @{ steps = '24-about.txt'; arguments = @(); environment = $around },
+  @{ steps = '25-models.txt'; arguments = @(); environment = $downloads; server = $true },
+  @{ steps = '26-models-kept.txt'; arguments = @(); environment = $downloads; server = $true },
+  @{ steps = '27-around-layout.txt'; arguments = @(); environment = $around }
+)
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -89,13 +133,30 @@ foreach ($scene in $scenes) {
   # (What a scene sets in the environment is the app's alone: it is taken back after the start.)
   $set = if ($scene.environment) { $scene.environment } else { @{} }
   foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $set[$name], 'Process') }
+  $server = $null
+  if ($scene.server) {
+    $server = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $here 'model-server.ps1') + '"'), '-Folder', ('"' + $served + '"'), '-Port', "$port", '-Log', ('"' + (Join-Path $Shots 'model-server.log') + '"')) -WindowStyle Hidden -PassThru
+    Start-Sleep -Seconds 2
+  }
   $started = if ($scene.arguments.Count -gt 0) { Start-Process -FilePath $program -ArgumentList ($scene.arguments | ForEach-Object { '"' + $_ + '"' }) -PassThru } else { Start-Process -FilePath $program -PassThru }
   foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
   Start-Sleep -Seconds 4
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'drive.ps1') $steps $Shots
   if ($LASTEXITCODE -ne 0) { $failed += $scene.steps }
   # The window is closed the way a person closes it; a copy that does not go within a while is ended.
-  if (-not $started.HasExited) { $started.CloseMainWindow() | Out-Null; if (-not $started.WaitForExit(8000)) { Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue } }
+  if (-not $started.HasExited) {
+    $started.CloseMainWindow() | Out-Null
+    if (-not $started.WaitForExit(3000)) {
+      # (A window whose terminal still runs DuckDB asks before it closes: the question is answered with Close.)
+      try {
+        $asked = [System.Windows.Automation.AutomationElement]::FromHandle($started.MainWindowHandle).FindFirst([System.Windows.Automation.TreeScope]::Descendants,
+          (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'PrimaryButton')))
+        if ($asked) { $asked.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+      } catch { }
+      if (-not $started.WaitForExit(8000)) { Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue }
+    }
+  }
+  if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
   Start-Sleep -Seconds 1
 }
 # Typing in the long script: half of the keystrokes were on screen within this many milliseconds, and the slowest.
