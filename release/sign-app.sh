@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Signs DuckDB.app inside-out and checks the result. Used by scripts/build-app.sh (ad-hoc, for
+# Signs DUX.app inside-out and checks the result. Used by scripts/build-app.sh (ad-hoc, for
 # a development build) and by release/sign-and-notarize.sh (Developer ID).
 #
-#   sign-app.sh <DuckDB.app>
+#   sign-app.sh <DUX.app>
 #
 # Environment:
 #   CODESIGN_IDENTITY   required. "Developer ID Application: Name (TEAMID)": hardened runtime and

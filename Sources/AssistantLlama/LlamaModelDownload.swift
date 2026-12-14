@@ -7,7 +7,7 @@
 // of a Hugging Face repository) and the redirect it answers with (to its storage), when the
 // person presses Download, and again when a download is resumed. Nothing else: no
 // telemetry, no account, no token. The session is ephemeral and keeps no cookies, no cache
-// and no credentials; the request says "DuckDB.app/<version>" and nothing about the Mac or
+// and no credentials; the request says "DUX.app/<version>" and nothing about the Mac or
 // the person.
 //
 // The partial file is the whole state of a download. Bytes are only ever appended to it,
@@ -81,7 +81,7 @@ public struct LlamaDownloadSettings: Sendable {
         #endif
     }
 
-    /// "DuckDB.app/0.1.0": the app and its own version (not the version of the DuckDB inside,
+    /// "DUX.app/0.1.0": the app and its own version (not the version of the DuckDB inside,
     /// whose own requests say "duckdb/<its version>").
     public static var userAgent: String {
         AppName.display + ".app/" + ((Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0")

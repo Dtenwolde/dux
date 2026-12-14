@@ -121,6 +121,9 @@ public enum ShellPath {
         }
     }
 
+    /// The two marks the block is found by. They say DuckDB.app, the name the app had when the
+    /// first blocks were written, and keep saying it: a block in somebody's startup file must
+    /// be found again by every later version, whatever the app is called.
     public static let blockBegin = "# >>> DuckDB.app >>>"
     public static let blockEnd = "# <<< DuckDB.app <<<"
 
@@ -144,7 +147,7 @@ public enum ShellPath {
     /// The marked block: a line that says who put it there and how to undo it, the line itself,
     /// and a closing line by which the block is found again.
     public static func block(directory: String, for shell: Shell) -> String {
-        [blockBegin + " added by DuckDB.app so that `duckdb` runs the DuckDB inside it; delete these three lines to undo",
+        [blockBegin + " added by \(AppIdentity.bundleName) so that `duckdb` runs the DuckDB inside it; delete these three lines to undo",
          pathLine(directory: directory, for: shell),
          blockEnd].joined(separator: "\n") + "\n"
     }
@@ -202,7 +205,11 @@ public enum ShellPath {
         switch locateBlock(in: bytes) {
         case .none: return .none
         case .damaged: return .damaged
-        case .at(let range): return bytes[range].elementsEqual(block.utf8) ? .here : .elsewhere
+        case .at(let range):
+            // By the line that does the work, not by the words after the opening mark: those
+            // named the app as DuckDB.app up to 0.1.13, and such a block is as good as a new one.
+            func work(_ text: [UInt8]) -> [UInt8] { Array(text.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).dropFirst().first ?? []).filter { $0 != UInt8(ascii: "\r") } }
+            return work(Array(bytes[range])) == work(Array(block.utf8)) ? .here : .elsewhere
         }
     }
 

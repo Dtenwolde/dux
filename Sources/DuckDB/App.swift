@@ -1,4 +1,4 @@
-// DuckDB.app: the DuckDB command line client in a window of the app's own. Each window is a
+// DUX.app: the DuckDB command line client in a window of the app's own. Each window is a
 // terminal (SwiftTerm) in which the app runs the bundled client, Contents/Helpers/duckdb, on a
 // pseudo-terminal; the app does not go through Terminal or any other terminal application.
 //
@@ -66,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             let bundle = Bundle.main.bundleURL
             let readOnly = (try? bundle.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly) ?? false
             if Translocation.isTranslocated(bundle) || readOnly {
-                NSLog("DuckDB: not looking for an update: the app runs from where it was downloaded to")
+                NSLog("DUX: not looking for an update: the app runs from where it was downloaded to")
                 QuitLog.terminating("a run that only looks for updates, from where the app was downloaded to")
                 NSApp.terminate(nil)
                 return
@@ -79,6 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         Self.removeLeftoversOfEarlierBuilds()
         Timeline.note("leftovers looked for")
         sessionEnvironment.prepare()
+        if FormerName.finishIfNeeded() {
+            return      // the bundle is DUX.app now and has been started under that name; this one is quitting
+        }
         if MoveOffer.runIfNeeded() {
             return      // the copy in Applications has been started; this one is quitting
         }
@@ -416,8 +419,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         // The panel itself says "Version 0.1.0 (18)": the app's own version and build. Which
         // DuckDB is inside is said beside it, here.
         let inside = SettingsWindowController.bundledDuckDBVersion().map { "With DuckDB \($0) inside. " } ?? ""
+        // The name is three letters; the first line says what they stand for.
         let credits = NSAttributedString(
-            string: "DuckDB in windows of its own: an editor with live results, and the command line client.\n\(inside)Terminal emulation: SwiftTerm. Updates: Sparkle.",
+            string: "\(AppIdentity.longName)\nDuckDB in windows of its own: an editor with live results, and the command line client.\n\(inside)Terminal emulation: SwiftTerm. Updates: Sparkle.",
             attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor])
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits, .applicationName: AppIdentity.name])
         NSApp.activate(ignoringOtherApps: true)
@@ -442,7 +446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         let stamp = directory.appendingPathComponent("last-update-check")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if !FileManager.default.createFile(atPath: stamp.path, contents: Data()) {
-            NSLog("DuckDB: could not write %@", stamp.path)
+            NSLog("DUX: could not write %@", stamp.path)
         }
     }
 
@@ -454,7 +458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     private func startUpdater() {
         guard updaterController == nil else { return }
         guard Self.updaterIsConfigured else {
-            NSLog("DuckDB: no update feed or key in this build; not checking for updates")
+            NSLog("DUX: no update feed or key in this build; not checking for updates")
             return
         }
         let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
@@ -462,7 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             try controller.updater.start()
             updaterController = controller
         } catch {
-            NSLog("DuckDB: the updater did not start: %@", error.localizedDescription)
+            NSLog("DUX: the updater did not start: %@", error.localizedDescription)
         }
     }
 
@@ -493,7 +497,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     /// versions the user skipped stay skipped), then the app leaves.
     private func checkForUpdatesNowAndLeave() {
         guard let updater = updaterController?.updater, updater.automaticallyChecksForUpdates else {
-            if updaterController != nil { NSLog("DuckDB: automatic update checks are switched off; not looking") }
+            if updaterController != nil { NSLog("DUX: automatic update checks are switched off; not looking") }
             updateCheckDone = true
             quitIfIdle()
             return
@@ -504,7 +508,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         watchdog = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.checkOnly, !self.updateSession.keepsTheApp else { return }
-                NSLog("DuckDB: the update check did not finish in time; quitting")
+                NSLog("DUX: the update check did not finish in time; quitting")
                 self.updateCheckDone = true
                 self.quitIfIdle()
             }
@@ -518,9 +522,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     nonisolated func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor updateCheck: SPUUpdateCheck, error: Error?) {
         MainActor.assumeIsolated {
             if let error = error as NSError? {
-                NSLog("DuckDB: update check finished: %@ (%@ %ld)", error.localizedDescription, error.domain, error.code)
+                NSLog("DUX: update check finished: %@ (%@ %ld)", error.localizedDescription, error.domain, error.code)
             } else {
-                NSLog("DuckDB: update check finished")
+                NSLog("DUX: update check finished")
             }
             Self.touchUpdateCheckStamp()
             // Still here after "Install and Relaunch": the installation did not happen, and
@@ -549,7 +553,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
 
     nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        NSLog("DuckDB: update found: %@ (%@)", item.displayVersionString, item.versionString)
+        NSLog("DUX: update found: %@ (%@)", item.displayVersionString, item.versionString)
     }
 
     // MARK: SPUStandardUserDriverDelegate
@@ -731,12 +735,12 @@ final class SessionEnvironment {
                                                   homeDirectory: account.homeDirectory, timeout: timeout)
             switch result {
             case .success(let captured):
-                NSLog("DuckDB: environment from %@ in %.2f s", account.shellPath, Date().timeIntervalSince(began))
+                NSLog("DUX: environment from %@ in %.2f s", account.shellPath, Date().timeIntervalSince(began))
                 Timeline.note(String(format: "environment: the login shell answered after %.0f ms", Date().timeIntervalSince(began) * 1000))
                 return SessionStart.Answer(environment: LoginEnvironment.session(captured: captured, inherited: inherited, account: account, localeIdentifier: locale, appVersion: version),
                                            zdotdir: captured[LoginEnvironment.zdotdirVariable] ?? captured["ZDOTDIR"])
             case .failure(let failure):
-                NSLog("DuckDB: the login shell %@ did not give its environment (%@); using a plain one", account.shellPath, String(describing: failure))
+                NSLog("DUX: the login shell %@ did not give its environment (%@); using a plain one", account.shellPath, String(describing: failure))
                 Timeline.note(String(format: "environment: the login shell was given up on after %.0f ms (\(failure))", Date().timeIntervalSince(began) * 1000))
                 return SessionStart.Answer(environment: nil)
             }
@@ -756,7 +760,7 @@ final class SessionEnvironment {
         Timeline.note("environment: this window starts without the shell's (\(source))")
         guard !noteWasShown else { return (environment, nil) }
         noteWasShown = true
-        if source == .shellNotYet { NSLog("DuckDB: the login shell had not answered when the window opened; its DuckDB starts with a plain environment") }
+        if source == .shellNotYet { NSLog("DUX: the login shell had not answered when the window opened; its DuckDB starts with a plain environment") }
         return (environment, SessionStart.note(for: source))
     }
 
@@ -801,6 +805,8 @@ enum Main {
             // UI-MODE HOOK: draws the database windows into PNG files without showing them (Sources/DuckDB/Window/Shots.swift).
             Shots.run(Array(arguments.dropFirst()))
         }
+        // Asked by the check of the update: a bundle still called DuckDB.app gives itself its name. No application is started.
+        if arguments.first == FormerName.argument { FormerName.runFromCommandLine() }
         if arguments.first == EngineCheck.argument {
             // Asked by the build and release scripts: which engine is linked, and does it work. No application is started.
             EngineCheck.run(Array(arguments.dropFirst()))
@@ -813,7 +819,7 @@ enum Main {
         if checkOnly {
             // `duckdb` in a shell asked for a look for updates. An app that is open looks on
             // its own schedule: it is left alone, and this one leaves without a trace.
-            let identifier = Bundle.main.bundleIdentifier ?? "org.duckdb.DuckDB"
+            let identifier = Bundle.main.bundleIdentifier ?? AppIdentity.bundleIdentifier
             let others = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).filter { $0.processIdentifier != getpid() }
             if !others.isEmpty { exit(0) }
         }

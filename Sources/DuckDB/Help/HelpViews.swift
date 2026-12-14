@@ -1,4 +1,4 @@
-// The built-in help on screen (Help > DuckDB Help, ⌘?): a list of topics with a search
+// The built-in help on screen (Help > DUX Help, ⌘?): a list of topics with a search
 // field over it, and beside it the topic. Stock AppKit; no web view.
 //
 // A topic is drawn with the pieces an answer in Ask is drawn with: its blocks are
@@ -518,7 +518,7 @@ final class HelpBrowserView: NSView, NSTableViewDataSource, NSTableViewDelegate,
 }
 
 /// A small "?" that opens the help at the place that explains what is beside it
-/// (`HelpPlace`). Not a stop for the keyboard: the same page is in Help > DuckDB Help.
+/// (`HelpPlace`). Not a stop for the keyboard: the same page is in Help > DUX Help.
 @MainActor
 final class HelpButton: NSButton {
     let place: HelpPlace

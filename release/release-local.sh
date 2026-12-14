@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and releases DuckDB.app on this Mac, into dist/. Nothing is uploaded or published:
+# Builds and releases DUX.app on this Mac, into dist/. Nothing is uploaded or published:
 # the files in dist/ are what a release consists of, and putting them online is a separate,
 # manual step (docs/DEVELOPING.md, "Releasing").
 #
@@ -28,10 +28,13 @@
 #     RELEASE_NOTARY_ENV). The file is read as data, not executed. Values are never printed.
 #
 # Output, in dist/ (gitignored):
-#   DuckDB-<version>.dmg           (<version>: the app's, 0.1.0) signed, notarized, stapled disk image: what people download
-#   DuckDB.dmg                     the same disk image, byte for byte, under a name that does not change: what
-#                                 .../releases/latest/download/DuckDB.dmg serves (the README's download button)
-#   DuckDB-<version>-macos.zip     the app, signed, notarized, stapled: what Sparkle downloads
+#   DUX-<version>.dmg             (<version>: the app's, 0.1.0) signed, notarized, stapled disk image: what people download
+#   DUX.dmg                       the same disk image, byte for byte, under a name that does not change: what
+#                                 .../releases/latest/download/DUX.dmg serves (the README's download button)
+#   DuckDB.dmg                    the same disk image once more, under the fixed name the app's downloads had
+#                                 while it was called DuckDB (up to 0.1.13): links to
+#                                 .../releases/latest/download/DuckDB.dmg that are out in the world keep working
+#   DUX-<version>-macos.zip       the app, signed, notarized, stapled: what Sparkle downloads
 #   appcast-macos.xml             the feed (named as the last part of PUBLIC_FEED_URL), with the
 #                                 archive's EdDSA signature
 #   manifest-macos.json           the archive's facts and which DuckDB is inside, from where
@@ -194,7 +197,7 @@ fi
 
 # ---- 4. build, stamp, check
 step "building the app"
-APP="$ROOT/build/DuckDB.app"
+APP="$ROOT/build/DUX.app"
 CODESIGN_IDENTITY=- DUCKDB_APP_OUT="$APP" scripts/build-app.sh
 # VERSION is the app's own version from here on; DUCKDB_INSIDE is the DuckDB that was fetched.
 VERSION="$APP_VERSION"
@@ -202,10 +205,12 @@ DUCKDB_INSIDE="$(/usr/bin/python3 -I -c 'import json,sys; print(json.load(open(s
 release/preflight.sh "$APP" "$VERSION" "$APP_BUILD" "$DUCKDB_INSIDE"
 
 DIST="$ROOT/dist"
-ZIP="$DIST/DuckDB-$VERSION-macos.zip"
-DMG="$DIST/DuckDB-$VERSION.dmg"
+ZIP="$DIST/DUX-$VERSION-macos.zip"
+DMG="$DIST/DUX-$VERSION.dmg"
 # The same image under the name that is the same in every release. Not in the feed: Sparkle downloads the zip.
-DMG_FIXED="$DIST/DuckDB.dmg"
+DMG_FIXED="$DIST/DUX.dmg"
+# And under the fixed name of the time the app was called DuckDB: the old stable link must keep serving the newest image.
+DMG_FIXED_FORMER="$DIST/DuckDB.dmg"
 MANIFEST="$DIST/manifest-macos.json"
 FEED="$DIST/$FEED_NAME"
 SUMMARY="$DIST/release-macos.json"
@@ -213,7 +218,7 @@ NOTES="$DIST/.notes.txt"
 export NOTARY_LOG="$DIST/.notary.log"
 mkdir -p "$DIST"
 # Earlier output of this script goes; anything else in dist/ (the local update test) stays.
-rm -f "$DIST"/DuckDB-*.dmg "$DMG_FIXED" "$DIST"/DuckDB-*-macos.zip "$DIST"/appcast*.xml "$MANIFEST" "$SUMMARY" "$NOTES" "$NOTARY_LOG"
+rm -f "$DIST"/DUX-*.dmg "$DIST"/DuckDB-*.dmg "$DMG_FIXED" "$DMG_FIXED_FORMER" "$DIST"/DUX-*-macos.zip "$DIST"/DuckDB-*-macos.zip "$DIST"/appcast*.xml "$MANIFEST" "$SUMMARY" "$NOTES" "$NOTARY_LOG"
 TAG="$("$VENV/bin/python" -I -c 'import sys; print(sys.argv[1].replace("{version}", sys.argv[2]).replace("{build}", sys.argv[3]))' "$TAG_TEMPLATE" "$VERSION" "$APP_BUILD")"
 
 # ---- 5. Developer ID signature, notarization, stapling, the update archive
@@ -231,7 +236,7 @@ step "signing the update archive (EdDSA) and writing the manifest"
 if [ -f "release/notes/$VERSION.md" ]; then
   cp "release/notes/$VERSION.md" "$NOTES"
 else
-  printf 'DuckDB.app %s, with DuckDB %s inside.\n\nRelease notes of DuckDB: https://github.com/duckdb/duckdb/releases/tag/v%s\n' "$VERSION" "$DUCKDB_INSIDE" "$DUCKDB_INSIDE" > "$NOTES"
+  printf 'DUX %s, with DuckDB %s inside.\n\nRelease notes of DuckDB: https://github.com/duckdb/duckdb/releases/tag/v%s\n' "$VERSION" "$DUCKDB_INSIDE" "$DUCKDB_INSIDE" > "$NOTES"
 fi
 EXPECTED_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY" release/make-manifest.sh "$APP" "$ZIP" "$MANIFEST" "$NOTES"
 rm -f "$NOTES"
@@ -246,8 +251,10 @@ else
   release/sign-and-notarize-dmg.sh "$DMG"
 fi
 # Only now, when the image is final (signed, and notarized and stapled unless this is a dry run): a copy, not another image.
-cp -p "$DMG" "$DMG_FIXED"
-cmp -s "$DMG" "$DMG_FIXED" || { echo "error: $DMG_FIXED is not a copy of $DMG" >&2; exit 1; }
+for fixed in "$DMG_FIXED" "$DMG_FIXED_FORMER"; do
+  cp -p "$DMG" "$fixed"
+  cmp -s "$DMG" "$fixed" || { echo "error: $fixed is not a copy of $DMG" >&2; exit 1; }
+done
 
 # ---- 8. the feed
 step "writing the feed"
@@ -255,7 +262,7 @@ step "writing the feed"
   --expect-newest "$APP_BUILD" --out "$FEED" "$MANIFEST"
 
 # ---- 9. the summary
-/usr/bin/python3 -I - "$SUMMARY" "$TAG" "$VERSION" "$APP_BUILD" "$PUBLIC_FEED_URL" "$COMMIT" "$DIRTY" "$DRY_RUN" "$NOTARY_LOG" "$MANIFEST" "$DMG" "$DMG_FIXED" "$ZIP" "$FEED" <<'PY'
+/usr/bin/python3 -I - "$SUMMARY" "$TAG" "$VERSION" "$APP_BUILD" "$PUBLIC_FEED_URL" "$COMMIT" "$DIRTY" "$DRY_RUN" "$NOTARY_LOG" "$MANIFEST" "$DMG" "$DMG_FIXED" "$DMG_FIXED_FORMER" "$ZIP" "$FEED" <<'PY'
 import hashlib, json, os, sys, time
 out, tag, version, build, feed_url, commit, dirty, dry_run, notary_log, manifest_path = sys.argv[1:11]
 files = sys.argv[11:]
@@ -295,10 +302,11 @@ rm -f "$NOTARY_LOG"
 if [ "$DRY_RUN" = "1" ]; then
   step "dry run complete: nothing was notarized. Do NOT distribute these files."
 else
-  step "DuckDB.app $VERSION (build $APP_BUILD, DuckDB $DUCKDB_INSIDE inside) is ready in dist/. Nothing was uploaded."
+  step "DUX.app $VERSION (build $APP_BUILD, DuckDB $DUCKDB_INSIDE inside) is ready in dist/. Nothing was uploaded."
 fi
 echo "disk image:      $DMG"
-echo "  the same as:   $DMG_FIXED   (for .../releases/latest/download/DuckDB.dmg)"
+echo "  the same as:   $DMG_FIXED   (for .../releases/latest/download/DUX.dmg)"
+echo "  the same as:   $DMG_FIXED_FORMER   (for .../releases/latest/download/DuckDB.dmg, the link from before the app was renamed)"
 echo "update archive:  $ZIP"
 echo "feed:            $FEED   (to be served at $PUBLIC_FEED_URL)"
 echo "manifest:        $MANIFEST"

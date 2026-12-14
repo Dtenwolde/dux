@@ -12,6 +12,7 @@
 // person dropped it, that is their word, and nothing in it can be changed that way. A
 // file DuckDB cannot read is said to be what it is, without the model. While a question is
 // being worked on, a drop waits and is the next turn.
+import Assistant
 import DuckDBEngine
 import Foundation
 
@@ -200,7 +201,7 @@ public extension AskConversationModel {
 
 /// (The app's name is the Assistant contract's to say; Workbench has it from there.)
 enum AppNameForAsk {
-    static var name: String { "DuckDB" }
+    static var name: String { AppName.display }
 }
 
 /// What the chips of a conversation's files say, for a while: the chips are made again with every key that is

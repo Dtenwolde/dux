@@ -3,6 +3,7 @@
 // A database file opens as a database (a window of its own); a file of SQL is a query tab;
 // every other file and every folder is handed to the conversation, as if it had been dropped
 // on it. Foundation only: the windows act on the plan (WorkbenchCoordinator).
+import Assistant
 import DuckDBEngine
 import Foundation
 
@@ -109,7 +110,7 @@ public struct OpenPlan: Equatable, Sendable {
     /// home folder that is read-only): once in a launch. Nil when there is nothing to say.
     public static func noteForResults(_ state: ResultStoreState, saidBefore: Bool) -> String? {
         guard case .inMemory = state, !saidBefore else { return nil }
-        return "DuckDB cannot write to its folders in your Library. Statements run; results are held in memory and are not kept when a window closes, and tabs and settings may not be saved."
+        return "\(AppName.display) cannot write to its folders in your Library. Statements run; results are held in memory and are not kept when a window closes, and tabs and settings may not be saved."
     }
 
     /// Where what is for the conversation goes, by what the window in front shows.

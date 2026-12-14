@@ -168,7 +168,7 @@ func collect(_ stream: AsyncStream<AssistantEvent>) async -> [AssistantEvent] {
         let tiny = brief.text(fittingTokens: 60)
         #expect(tiny.hasPrefix("## Your job") && SystemBrief.estimatedTokens(tiny) <= 60)
         #expect(SystemBrief.budget(forContextTokens: 2_048) == 341 && SystemBrief.budget(forContextTokens: 100_000) == 1_500)
-        #expect(whole.contains(AppName.display))
+        #expect(whole.contains("DuckDB"))
     }
 
     @Test func theSamplePackIsSearchedByItsWords() async {
