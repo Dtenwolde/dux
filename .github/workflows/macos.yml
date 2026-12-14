@@ -3,12 +3,16 @@ name: macOS
 # What runs when:
 #
 #   pull request            build and test. No secret, a read-only token, nothing is written.
-#   push to main, or        build and test; then the same commit is built again, signed with
-#   "Run workflow"          the Developer ID and notarized. The result is kept with the run
-#                           (Artifacts) for 14 days. Nothing is released.
+#   push to main            build and test.
+#   "Run workflow" on main  build and test; then the same commit is built again, signed with
+#                           the Developer ID and notarized. The result is kept with the run
+#                           (Artifacts) for 14 days. Nothing is released. (Also for every
+#                           push to main, when the variable MACOS_SIGN_ON_MAIN is 'true'.)
 #   tag vX.Y.Z              build, sign, notarize and release: the files go to the GitHub
 #                           release of that tag, which is made if it is not there. No tests:
 #                           the tagged commit is one of main and was tested there.
+#
+# Nothing is signed before the variable MACOS_SIGNING_READY is 'true' (see the job `sign`).
 #
 # docs/DEVELOPING.md, "Releasing", has the procedure and what has to be set up once.
 on:
@@ -102,8 +106,13 @@ jobs:
       # gave it (version, sources, architectures) and builds what is not right.
       # A cache written by a pull request is visible to that pull request only; the signing
       # job below restores no cache at all.
-      - name: Cache of the parts built from source
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restored and kept in two steps, so that it is kept as soon as the parts are built:
+      # they are right whether or not the tests after them pass. (Built from nothing on a
+      # hosted runner they take three quarters of an hour: httpfs 20 minutes, full-text
+      # search 16, llama-server 8.)
+      - name: Parts built from source, from the cache
+        id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             build/duckdb/*/httpfs
@@ -112,17 +121,31 @@ jobs:
           key: macos-built-${{ runner.arch }}-${{ hashFiles('scripts/build-inputs.lock', 'scripts/fetch-duckdb.sh', 'scripts/build-httpfs.sh', 'scripts/build-fts.sh', 'scripts/build-llama.sh', 'scripts/build-duckdb-dylib.sh') }}
       - name: Build inputs (DuckDB, httpfs, fts, llama-server, documentation pack, sample data)
         run: scripts/prepare-build.sh
+      - name: Parts built from source, into the cache
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/duckdb/*/httpfs
+            build/duckdb/*/fts
+            build/llama/out/universal
+          key: ${{ steps.built.outputs.cache-primary-key }}
 
       - name: Swift build
         run: swift build
-      # At most six tests at a time. Swift Testing starts every test at once, and many of
-      # these run on the main actor or wait on timers: with several hundred taking turns, a
-      # test that depends on "this happens within a second" fails now and then. The variable
-      # is Swift Testing's own and marked experimental: should a later toolchain drop it,
-      # the tests run all at once again and nothing else changes.
+      # At most four tests at a time. Swift Testing starts every test at once, and many of
+      # these run on the main actor or wait on timers: with several hundred taking turns on
+      # the three cores of a hosted runner, a test that depends on "this happens within a
+      # second" fails now and then. The variable is Swift Testing's own and marked
+      # experimental: should a later toolchain drop it, the tests run all at once again and
+      # nothing else changes.
+      # DUCKDB_APP_TESTS_LOADED=1 is the tests' own word for "this machine is busy or small":
+      # the few bounds that measure how long something took are twenty times as wide
+      # (TestTiming.bound). What a test asserts is the same.
       - name: Swift test
         env:
-          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "6"
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: "4"
+          DUCKDB_APP_TESTS_LOADED: "1"
         run: |
           set -o pipefail
           swift test 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
@@ -138,7 +161,8 @@ jobs:
           import re, sys
           text = re.sub(r"\x1b\[[0-9;]*m", "", open(sys.argv[1], errors="replace").read())
           started = re.findall(r"^◇ Test (\S+?\(.*?\)) started\.", text, re.M)
-          ended = set(re.findall(r"^[✔✘] Test (\S+?\(.*?\)) (?:with \d+ test cases? )?(?:passed|failed) after", text, re.M))
+          # (━ is the mark of a test that passed with a known issue.)
+          ended = set(re.findall(r"^[✔✘━] Test (\S+?\(.*?\)) (?:with \d+ test cases? )?(?:passed|failed) after", text, re.M))
           ended |= set(re.findall(r"^[➜✔✘] Test (\S+?\(.*?\)) skipped", text, re.M))
           open_ = [t for t in started if t not in ended]
           if "Test run with" in text and not open_:
@@ -157,15 +181,48 @@ jobs:
         run: release/build-unsigned.sh
 
   # ------------------------------------------------------------------------------------------
+  # Signing is switched on by two repository variables (Settings > Secrets and variables >
+  # Actions > Variables), both unset in a new repository:
+  #
+  #   MACOS_SIGNING_READY=true   the environment `macos-signing` and its secrets are there
+  #                              (release/ci/set-secrets.sh). Without it nothing is signed.
+  #   MACOS_SIGN_ON_MAIN=true    every push to main is signed too. Without it a push to main
+  #                              is built and tested, and signing is for "Run workflow" on
+  #                              main and for tags.
+  #
+  # This job only speaks when signing was asked for and is not set up: a notice for
+  # "Run workflow", a failure for a tag, which is a release that then does not happen.
+  # (A job that names an environment that does not exist would make it, without any rule,
+  # and then fail for want of secrets: so the signing job is not started at all.)
+  signing-not-set-up:
+    name: Signing is not set up
+    if: >-
+      ${{ github.repository == 'duckdb/dux'
+      && vars.MACOS_SIGNING_READY != 'true'
+      && ( startsWith(github.ref, 'refs/tags/v')
+           || ( github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' ) ) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Say so
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          WHY="The repository variable MACOS_SIGNING_READY is not 'true': nothing is signed. Set up the environment macos-signing and its secrets (docs/DEVELOPING.md, \"Releasing with the workflow\"), then set the variable."
+          echo "$WHY" >> "$GITHUB_STEP_SUMMARY"
+          case "$REF" in
+            refs/tags/*) echo "::error::$WHY This tag was not released: when signing is set up, run this workflow run again."; exit 1 ;;
+            *) echo "::notice::$WHY" ;;
+          esac
+
+  # ------------------------------------------------------------------------------------------
   # Sign and notarize. Never for a pull request, and only in the repository the releases are
-  # made in: a fork has neither the environment nor its secrets.
+  # made in: a fork has neither the environment nor its secrets. For a tag, for "Run
+  # workflow" on main, and for pushes to main when MACOS_SIGN_ON_MAIN is 'true'.
   #
   # The secrets are those of the environment `macos-signing`. With required reviewers on the
   # environment, somebody has to approve each run of this job before a secret is handed out;
   # with its branch rule (main, and tags v*), no other branch gets them at all.
-  #
-  # Repository variable MACOS_SIGN_ON_MAIN=false: pushes to main are built and tested, and
-  # signed only by "Run workflow" and by a tag.
   sign:
     name: Sign and notarize
     needs: test
@@ -173,10 +230,11 @@ jobs:
       ${{ !cancelled()
       && github.repository == 'duckdb/dux'
       && github.event_name != 'pull_request'
+      && vars.MACOS_SIGNING_READY == 'true'
       && ( startsWith(github.ref, 'refs/tags/v')
            || ( needs.test.result == 'success'
                 && github.ref == 'refs/heads/main'
-                && ( github.event_name == 'workflow_dispatch' || vars.MACOS_SIGN_ON_MAIN != 'false' ) ) ) }}
+                && ( github.event_name == 'workflow_dispatch' || vars.MACOS_SIGN_ON_MAIN == 'true' ) ) ) }}
     runs-on: xcode-27
     timeout-minutes: 150
     environment: macos-signing
