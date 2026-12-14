@@ -209,6 +209,13 @@ While working on the window alone, `dotnet build Windows\DUX\DUX.csproj -p:Platf
 sources and with the checksums that `scripts/build-demo-data.sh` pins for the Mac build) and puts it beside the
 program (`Demo\penguins`), so both installers carry it.
 
+`app` makes the world map as well (`map`: `build\map\world.duxmap`, 8 MB, from the seven Natural Earth archives
+that `scripts/build-map-data.sh` names and pins, each checked before it is read; 31 MB are fetched once) and puts
+it beside the program (`Map\world.duxmap`, with `Map\source.json` and the notice in `Licenses`). The builder is
+this repository's own `dux-map-build` (`Sources/MapBuild`), built for the machine that builds, also when the app is
+for ARM64. The file is the Mac build's, byte for byte: both builds hold it against the one sum pinned in that
+script (`MAP_SUM`) and stop when it is another file. A second run finds the map there and makes nothing.
+
 `DUX_LOG=<file>` makes the core write a log.
 `DUX_WINDOW_STATE=<folder>` keeps what the window remembers about itself (the sidebar's width, whether it is
 shown) in that folder instead of the person's. `DUX_ASK_SCRIPT=<file>` plays answers from a file in place of a

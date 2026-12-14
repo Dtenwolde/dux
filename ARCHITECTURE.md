@@ -32,7 +32,8 @@ macOS 13, arm64 and x86_64. No web views, no third-party editor or grid componen
 | `Workbench` | `Sources/Workbench` | Models and controllers of the windows: query tabs, live querying, result paging, statistics scheduling. No views; tested without a screen | `DuckDBEngine`, `Assistant`, Foundation |
 | `Geometry` | `Sources/Geometry` | Geometry values without a screen: reading WKB and WKT, which columns hold geometries, the sketch of a value, its label, the map's projection and viewport, the map file (see "Geometries and the map") | Foundation |
 | `GeometryViews` | `Sources/GeometryViews` | The sketch drawn, and the map panel: a view that shows geometries on the world's outlines | `Geometry`, `VegaLite` (the palette), AppKit |
-| `geometry-check` | `Sources/GeometryCheck` | The geometry parts as a program: pictures, measurements, a window on a statement's geometries, and the builder of the map file. Not in the bundle | `Geometry`, `GeometryViews`, `DuckDBEngine` |
+| `geometry-check` | `Sources/GeometryCheck` | The geometry parts as a program: pictures, measurements, a window on a statement's geometries, and the builder of the map file. Not in the bundle | `Geometry`, `GeometryViews`, `MapBuild`, `DuckDBEngine` |
+| `MapBuild`, `dux-map-build` | `Sources/MapBuild`, `Sources/DuxMapBuild` | The builder of the map file: reads Natural Earth's shapefiles itself and writes `world.duxmap`. As a program for the builds, on the Mac and on Windows. Not in the bundle | `Geometry`, Foundation |
 | `AppViews` | `Sources/AppViews` | Views that are tested without the app (the executable cannot be imported by tests): the line that says the app is working | AppKit, QuartzCore |
 | `AssistantLlama` | `Sources/AssistantLlama` | The runtime behind `Assistant`: a local model run by llama.cpp's `llama-server` on 127.0.0.1 | `Assistant`, Foundation |
 | `AskCommandLine` | `Sources/AskCommandLine` | `--ask`: a conversation without a window, printed and written as JSON. One implementation for the app and for `duckdb-ask` | `Workbench`, `AssistantLlama`, `DuckDBEngine`, `Assistant` |
@@ -1096,9 +1097,13 @@ Geometries on both sides of the antimeridian are drawn as one shape (`GeoExtent`
 
 **The map** is drawn by the app from one file of its own, `world.duxmap`: no map service, no
 tiles from anywhere, no network. The file is made at build time by
-`scripts/build-map-data.sh` from Natural Earth's 1:10m data (public domain;
+`scripts/build-map-data.sh` (on Windows by `scripts/build-windows.ps1 map`, which reads its
+pins from that script) from Natural Earth's 1:10m data (public domain;
 `ThirdParty/natural-earth/NOTICE.md`): countries, state and province lines, the counties of
-the United States, lakes, rivers, names. It is a pyramid of squares of longitude and
+the United States, lakes, rivers, names. The builder is `dux-map-build` (`Sources/MapBuild`,
+Foundation only). The same archives give the same file on a Mac and on Windows, byte for
+byte, so its SHA-256 is pinned beside the archives' (`MAP_SUM` in the script) and each build
+refuses a map that is another file. It is a pyramid of squares of longitude and
 latitude at four levels (90°, 22.5°, 5.6° and 1.4° wide), each level reduced from the same
 source to what its squares can show, clipped to the square with a margin, and written as
 small whole numbers (`MapFile.swift` has the format). A view reads the squares it shows at
@@ -1170,7 +1175,8 @@ row ids of the pages), and implements:
 
 `geometry-check` is all of this as a program: `sheet` and `shots` write pictures, `map` one
 picture of a statement's geometries, `show` opens the panel in a window, `measure` prints
-what a cell and a drawing cost, `build-map` writes the map file.
+what a cell and a drawing cost, `build-map` writes the map file (what `dux-map-build` does,
+which the builds use because it needs no AppKit).
 
 Not built: reprojection (a geometry in a projected system is shown on a plane, not moved
 onto the map); a more detailed map as a download; counties outside the United States
