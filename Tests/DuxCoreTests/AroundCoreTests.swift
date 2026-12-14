@@ -46,7 +46,7 @@ extension CoreTests {
         var menu = core.call(["cmd": "menu"])
         #expect((menu["menus"] as? [[String: Any]])?.map { $0["title"] as? String } == ["DUX", "File", "Edit", "Query", "View", "DuckDB", "Help"])
         #expect((menu["checked"] as? [String])?.contains("view.editor") == true)
-        #expect((menu["titles"] as? [String: String])?["file.newTab"] == "New Query Tab" && (menu["titles"] as? [String: String])?["duckdb.version"]?.hasPrefix("DuckDB v") == true)
+        #expect((menu["titles"] as? [String: String])?["file.newTab"] == "New Query Tab" && (menu["titles"] as? [String: String])?["duckdb.version"] == "DuckDB " + (core.engine.libraryVersion.hasPrefix("v") ? String(core.engine.libraryVersion.dropFirst()) : core.engine.libraryVersion))
         #expect((menu["disabled"] as? [String])?.contains("query.run") == false)
         // A new tab, the next tab, a name for it, and closing it brings "Reopen Closed Query Tab".
         let before = (core.state()["tabs"] as? [[String: Any]])?.count ?? 0
@@ -59,6 +59,8 @@ extension CoreTests {
         #expect(core.state()["selected"] as? Int != selected)
         #expect(core.call(["cmd": "command", "id": "query.nextTab"])["done"] as? Bool == true)
         #expect(core.state()["selected"] as? Int == selected)
+        // (A tab without text is not kept when it is closed: this one has some.)
+        _ = core.call(["cmd": "setText", "text": "select 2"])
         _ = core.call(["cmd": "closeTab"])
         #expect((core.call(["cmd": "menu"])["disabled"] as? [String])?.contains("file.reopenTab") == false)
         #expect(core.call(["cmd": "command", "id": "file.reopenTab"])["done"] as? Bool == true)
@@ -78,8 +80,8 @@ extension CoreTests {
         for topic in HelpTopic.allCases {
             #expect(pages[topic]?.problems.isEmpty == true, "\(topic.rawValue): \(pages[topic]?.problems ?? [])")
         }
-        for (name, value) in WindowsHelp.figures(home: core.home, environment: core.environment) { #expect(!value.isEmpty, "\(name) is empty") }
-        #expect(WindowsHelp.figures(home: "C:\\Users\\someone", environment: ["LOCALAPPDATA": "C:\\Users\\someone\\AppData\\Local"])["model.folder"] == "%LOCALAPPDATA%\\DuckDB\\Models")
+        for (name, value) in WindowsHelp.figures(home: core.home, environment: core.environment, duckdb: core.engine.libraryVersion) { #expect(!value.isEmpty, "\(name) is empty") }
+        #expect(WindowsHelp.figures(home: "C:\\Users\\someone", environment: ["LOCALAPPDATA": "C:\\Users\\someone\\AppData\\Local"], duckdb: "2.0.1")["model.folder"] == "%LOCALAPPDATA%\\DuckDB\\Models")
         let help = core.call(["cmd": "help", "topic": "privacy"])
         #expect((help["topics"] as? [[String: Any]])?.count == HelpTopic.allCases.count && help["title"] as? String == "DUX Help")
         #expect((help["page"] as? [String: Any])?["title"] as? String == "Privacy and security")

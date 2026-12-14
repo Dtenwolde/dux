@@ -49,7 +49,7 @@ extension Core {
         if model.closedTabs.isEmpty || mode == "terminal" { disabled.append("file.reopenTab") }
         if model.phase != .open { disabled.append("file.attach") }
         if setup == nil { disabled.append("duckdb.models") }
-        var titles: [String: String] = ["duckdb.version": "DuckDB \(engine.libraryVersion)", "file.newTab": mode == "ask" ? "New Conversation" : "New Query Tab"]
+        var titles: [String: String] = ["duckdb.version": "DuckDB " + (engine.libraryVersion.hasPrefix("v") ? String(engine.libraryVersion.dropFirst()) : engine.libraryVersion), "file.newTab": mode == "ask" ? "New Conversation" : "New Query Tab"]
         if let shown = sidebarState()["shown"] as? Bool { titles["view.sidebar"] = shown ? "Hide Sidebar" : "Show Sidebar" }
         return ["menus": AppCommands.menu(Core.features), "checked": checked, "disabled": disabled, "titles": titles]
     }
@@ -89,7 +89,7 @@ extension Core {
 
     func helpDocuments() -> [HelpTopic: HelpDocument] {
         if let pages = Core.helpPages { return pages }
-        let values = HelpValues(menu: AppCommands.windowsMenu(Core.features), values: WindowsHelp.figures(home: home, environment: environment))
+        let values = HelpValues(menu: AppCommands.windowsMenu(Core.features), values: WindowsHelp.figures(home: home, environment: environment, duckdb: engine.libraryVersion))
         let pages = HelpContent.documents(values: values, in: HelpContent.windowsDirectory())
         Core.helpPages = pages
         for (topic, page) in pages where !page.problems.isEmpty { Log.line("help: \(topic.rawValue): \(page.problems.joined(separator: "; "))") }
@@ -224,7 +224,7 @@ enum WindowsHelp {
         return path
     }
 
-    static func figures(home: String, environment: [String: String]) -> [String: String] {
+    static func figures(home: String, environment: [String: String], duckdb: String) -> [String: String] {
         let entries = LlamaCatalogue.models.map(\.entry)
         let memory = UInt64(ModelChoice.minimumTier.rawValue) << 30
         let model = ModelChoice.recommended(among: entries, physicalMemory: memory)
@@ -252,7 +252,7 @@ enum WindowsHelp {
             "text.largest": String(Int(AppSettings.fontSizes.upperBound)),
             "folder.support": shown(support, environment: environment),
             "folder.caches": shown(support.appendingPathComponent("Cache", isDirectory: true), environment: environment),
-            "duckdb.version": Core.shared?.engine.libraryVersion ?? "",
+            "duckdb.version": duckdb.hasPrefix("v") ? String(duckdb.dropFirst()) : duckdb,
         ]
         var larger: [String] = []
         var offeredBefore = model?.id
