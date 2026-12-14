@@ -8,7 +8,7 @@
 # Those parts are marked "NOT RUN" below. docs\WINDOWS.md describes the app, and
 # docs\DEVELOPING.md, "The shared code on Windows", what the shared code does there.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [check|toolchain|engine|llama|docs|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [check|toolchain|engine|llama|docs|build|test|test-updates|app|sign-app|installer|feed|sign-installer|verify-signed|all]...
 #                                                                      (default: all)
 #
 #   check       says what is on the machine and what is missing; changes nothing
@@ -45,6 +45,8 @@
 #               runs it; `build` uses the pack when it is there
 #   test        the tests of the targets the program is made of (swift test; set TEST_FILTER
 #               to run fewer)
+#   test-updates  the tests of the part of the window that looks for updates (Windows\DUX.Tests: what is taken
+#               for an update and what is refused). Needs .NET's SDK and nothing else
 #   app         DUX for Windows, the app: the core (`swift build -c release --product DuxCore`),
 #               the window (Windows\DUX, WinUI 3: `dotnet publish`, which needs .NET's SDK 8.0),
 #               DuckDB's own client for Terminal mode (the official duckdb.exe, checked), and all
@@ -53,6 +55,9 @@
 #   installer   the installer of that folder, for one person and without an administrator:
 #               build\windows\dist\DUX-<version>-windows-<x64|arm64>.msi (Windows\Installer\DUX.wxs,
 #               built with WiX, which is fetched as a tool of .NET). Not signed
+#   feed        the update feed of the installers in build\windows\dist (dux-update-windows.json), which
+#               `installer` and `sign-installer` write too: signed with DUX_UPDATE_SIGNING_KEY when that is
+#               given. See Step-Feed
 #   sign-list, sign-app, sign-installer, verify-signed
 #               signing, which another program does (DUX_SIGNER) or a step of a workflow: see "signing" below.
 #               A release is made as: app, sign-app, installer, sign-installer, verify-signed. `installer` takes
@@ -74,7 +79,19 @@
 #   DOTNET              dotnet.exe of .NET's SDK, for `app` and `installer`. Default: the one on the PATH.
 #   DUX_SIGNER          a program that signs: it is run with one argument, a text file of full paths, one a line,
 #                       and signs each of them (see docs\WINDOWS.md, "Signing"). Default: none, nothing is signed.
-#   DUX_BUILD           the number of this build of the app's version (the installer's fourth number). Default 1.
+#   DUX_BUILD           the number of this build of the app's version (the fourth number of the program's and of
+#                       the installer's version, and what an update is compared by). Default 1. `app` and
+#                       `installer` must be given the same.
+#   DUX_UPDATE_FEED     where the app looks for updates. Default: WINDOWS_UPDATE_FEED_URL in release\release.env.
+#   DUX_UPDATE_KEY      the public key an update's feed must be signed with (base64; more than one with commas).
+#                       Default: WINDOWS_UPDATE_PUBLIC_KEY in release\release.env. Without a key the app is built
+#                       all the same and does not update itself (its menu says so).
+#   DUX_UPDATE_SIGNING_KEY  the private key of that public key, as the text of a PEM file: `feed` signs the feed
+#                       with it. A secret: it is given to the step that writes the feed and to no other, and is
+#                       never in this repository. Without it the feed is written unsigned, and no app takes it.
+#   DUX_UPDATE_DOWNLOAD_BASE  where the installers will be fetched from, ending in "/". Default: the release of the
+#                       version's tag, as PUBLIC_DOWNLOAD_URL_TEMPLATE in release\release.env has it.
+#   DUX_NOTES           a text file with what is new, for the feed. Default: release\notes\<version>.md.
 #   TEST_FILTER         passed to `swift test --filter`.
 #   TEST_TEMP           the temporary folder of the tests; one outside the home folder lets the
 #                       tests that compare paths as text pass (see Step-Test).
@@ -773,6 +790,31 @@ function AppVersion {
   $Matches[1]
 }
 function InstallerArch([string]$Arch) { if ($Arch -eq 'arm64') { 'arm64' } else { 'x64' } }
+function BuildNumber { if ($env:DUX_BUILD) { [int]$env:DUX_BUILD } else { 1 } }
+
+# ---- updates (docs\WINDOWS.md, "Updates"; the feed is described in Windows\DUX\Updates\UpdateFeed.cs)
+# A setting of release\release.env (the file the Mac's release reads too), or '' when it has none.
+function ReleaseSetting([string]$Name) {
+  $found = Select-String -LiteralPath (Join-Path $Root 'release\release.env') -Pattern "^$Name=(.*)$" | Select-Object -First 1
+  if ($found) { $found.Matches[0].Groups[1].Value.Trim() } else { '' }
+}
+function UpdateFeedUrl { if ($env:DUX_UPDATE_FEED) { $env:DUX_UPDATE_FEED } else { ReleaseSetting 'WINDOWS_UPDATE_FEED_URL' } }
+function UpdatePublicKey { if ($env:DUX_UPDATE_KEY) { $env:DUX_UPDATE_KEY } else { ReleaseSetting 'WINDOWS_UPDATE_PUBLIC_KEY' } }
+# Where the installers of a version are fetched from: the release of its tag.
+function UpdateDownloadBase([string]$Version) {
+  if ($env:DUX_UPDATE_DOWNLOAD_BASE) { return $env:DUX_UPDATE_DOWNLOAD_BASE }
+  $tag = (ReleaseSetting 'RELEASE_TAG_TEMPLATE').Replace('{version}', $Version)
+  $template = ReleaseSetting 'PUBLIC_DOWNLOAD_URL_TEMPLATE'
+  if (-not $tag -or -not $template.EndsWith('{file}')) { Fail "release\release.env does not say where a release's files are (PUBLIC_DOWNLOAD_URL_TEMPLATE, RELEASE_TAG_TEMPLATE)" }
+  $template.Replace('{tag}', $tag).Replace('{version}', $Version).Replace('{file}', '')
+}
+# The tool that writes, signs and checks the feed (Windows\UpdateFeed), run from its source.
+function Invoke-FeedTool([string]$What, [string[]]$Arguments) {
+  Run $What (Find-Dotnet) (@('run', '--project', (Join-Path $Root 'Windows\UpdateFeed'), '-c', 'Release', '--') + $Arguments)
+}
+function Step-TestUpdates {
+  Run "the tests of looking for updates" (Find-Dotnet) @('run', '--project', (Join-Path $Root 'Windows\DUX.Tests'), '-c', 'Release')
+}
 
 # The app's folder, build\windows\DUX: the window (DUX.exe, with .NET and the Windows App SDK beside it: nothing
 # is installed first), the core (DuxCore.dll), the engine, DuckDB's own client for Terminal mode, the model's
@@ -992,6 +1034,13 @@ function Step-App {
   if (-not (Test-Path -LiteralPath $core)) { Fail "swift build produced no DuxCore.dll" }
 
   $rid = "win-$(InstallerArch $arch)"
+  # What the window is built with (Windows\DUX\DUX.csproj reads them from the environment): the number of the
+  # build, and where it looks for updates and the key it checks them against. Neither is a secret.
+  $env:DUX_BUILD = "$(BuildNumber)"
+  $env:DUX_UPDATE_FEED = UpdateFeedUrl
+  $env:DUX_UPDATE_KEY = UpdatePublicKey
+  if ($env:DUX_UPDATE_FEED -and $env:DUX_UPDATE_KEY) { Say "build-windows: the app looks for updates at $($env:DUX_UPDATE_FEED)" }
+  else { Say "build-windows: **** no update key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env, or DUX_UPDATE_KEY): this app does not update itself ****" }
   $published = Join-Path $W 'dux-window'
   if (Test-Path -LiteralPath $published) { Remove-Item -Recurse -Force -LiteralPath $published }
   Run "the window (dotnet publish)" $dotnet @('publish', (Join-Path $Root 'Windows\DUX\DUX.csproj'), '-c', 'Release', '-p:RestoreLockedMode=true', "-p:Platform=$(InstallerArch $arch)", '-r', $rid, '--self-contained', 'true', '-o', $published, '-nologo', '-v:q')
@@ -1040,7 +1089,10 @@ function Step-Installer {
   $wix = Join-Path $tools 'wix.exe'
   if (-not (Test-Path -LiteralPath $wix)) { Run "fetching WiX $WixVersion" $dotnet @('tool', 'install', 'wix', '--version', $WixVersion, '--tool-path', $tools) }
   $version = AppVersion
-  $build = if ($env:DUX_BUILD) { [int]$env:DUX_BUILD } else { 1 }
+  $build = BuildNumber
+  # The installer's version is the program's: an update is compared with what the program says it is.
+  $program = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $AppDir 'DUX.dll')).Version.ToString()
+  if ($program -ne "$version.$build") { Fail "the app in $AppDir is $program, the installer would be $version.$build (give `app` and `installer` the same DUX_BUILD)" }
   New-Item -ItemType Directory -Force -Path $Dist | Out-Null
   $name = "DUX-$version-windows-$arch.msi"
   $msi = Join-Path $Dist $name
@@ -1064,10 +1116,18 @@ function AppHashes {
 # What goes onto a release beside the installers, made anew from the installers that are in build\windows\dist
 # (after they were signed too): each one's copy under the name that does not change with the version, and
 # dux-update-windows.json, which names the installer of each architecture with its size and SHA-256.
+#
+# The feed is what an installed app asks for updates, and an app takes it only when it is signed with the key
+# the app was built with (Windows\DUX\Updates\UpdateFeed.cs). With DUX_UPDATE_SIGNING_KEY in the environment the
+# feed is written and signed by the feed tool, which then reads it back the way an app does, with the public
+# key: a feed the apps would refuse is not written. Without the key the feed is written as it was before there
+# were updates, unsigned: it lists the files, and no app takes it for an update.
 function Step-Feed {
   $version = AppVersion
-  $build = if ($env:DUX_BUILD) { [int]$env:DUX_BUILD } else { 1 }
+  $build = BuildNumber
   $installers = [ordered]@{}
+  $files = @()
+  $signers = @()
   foreach ($arch in @('x64', 'arm64')) {
     $name = "DUX-$version-windows-$arch.msi"
     $msi = Join-Path $Dist $name
@@ -1076,12 +1136,31 @@ function Step-Feed {
     $signature = Get-AuthenticodeSignature -LiteralPath $msi
     $signer = if ($signature.Status -eq 'Valid') { $signature.SignerCertificate.Subject } else { '' }
     $installers[$arch] = [ordered]@{ file = $name; sha256 = (Sha256 $msi); size = (Get-Item -LiteralPath $msi).Length; signer = $signer }
+    $files += @('--installer', "$arch=$msi")
+    $signers += "$arch=$signer"
     Say "  -> ${name}: sha256 $(Sha256 $msi), $(if ($signer) { "signed by $signer" } else { 'NOT SIGNED' })"
   }
   if ($installers.Count -eq 0) { Fail "no installer in $Dist (scripts\build-windows.ps1 installer)" }
   $feedFile = Join-Path $Dist 'dux-update-windows.json'
-  WriteText $feedFile ((ConvertTo-Json -Depth 4 ([ordered]@{ schema = 1; app = 'DUX'; version = "$version.$build"; app_version = $version; build = $build; tag = "v$version"; installers = $installers })) + "`n")
-  Say "  -> $feedFile ($($installers.Keys -join ', '))"
+  if (Test-Path -LiteralPath $feedFile) { Remove-Item -Force -LiteralPath $feedFile }
+  if (-not $env:DUX_UPDATE_SIGNING_KEY) {
+    WriteText $feedFile ((ConvertTo-Json -Depth 4 ([ordered]@{ schema = 1; app = 'DUX'; version = "$version.$build"; app_version = $version; build = $build; tag = "v$version"; installers = $installers })) + "`n")
+    Say "build-windows: **** THE FEED IS NOT SIGNED: no signing key (DUX_UPDATE_SIGNING_KEY). No installed app takes it for an update. ****"
+    Say "  -> $feedFile ($($installers.Keys -join ', '))"
+    return
+  }
+  $key = UpdatePublicKey
+  if (-not $key) { Fail "a signing key is given (DUX_UPDATE_SIGNING_KEY) but no public key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env, or DUX_UPDATE_KEY): no app could check the feed" }
+  $notes = if ($env:DUX_NOTES) { $env:DUX_NOTES } else { Join-Path $Root "release\notes\$version.md" }
+  if (-not (Test-Path -LiteralPath $notes)) {
+    $notes = Join-Path $W 'feed-notes.txt'
+    WriteText $notes "DUX $version for Windows.`n"
+  }
+  $signerList = Join-Path $W 'feed-signers.txt'
+  WriteText $signerList (($signers -join "`n") + "`n")
+  Invoke-FeedTool 'writing and signing the feed' (@('write', '--version', $version, '--build', "$build", '--tag', "v$version", '--notes', $notes,
+    '--url-base', (UpdateDownloadBase $version), '--public-key', $key, '--signers', $signerList, '--out', $feedFile) + $files)
+  Say "  -> $feedFile ($($installers.Keys -join ', ')), signed"
 }
 
 # ---- signing
@@ -1148,6 +1227,11 @@ function Step-VerifySigned {
     elseif (-not $signature.TimeStamperCertificate) { $bad += "$file (no time stamp)" }
   }
   if ($bad.Count -gt 0) { Fail "not signed as a release must be:`n  $($bad -join "`n  ")" }
+  # The feed: with a key in the apps, a release has a feed that is signed with it and describes these installers.
+  $key = UpdatePublicKey
+  $feedFile = Join-Path $Dist 'dux-update-windows.json'
+  if ($key) { Invoke-FeedTool "checking the feed's signature" @('verify', '--public-key', $key, $feedFile, $Dist) }
+  else { Say "build-windows: **** no update key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env): the feed is not signed, and these apps do not update themselves ****" }
   $ours = (Get-AuthenticodeSignature -LiteralPath (Join-Path $AppDir 'DUX.exe')).SignerCertificate.Subject
   Say "build-windows: everything in $AppDir and every installer in $Dist is signed and time-stamped; DUX.exe by $ours"
 }
@@ -1170,6 +1254,7 @@ foreach ($step in $steps) {
     'docs' { Step-Docs }
     'build' { Step-Build }
     'test' { Step-Test }
+    'test-updates' { Step-TestUpdates }
     'app' { Step-App }
     'installer' { Step-Installer }
     'feed' { Step-Feed }
@@ -1178,6 +1263,6 @@ foreach ($step in $steps) {
     'sign-installer' { Step-SignInstaller }
     'verify-signed' { Step-VerifySigned }
     'all' { Step-Toolchain; Step-Engine; Step-Llama; Step-Build }
-    default { [Console]::Error.WriteLine('usage: build-windows.ps1 [check|toolchain|engine|llama|docs|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...'); exit 2 }
+    default { [Console]::Error.WriteLine('usage: build-windows.ps1 [check|toolchain|engine|llama|docs|build|test|test-updates|app|sign-app|installer|feed|sign-installer|verify-signed|all]...'); exit 2 }
   }
 }
