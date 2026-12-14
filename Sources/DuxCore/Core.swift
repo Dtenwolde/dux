@@ -48,6 +48,9 @@ final class Core {
     var sample: AskSample?
     var scripted: ScriptedAsk?
     var sidebar = SidebarCore()
+    /// (For AroundCore.swift: why the last model file could not be imported, and whether DuckDB runs in the terminal.)
+    var importProblem: String?
+    var terminalIsRunning: Bool { terminal?.isRunning ?? false }
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -61,6 +64,8 @@ final class Core {
         var options = InstanceOptions()
         // DuckDB's library for Windows has no httpfs and no full-text search in it: the build puts them beside the program.
         if let installed = LlamaRuntime.installedExtensions(environment: environment) { options.extensionDirectory = installed }
+        // (Settings > Data: whether DuckDB installs a core extension by itself. A window takes it as it is when it opens.)
+        options.autoinstallExtensions = Core.outline.workbench.autoinstallExtensions
         self.options = options
         let plan = OpenPlan(arguments.filter { !$0.hasPrefix("--") }.map { URL(fileURLWithPath: $0) })
         model = DatabaseWindowModel(engine: engine, location: plan.databases.first.map { .file($0) } ?? .memory, options: options)
@@ -89,6 +94,8 @@ final class Core {
             await prepareAsking()
             let rest = Array(plan.databases.dropFirst()) + plan.queries + plan.forAsk
             if !rest.isEmpty { _ = open(rest) }
+            // (File > New Terminal Window, and Settings > General > New windows: the window begins in the terminal.)
+            if arguments.contains("--terminal") || (rest.isEmpty && Core.outline.workbench.defaultMode == .terminal) { switchMode(to: "terminal") }
             changed()
         }
     }
@@ -137,7 +144,8 @@ final class Core {
         }
         self.runtime = runtime
         // The models of this computer and their downloads: the same model the Mac app's set-up has.
-        let setup = ModelSetupModel(library: runtime.library, settings: AskSettings())
+        let listed = ScriptedModels.library(directory: runtime.library.directory, environment: environment) ?? runtime.library
+        let setup = ModelSetupModel(library: listed, settings: AskSettings(store: Preferences.store))
         self.setup = setup
         setup.onChange = { [weak self] in self?.modelsChanged() }
         setup.start()
@@ -247,7 +255,7 @@ final class Core {
                 "tabs": model.tabs.map { ["id": $0.id.uuidString, "title": $0.title] }, "selected": model.selectedIndex,
                 "tabId": model.selectedTab?.id.uuidString ?? "", "text": model.selectedTab?.text ?? "",
                 "sql": sqlState(), "ask": askState(), "sidebar": sidebarState(), "summary": summaryState(),
-                "editor": editing.state(hasFormatter: true),
+                "editor": editing.state(hasFormatter: true), "around": aroundState(),
                 "terminal": ["running": terminal?.isRunning ?? false, "banner": terminalBanner]]
     }
 
@@ -336,7 +344,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]
@@ -484,7 +492,7 @@ final class Core {
         let from: WindowMode = mode == "terminal" ? .terminal : .editor
         let to: WindowMode = target == "terminal" ? .terminal : .editor
         return ModeSwitch.question(from: from, to: to, runningQueries: model.runningCount, terminalIsRunning: terminal?.isRunning ?? false,
-                                   confirmClose: true, handsOver: model.handsOverToTerminal)
+                                   confirmClose: Core.outline.app.confirmClose, handsOver: model.handsOverToTerminal)
     }
 
     /// DuckDB's command line client: beside this program, as the build puts it.

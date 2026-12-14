@@ -10,7 +10,7 @@ import Workbench
 extension Core {
     func askState() -> [String: Any] {
         let conversation = model.ask
-        var state = AskOutline.conversation(conversation, chips: chips, appName: Core.appName) { [unowned self] slot in describe(slot) }
+        var state = AskOutline.conversation(conversation, chips: chips, hidesLog: Core.outline.ask.hidesQueryLog, appName: Core.appName) { [unowned self] slot in describe(slot) }
         // (The words about the computer are the Mac's: "this Mac" is this computer here.)
         if var turns = state["turns"] as? [[String: Any]] {
             for index in turns.indices {

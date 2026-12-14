@@ -9,13 +9,16 @@ import Workbench
 nonisolated(unsafe) private var events: [[String: Any]] = []
 
 @MainActor
-private enum Fixture {
+enum Fixture {
     static var core: Core?
     static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dux-core-tests-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
 
     static func started() throws -> Core {
         if let core { return core }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // (The settings the tests set are kept under a name of their own, not among the account's.)
+        _putenv_s("DUX_SETTINGS", "org.duckdb.dux.tests")
+        UserDefaults.standard.removePersistentDomain(forName: "org.duckdb.dux.tests")
         // (As the window does: the app's version among the arguments, for DuckDB's user agent.)
         let made = try Core(arguments: ["--dux-version=9.8.7"], callback: { text in
             guard let text, let object = try? JSONSerialization.jsonObject(with: Data(String(cString: text).utf8)) as? [String: Any] else { return }

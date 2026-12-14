@@ -12,8 +12,8 @@ import Workbench
 @MainActor
 final class Editing {
     private var sessions: [UUID: EditorSession] = [:]
-    private let settings = WorkbenchSettings()
-    private let store = UserDefaults.standard
+    private let settings = WorkbenchSettings(store: Preferences.store)
+    private let store = Preferences.store
     /// What the last command of the editor's has to say (a statement that was not formatted); until the next edit.
     var note: String?
 
