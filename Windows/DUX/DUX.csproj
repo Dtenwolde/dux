@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>Dux</RootNamespace>
+    <AssemblyName>DUX</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <!-- The packages, and everything they bring along, are the ones in packages.lock.json (for both runtimes);
+         the build restores in locked mode. After changing a version: dotnet restore -p:RestoreLockedMode=false -force-evaluate. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- A program in a folder, not a package: it brings the Windows App SDK and .NET with it, nothing is installed first. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>0.2.0</Version>
+    <ApplicationIcon>Assets\DUX.ico</ApplicationIcon>
+    <Product>DUX</Product>
+    <Company>DuckDB</Company>
+    <AssemblyTitle>DUX</AssemblyTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+    <Manifest Include="$(ApplicationManifest)" />
+    <Content Include="Assets\DUX.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\DUX.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
