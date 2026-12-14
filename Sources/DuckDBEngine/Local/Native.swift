@@ -429,6 +429,7 @@ indirect enum ReadPlan {
     init(_ shape: TypeShape) {
         switch shape {
         case .leaf(let type): self = .leaf(TypeShape.scalarKind(type))
+        case .inspectedVariant: self = .leaf(.variant)
         case .list(let element): self = .list(ReadPlan(element))
         case .array(let element, let size): self = .array(ReadPlan(element), size)
         case .structure(let fields): self = .structure(fields.map { ($0.name, ReadPlan($0.type)) })
@@ -439,8 +440,7 @@ indirect enum ReadPlan {
 }
 
 extension NativeConnection {
-    /// Runs a statement whose columns are nested values with every leaf cast to VARCHAR
-    /// (`TypeShape.castType`), and reads them as structure: one array of values per column.
+    /// Reads columns projected with `TypeShape.castType` as one array of nested values per column.
     /// The shapes say how to read the vectors; the leaves' kinds come from the original types.
     func executeNested(_ sql: String, shapes: [TypeShape], bounds: NestedBounds) throws -> [[NestedValue]] {
         var result = duckdb_result()
@@ -566,6 +566,7 @@ func typeName(_ type: duckdb_type) -> String {
     case DUCKDB_TYPE_ARRAY: return "ARRAY"
     case DUCKDB_TYPE_UUID: return "UUID"
     case DUCKDB_TYPE_UNION: return "UNION"
+    case DUCKDB_TYPE_VARIANT: return "VARIANT"
     case DUCKDB_TYPE_BIT: return "BIT"
     case DUCKDB_TYPE_TIME_TZ: return "TIME WITH TIME ZONE"
     case DUCKDB_TYPE_TIMESTAMP_TZ: return "TIMESTAMP WITH TIME ZONE"

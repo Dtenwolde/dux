@@ -162,6 +162,9 @@ public protocol ResultHandle: AnyObject, Sendable {
     /// what a page carries. A cell of a column that is not nested is a `.scalar` (or `.null`).
     func cell(row: Int, column: Int) async throws -> NestedValue
 
+    /// Like `cell`, with VARIANT leaves serialized as JSON so the inspector can show their structure.
+    func inspectedCell(row: Int, column: Int) async throws -> NestedValue
+
     /// One cell in SQL, for copying: what can be pasted into a statement and gives the value
     /// back (`NestedValue.sqlText` of the whole cell: a number as it is, text in quotes, a list
     /// in brackets, a struct in braces with its field names). `NULL` for NULL.
@@ -246,6 +249,7 @@ public extension ResultHandle {
         return .scalar(text: text, kind: TypeShape.scalarKind(columns[column].typeName))
     }
     func cellSQLText(row: Int, column: Int) async throws -> String { try await cell(row: row, column: column).sqlText }
+    func inspectedCell(row: Int, column: Int) async throws -> NestedValue { try await cell(row: row, column: column) }
 }
 
 /// A result that is kept in a persistent result store. See `Instance.persistedResults()`.

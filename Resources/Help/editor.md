@@ -41,7 +41,8 @@ A result is a grid. Rows are read as you scroll, so a large result opens at once
 
 - Click a column's header to sort by it; click again for the other direction, and a third time for the order it came in.
 - Select cells and copy them. Right-click for {{ui:Copy with Column Names}}, {{ui:Copy as CSV}}, {{ui:Copy as Markdown}} and {{ui:Copy as SQL INSERT}}.
-- Double-click a cell, or press Space, to see a long or nested value whole.
+- Click a value marked with a chevron to expand or collapse it in the grid. Expand a field or array element to see the next level. This works for JSON, VARIANT, STRUCT, LIST, ARRAY, MAP and UNION. You can also move through the fields with the up and down arrows and press Space to expand or collapse a branch.
+- Right-click a cell and choose {{ui:Inspect Value}} to open its inspector. Select a field or element and click {{ui:Copy path}} to copy its DuckDB expression.
 
 To get a whole result out as a file, write it with SQL:
 

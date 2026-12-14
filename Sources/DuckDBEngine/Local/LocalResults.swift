@@ -150,13 +150,24 @@ final class StoreResult: ResultHandle, @unchecked Sendable {
         }
     }
 
+    func inspectedCell(row: Int, column: Int) async throws -> NestedValue {
+        guard columns.indices.contains(column), let shape = columns[column].variantInspectionShape else {
+            return try await cell(row: row, column: column)
+        }
+        return try await cell(row: row, column: column, shape: shape)
+    }
+
     func cell(row: Int, column: Int) async throws -> NestedValue {
+        try await cell(row: row, column: column, shape: nestedColumns.first(where: { $0.index == column })?.shape)
+    }
+
+    private func cell(row: Int, column: Int, shape: TypeShape?) async throws -> NestedValue {
         guard let (table, order) = tables(), !instance.isClosed else { throw EngineError.closed }
         guard columns.indices.contains(column), row >= 0, row < rowCount else { return .null }
-        if let nested = nestedColumns.first(where: { $0.index == column }) {
-            let sql = rowsSQL(nestedSelect([nested]), table: table, order: order, start: row, take: 1)
+        if let shape {
+            let sql = rowsSQL(nestedSelect([(column, shape)]), table: table, order: order, start: row, take: 1)
             return try await instance.reader.perform { connection in
-                do { return try connection.executeNested(sql, shapes: [nested.shape], bounds: .cell).first?.first ?? .null } catch let error as NativeError {
+                do { return try connection.executeNested(sql, shapes: [shape], bounds: .cell).first?.first ?? .null } catch let error as NativeError {
                     throw EngineError.sql(SQLErrorParser.parse(error.text, sql: sql))
                 }
             }

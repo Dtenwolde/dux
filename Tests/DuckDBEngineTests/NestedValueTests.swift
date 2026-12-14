@@ -251,6 +251,31 @@ import DuckDBEngineMock
         await instance.close()
     }
 
+    @Test func inspectingVariantUsesItsStoredShapeEvenInsideNativeContainers() async throws {
+        let scratch = try Scratch()
+        let instance = try await scratch.open()
+        let session = try instance.newSession()
+        let result = try #require(await session.run("""
+            SELECT id, v, [{'payload': v}] AS items, {'variant': 1} AS ordinary
+            FROM (VALUES (1, '[1,2]'::VARIANT), (2, {'items': [1, 2]}::VARIANT), (3, NULL)) t(id, v)
+            ORDER BY id
+            """, onProgress: nil).result)
+        #expect(result.columns.map(\.containsVariant) == [false, true, true, false])
+        let sorted = try await result.sorted(by: [SortKey(column: 0, ascending: false)])
+        let object = NestedValue.scalar(text: #"{"items":[1,2]}"#, kind: .variant)
+        let string = NestedValue.scalar(text: #""[1,2]""#, kind: .variant)
+        #expect(try await sorted.inspectedCell(row: 0, column: 1) == .null)
+        #expect(try await sorted.inspectedCell(row: 1, column: 1) == object)
+        #expect(try await sorted.inspectedCell(row: 2, column: 1) == string)
+        #expect(try await sorted.inspectedCell(row: 1, column: 2) == .list([.structure([NestedField(name: "payload", value: object)])], count: 1))
+        #expect(try await sorted.inspectedCell(row: 2, column: 2) == .list([.structure([NestedField(name: "payload", value: string)])], count: 1))
+        let page = try await sorted.page(offset: 1, count: 1, structured: true)
+        #expect(page.structuredColumns == [2, 3])
+        #expect(page.text(row: 0, column: 1) == "{'items': [1, 2]}")
+        #expect(try await sorted.cell(row: 1, column: 1) == .scalar(text: "{'items': [1, 2]}", kind: .other))
+        await instance.close()
+    }
+
     @Test func aPageOfListsOfAHundredStructsIsStillQuick() async throws {
         let scratch = try Scratch()
         let instance = try await scratch.open()

@@ -24,7 +24,7 @@ Some commands change their name with the window in front: with a conversation in
 | Keys | What they do |
 |---|---|
 | Arrow keys | Move; with ⇧ select; with ⌘ go to the edge |
-| Space or Return | Show the cell's value whole |
+| Space or Return | Expand or collapse a nested value, or inspect a scalar |
 | ⌘A | Select everything |
 | ⌘C | Copy the selection |
 | Esc | Go back to the latest result |
