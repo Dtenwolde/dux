@@ -104,6 +104,12 @@ A window has a switch in its toolbar: **Ask**, **SQL** and **Terminal**.
 - Results appear in a grid under the editor. Earlier results of a tab can be looked at
   again (Show Older Result, Show Newer Result), and Keep Result (⌘D) pins one. Cells and
   rows can be copied as text, CSV, Markdown or SQL.
+- A GEOMETRY value shows a small sketch of its shape in its cell. Click it to see the shape
+  on a map under the row, or select several and choose Show on Map. The map is part of the
+  app: nothing is sent anywhere.
+
+  ![A result with a geometry column: each cell has a sketch of its shape and a label, and the row of a route from Amsterdam to Rome is expanded to a map of Europe with the route on it](docs/images/geometry.png)
+
 - View > Show Column Explorer (⌘I) shows statistics for every column of a result.
 - The switch Results | Execution shows how the statement was executed: its operators with
   their times and row counts.

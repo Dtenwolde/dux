@@ -1043,8 +1043,9 @@ the most a plotted chart is drawn from).
 ## Geometries and the map
 
 A GEOMETRY value is drawn in two places: small, as a sketch beside a short label (made for a
-grid cell), and large, on a map of the world in a panel. Both exist as parts that stand
-alone; the result grid does not use them yet (below: "Not built").
+grid cell), and large, on a map of the world: under the cell's row, or in a window of its
+own. Everything that is not drawing is in `Sources/Geometry` and `Sources/Workbench`, without
+AppKit; `Sources/GeometryViews` and the result grid draw.
 
 **What DuckDB gives.** GEOMETRY is a type of DuckDB itself since 2.0 (`DUCKDB_TYPE_GEOMETRY`
 in `duckdb.h`: "GEOMETRY type, WKB blob"); the spatial extension is not needed to hold, cast
@@ -1054,8 +1055,18 @@ of the type, `GEOMETRY('OGC:CRS84')`: `typeof` and `duckdb_geometry_type_get_crs
 `ST_CRS(value)` too. DuckDB alone knows `OGC:CRS84` and `OGC:CRS83` by name; another system
 is given in full (PROJJSON, WKT2) and comes back in full; a bare `EPSG:` code is taken only
 with the spatial extension loaded. (`Tests/DuckDBEngineTests/GeometryValueTests.swift` holds
-DuckDB to this.) The engine's result columns say `GEOMETRY` without the parameter today, and
-the grid's pages hold DuckDB's text of the value.
+DuckDB to this.)
+
+**What the engine gives the grid.** A result column says its coordinate system beside its
+type (`ResultColumn.coordinateSystem`, from `duckdb_geometry_type_get_crs`; the type name
+stays `GEOMETRY`, and the system is kept with a kept result). It has to be carried beside
+the rows: the result store is a database of its own, and a value put into its GEOMETRY
+column loses the parameter. The pages of a result hold DuckDB's text of each value, cut at a
+thousand characters, as for every type; the bytes are a request of their own,
+`ResultHandle.cellBytes(rows:column:limit:)`, which gives ISO WKB for a GEOMETRY column
+(`ST_AsWKB`), a BLOB as it is and text as UTF-8, for a run of rows in the handle's order, and
+for a value longer than `limit` only its length. A page therefore costs the same whatever
+the size of the geometries in it.
 
 **Reading** (`WKBReader`, `WKTReader`). Both give one `Geometry`: its kind, its points, lines
 and polygons with holes flattened out of multi-parts and collections, the box, the number of
@@ -1100,16 +1111,70 @@ price of the poles and of areas far north looking large.
 colours over the map, fitted with a margin; drag or scroll moves, pinch, scroll with a
 modifier, + and −, and a double click zoom; 0 and a button go back to the fit. A graticule,
 a scale and the coordinate under the pointer. For VoiceOver the view is an image whose label
-says what is shown and where, with the zoom steps as actions.
+says what is shown and where, with the zoom steps as actions. Far out, the world's outlines
+are a tenth of a second to draw, so they are not drawn at every step of a gesture: the
+renderer keeps the picture of its last full drawing and, while the view is moved, shows that
+picture moved and scaled under the geometries (which are always drawn as they are); the full
+drawing follows when the gesture has ended (`MapRenderer.draw(in:viewport:moving:)`,
+`MapPanelView.settleDelay`). The same picture serves a view that is drawn again unchanged.
+Without the map file (a build that left `scripts/build-map-data.sh` out) the geometry is
+shown on a graticule alone, with a line that says so.
+
+**In the result grid** (`Workbench/GeometryCells.swift`, `ResultGridViewController`,
+`GridGeometryMaps.swift`). `GeometryCells` belongs to one result: it knows which columns
+hold geometries (GEOMETRY at once; BLOB and text columns from a sample of the first rows,
+read only when the first value begins like one), asks for the bytes of the cells that are
+being shown (one batch per column for the rows in sight, long values one at a time, never
+more than two requests in flight), makes sketch and label off the main thread and keeps
+those, a few hundred bytes, by the row of the result (`ResultPage.rowID`), so that another
+order of the same result has them without reading. The bytes are let go at once. A cell
+draws chevron, sketch (40 × 18 points) and label; NULL is NULL as everywhere, a value that
+cannot be read says why in place of the label, and copying a cell or inspecting it gives
+DuckDB's text as before. The chevron (or the right arrow, or Space) opens the map under the
+row, as it opens a nested value: the row becomes higher by the map's height (240 points,
+between 120 and 900 by dragging its lower edge), and the map is one view inside the row's
+view, over the cells, from the row numbers to the right edge of what the grid shows. The
+table gives a row that is out of sight no view, so a map that is not on screen draws nothing
+and holds no picture; its geometry and its viewport stay while it is open. Plain scrolling
+over a map scrolls the grid (the map is dragged, pinched, or scrolled with a modifier). A
+button on the map opens it in a window; "Show on Map" in the grid's menu puts the
+geometries of all selected cells on one map in a window (5,000 cells at most, values over
+64 MB left out and counted in the title). Which rows have a map open, and how high, is kept
+by the row of the result as well, so a sorted result keeps its maps. Ask's result tables
+and the table summary are the same grid and have all of it; the Quick Look preview has a
+table of its own and shows a geometry as DuckDB's text.
+
+**What another platform's view has to do.** Nothing above the drawing is tied to AppKit. A
+grid on another toolkit uses `GeometryCells` as it is (it needs a `ResultHandle` and the
+row ids of the pages), and implements:
+
+1. the cell: draw a `GeometrySketch` (dots, lines, polygons with holes filled even-odd, in
+   picture coordinates with y down; `GeometrySketchRenderer` is forty lines) and the label
+   of `GeometryCellContent`, the placeholder while it is `nil`, and `spoken` for the screen
+   reader;
+2. the map's drawing: what `MapRenderer` does with `WorldMap` (tiles of a level:
+   `tiles(in:level:)`, `tile(_:)`, layers of rings and lines, labels), `MapViewport`
+   (projection, `toView`, `visiblePlane`), `Graticule`, `MapScale` and `MapReadout`: land,
+   lakes, rivers and borders per layer in the theme's colours, names, the geometries, the
+   graticule with its labels, the scale bar, the note of `GeometryPlacement`; and the
+   picture that is moved during a gesture;
+3. the map's hands: drag, wheel, pinch, double click and keys turned into
+   `MapViewport.panned`, `zoomed(by:around:)` and the fit (`fittedViewport`), the read-out
+   under the pointer, the three buttons and the one for a window;
+4. hosting: a row that grows by `GeometryCells.map(row:)?.height` with the map under it, the
+   handle on its lower edge (`setMapHeight`), the window for one or several geometries
+   (`GeometryCells.geometry` and `geometries`), the menu item, and the keys (right, left,
+   Space) calling `toggleMap`;
+5. finding the map file beside the program (`WorldMapFile.url` is the Mac's answer).
 
 `geometry-check` is all of this as a program: `sheet` and `shots` write pictures, `map` one
 picture of a statement's geometries, `show` opens the panel in a window, `measure` prints
 what a cell and a drawing cost, `build-map` writes the map file.
 
-Not built: the sketch in the result grid's cells and the panel behind a click on one; the
-engine handing WKB and the coordinate system of a column to the grid; reprojection (a
-geometry in a projected system is shown on a plane, not moved onto the map); a more detailed
-map as a download; counties outside the United States (Natural Earth has none).
+Not built: reprojection (a geometry in a projected system is shown on a plane, not moved
+onto the map); a more detailed map as a download; counties outside the United States
+(Natural Earth has none); the sketch in the Quick Look preview's table; "Show on Map" with
+columns of different coordinate systems (the first selected column's is used).
 
 ## Runs that change nothing
 
