@@ -239,7 +239,17 @@ public final class NestedNode {
     /// What stands before the value: a field's name, an element's number, a key; several
     /// when levels were folded.
     public let label: [NestedRun]
-    public let value: NestedValue
+    private enum Source {
+        case typed(NestedValue)
+        case json(JSONOutlineValue)
+    }
+    private let source: Source
+    public var value: NestedValue {
+        switch source {
+        case .typed(let value): return value
+        case .json(let json): return .scalar(text: String(json.text), kind: json.kind)
+        }
+    }
     /// The expression that gives this value, starting at the column: `col.a.b[1]['key']`.
     public let path: String
     /// Not a value: the note under a long list that says how many elements are not listed.
@@ -247,23 +257,79 @@ public final class NestedNode {
     private let childLimit: Int
     private var built: [NestedNode]?
 
-    init(label: [NestedRun], value: NestedValue, path: String, childLimit: Int, isNote: Bool = false) {
+    private init(label: [NestedRun], source: Source, path: String, childLimit: Int, isNote: Bool = false) {
         self.label = label
-        self.value = value
+        self.source = source
         self.path = path
         self.childLimit = childLimit
         self.isNote = isNote
     }
 
-    public var isContainer: Bool { NestedOutline.parts(of: value) != nil }
+    convenience init(label: [NestedRun], value: NestedValue, path: String, childLimit: Int, isNote: Bool = false) {
+        self.init(label: label, source: JSONOutlineValue(value: value).map(Source.json) ?? .typed(value), path: path, childLimit: childLimit, isNote: isNote)
+    }
+
+    convenience init(label: [NestedRun], json: JSONOutlineValue, path: String, childLimit: Int) {
+        self.init(label: label, source: .json(json), path: path, childLimit: childLimit)
+    }
+
+    public var isContainer: Bool {
+        switch source {
+        case .typed(let value): return NestedOutline.hasChildren(value)
+        case .json(let json): return json.hasChildren
+        }
+    }
+
+    var collapsedContainer: String? {
+        switch source {
+        case .typed(.list(_, let count)) where count > 0: return "[…]"
+        case .typed(.structure), .typed(.map), .typed(.union): return isContainer ? "{…}" : nil
+        case .json(let json) where json.hasChildren:
+            return json.text.utf8.first(where: { $0 > 32 }) == UInt8(ascii: "[") ? "[…]" : "{…}"
+        default: return nil
+        }
+    }
+
+    func summary(children: [NestedNode]) -> String {
+        let count: Int
+        let single: String, plural: String, open: String, close: String
+        switch source {
+        case .typed(.list(_, let size)): (count, single, plural, open, close) = (size, "item", "items", "[", "]")
+        case .typed(.map(_, let size)): (count, single, plural, open, close) = (size, "entry", "entries", "{", "}")
+        case .typed(.structure(let fields)): (count, single, plural, open, close) = (fields.count, "field", "fields", "{", "}")
+        case .typed(.union(let tag, _)): return "member " + tag
+        case .json(let json):
+            let array = json.text.utf8.first(where: { $0 > 32 }) == UInt8(ascii: "[")
+            (single, plural, open, close) = array ? ("item", "items", "[", "]") : ("field", "fields", "{", "}")
+            if children.last?.isNote == true { return open + Words.count(children.count - 1) + "+ " + plural + close }
+            count = children.count
+        default: return ""
+        }
+        return open + Words.count(count) + " " + (count == 1 ? single : plural) + close
+    }
+
+    public var preview: [NestedRun] {
+        let budget = isContainer ? 64 : NestedFormatter.leafLimit
+        switch source {
+        case .typed(let value): return NestedFormatter.standard.oneLine(value, budget: budget)
+        case .json(let json): return json.preview(limit: budget)
+        }
+    }
 
     /// The rows under this one; built when first asked for, and at most `childLimit` of them
     /// (then a note says how many more there are).
     public var children: [NestedNode] {
         if let built { return built }
-        let made = isNote ? [] : NestedOutline.children(of: value, path: path, childLimit: childLimit)
+        let made = children(folding: true)
         built = made
         return made
+    }
+
+    func children(folding: Bool) -> [NestedNode] {
+        switch source {
+        case .typed(let value): return NestedOutline.children(of: value, path: path, childLimit: childLimit, folding: folding)
+        case .json(let json): return json.children(path: path, limit: childLimit)
+        }
     }
 
     /// What copying the row's value gives: a leaf's own text, a nested value in SQL.
@@ -280,8 +346,20 @@ public enum NestedOutline {
     public static let childLimit = 1_000
 
     /// The top rows for the value of a cell.
-    public static func rows(column: String, value: NestedValue, childLimit: Int = NestedOutline.childLimit) -> [NestedNode] {
-        children(of: value, path: SQLText.quoted(column), childLimit: childLimit)
+    public static func rows(column: String, value: NestedValue, childLimit: Int = NestedOutline.childLimit, folding: Bool = true) -> [NestedNode] {
+        let path = SQLText.quoted(column)
+        if let json = JSONOutlineValue(value: value) { return json.children(path: path, limit: childLimit) }
+        return children(of: value, path: path, childLimit: childLimit, folding: folding)
+    }
+
+    public static func hasChildren(_ value: NestedValue) -> Bool {
+        switch value {
+        case .list(_, let count), .map(_, let count): return count > 0
+        case .structure(let fields): return !fields.isEmpty
+        case .union: return true
+        case .scalar: return JSONOutlineValue(value: value)?.hasChildren == true
+        case .null, .truncated: return false
+        }
     }
 
     struct Part {
@@ -298,7 +376,7 @@ public enum NestedOutline {
         case .list(let elements, let count):
             return (elements.prefix(limit).enumerated().map { Part(label: [NestedRun(String($0.offset + 1), .more)], path: "[\($0.offset + 1)]", value: $0.element) }, count)
         case .structure(let fields):
-            return (fields.map { Part(label: [NestedRun(NestedFormatter.flat($0.name), .fieldName)], path: "." + SQLText.quoted($0.name), value: $0.value) }, fields.count)
+            return (fields.prefix(limit).map { Part(label: [NestedRun(NestedFormatter.flat($0.name), .fieldName)], path: "." + SQLText.quoted($0.name), value: $0.value) }, fields.count)
         case .map(let entries, let count):
             return (entries.prefix(limit).map { entry in
                 Part(label: NestedFormatter.standard.oneLine(entry.key, budget: 40).map { NestedRun($0.text, $0.role == .value ? .mapKey : $0.role) },
@@ -309,12 +387,12 @@ public enum NestedOutline {
         }
     }
 
-    static func children(of value: NestedValue, path: String, childLimit: Int) -> [NestedNode] {
+    static func children(of value: NestedValue, path: String, childLimit: Int, folding: Bool) -> [NestedNode] {
         guard let (parts, count) = parts(of: value, limit: childLimit) else { return [] }
         var nodes = parts.map { part -> NestedNode in
             var label = part.label, path = path + part.path, value = part.value
             // Fold: a level whose only content is one further container is not a row of its own.
-            while let (inner, innerCount) = self.parts(of: value, limit: 2), innerCount == 1, inner.count == 1, self.parts(of: inner[0].value, limit: 1) != nil {
+            while folding, let (inner, innerCount) = self.parts(of: value, limit: 2), innerCount == 1, inner.count == 1, self.parts(of: inner[0].value, limit: 1) != nil {
                 let joint = inner[0].path.hasPrefix(".") ? "." : ""
                 label += [NestedRun(joint, .punctuation)] + (joint.isEmpty ? [NestedRun("[", .punctuation)] + inner[0].label + [NestedRun("]", .punctuation)] : inner[0].label)
                 path += inner[0].path

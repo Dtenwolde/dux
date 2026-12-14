@@ -918,6 +918,12 @@ enum Shots {
         controller.results.isExplorerWanted = false
         await pause(0.4)
         try capture(controller.window, "n-nested" + suffix, in: options)
+        let duck = GridCell(row: 0, column: 3)
+        controller.results.grid.toggleExpansion(at: duck)
+        controller.results.grid.toggleExpansion(at: duck, child: 2) // tags
+        await pause(0.3)
+        try capture(controller.window, "n-inline-struct" + suffix, in: options)
+        controller.results.grid.toggleExpansion(at: duck)
         controller.results.grid.scroll(toRow: 0, column: 5)
         await pause(0.3)
         try capture(controller.window, "n-nested-right" + suffix, in: options)
