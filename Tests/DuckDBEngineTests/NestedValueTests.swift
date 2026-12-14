@@ -270,7 +270,10 @@ import DuckDBEngineMock
         #expect(try await sorted.inspectedCell(row: 1, column: 2) == .list([.structure([NestedField(name: "payload", value: object)])], count: 1))
         #expect(try await sorted.inspectedCell(row: 2, column: 2) == .list([.structure([NestedField(name: "payload", value: string)])], count: 1))
         let page = try await sorted.page(offset: 1, count: 1, structured: true)
-        #expect(page.structuredColumns == [2, 3])
+        // A page carries a VARIANT column's cells as the same JSON; inside a list or a struct it stays text.
+        #expect(page.structuredColumns == [1, 2, 3])
+        #expect(page.nested(row: 0, column: 1) == object)
+        #expect(try await sorted.page(offset: 0, count: 1, structured: true).nested(row: 0, column: 1) == .null)
         #expect(page.text(row: 0, column: 1) == "{'items': [1, 2]}")
         #expect(try await sorted.cell(row: 1, column: 1) == .scalar(text: "{'items': [1, 2]}", kind: .other))
         await instance.close()
@@ -298,6 +301,27 @@ import DuckDBEngineMock
         let plain = try await time(false), structured = try await time(true)
         print("page of 500 rows, three nested columns (lists of 100 structs): text \(String(format: "%.1f", plain * 1000)) ms, with structure \(String(format: "%.1f", structured * 1000)) ms")
         #expect(structured < TestTiming.bound(2.0))
+        await instance.close()
+    }
+
+    @Test func aRowKeepsItsNumberInEveryOrder() async throws {
+        let scratch = try Scratch()
+        let instance = try await scratch.open()
+        let session = try instance.newSession()
+        let result = try #require(await session.run("SELECT i AS id, 1000 - i AS back, [i] AS l, repeat('x', 2000) AS long FROM range(1000) t(i)", onProgress: nil).result)
+        let plain = try await result.page(offset: 200, count: 3, structured: true)
+        #expect((0..<3).map { plain.rowID(row: $0) } == [200, 201, 202])
+        let sorted = try await result.sorted(by: [SortKey(column: 1)])
+        for limit in [ResultPage.defaultTextLimit, nil] as [Int?] {
+            let page = try await sorted.page(offset: 200, count: 3, structured: true, textLimit: limit)
+            #expect((0..<3).map { page.rowID(row: $0) } == [799, 798, 797])
+            // The cells are what they were: the number is no column of the page.
+            #expect(page.columnCount == 4 && page.text(row: 0, column: 0) == "799" && page.text(row: 0, column: 1) == "201" && page.isCut(row: 0, column: 3) == (limit != nil))
+            #expect(page.nested(row: 0, column: 2) == .list([.scalar(text: "799", kind: .number)], count: 1))
+        }
+        // The first order again is the rows as they are numbered.
+        let back = try await sorted.sorted(by: [])
+        #expect(try await back.page(offset: 5, count: 1).rowID(row: 0) == 5)
         await instance.close()
     }
 

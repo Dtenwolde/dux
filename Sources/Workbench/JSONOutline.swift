@@ -77,6 +77,62 @@ struct JSONOutlineValue {
         return nodes
     }
 
+    /// The first levels of the value as a typed value, for a summary on one line (`NestedFormatter.summary`):
+    /// of each level as many members as `counts` says and one more, so that it shows when there are more;
+    /// what lies deeper is a container without content. Also reads a text that was cut: what is whole of it.
+    func summaryValue(counts: [Int], level: Int = 0) -> NestedValue {
+        var scanner = Scanner(text: text)
+        guard let first = scanner.peek, first == UInt8(ascii: "{") || first == UInt8(ascii: "[") else {
+            let leaf = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return leaf == "null" ? .null : .scalar(text: leaf, kind: .json)
+        }
+        let object = first == UInt8(ascii: "{")
+        let close: UInt8 = object ? UInt8(ascii: "}") : UInt8(ascii: "]")
+        _ = scanner.take()
+        guard level < counts.count else {
+            // Too deep to be written: only whether there is anything inside.
+            let isEmpty = scanner.peek == close
+            return object ? .map([], count: isEmpty ? 0 : NestedFormatter.unknownCount) : .list([], count: isEmpty ? 0 : NestedFormatter.unknownCount)
+        }
+        // (A list at the top goes on as far as the cell has room, when its elements are plain.)
+        let wanted = level == 0 && !object ? 200 : counts[level] + 1
+        var fields: [NestedField] = [], elements: [NestedValue] = []
+        var count = 0
+        var isWhole = false
+        let decoder = JSONDecoder()
+        while let next = scanner.peek {
+            if next == close { isWhole = true; break }
+            var name = ""
+            if object {
+                guard let key = scanner.value(), key.utf8.first == UInt8(ascii: "\""), scanner.take() == UInt8(ascii: ":") else { break }
+                if count < wanted { name = (try? decoder.decode(String.self, from: Data(key.utf8))) ?? String(key.dropFirst().dropLast()) }
+            }
+            // (A value at which the text ends may be the beginning of one: of an object or array, what is there is read.)
+            let start = scanner.position
+            guard let raw = scanner.value(), scanner.peek != nil else {
+                let rest = JSONOutlineValue(text: text[start...], kind: kind)
+                if count < wanted, let first = rest.text.utf8.first, first == UInt8(ascii: "{") || first == UInt8(ascii: "[") {
+                    let value = rest.summaryValue(counts: counts, level: level + 1)
+                    if object { fields.append(NestedField(name: name, value: value)) } else { elements.append(value) }
+                    count += 1
+                }
+                break
+            }
+            if count < wanted {
+                let value = JSONOutlineValue(text: raw, kind: kind).summaryValue(counts: counts, level: level + 1)
+                if object { fields.append(NestedField(name: name, value: value)) } else { elements.append(value) }
+            }
+            count += 1
+            if scanner.peek == close { isWhole = true; break }
+            guard scanner.take() == UInt8(ascii: ",") else { break }
+        }
+        if object {
+            if !isWhole, fields.count == count { fields.append(NestedField(name: "", value: .truncated)) }
+            return .structure(fields)
+        }
+        return .list(elements, count: isWhole ? count : NestedFormatter.unknownCount)
+    }
+
     /// A JSON key can contain a NUL byte. DuckDB SQL needs a string expression for that byte.
     private static func literal(_ key: String) -> String {
         key.components(separatedBy: "\0").map(AskSQL.literal).joined(separator: " || chr(0) || ")

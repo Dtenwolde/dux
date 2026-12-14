@@ -135,6 +135,10 @@ public extension ResultColumn {
     /// `nil` for a column that is not a LIST, ARRAY, STRUCT, MAP or UNION.
     var nestedKind: NestedKind? { TypeShape(typeName).kind }
 
+    /// The column is a VARIANT itself (not a list or struct with one inside). A page with structure
+    /// carries its cells as the JSON DuckDB casts them to: scalars of the kind `.variant`.
+    var isVariant: Bool { typeName.caseInsensitiveCompare("VARIANT") == .orderedSame }
+
     /// VARIANT needs a separate read when the inspector opens. Its VARCHAR display can be ambiguous.
     var containsVariant: Bool { variantInspectionShape != nil }
 

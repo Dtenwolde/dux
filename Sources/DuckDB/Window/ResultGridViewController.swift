@@ -149,18 +149,17 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         slot = new
         handle = newHandle
         focusedChild = nil
-        inlineGrid = newHandle.map { InlineNestedGrid(handle: $0) }
-        inlineGrid?.onChange = { [weak self] cell in
-            guard let self else { return }
-            if self.selection?.focus == cell, let child = self.focusedChild, child >= (self.inlineGrid?.lines(cell).count ?? 0) { self.focusedChild = nil }
-            self.fitExpandedColumn(at: cell)
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0
-                self.tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: cell.row))
+        if new === slot, let newHandle, let inlineGrid {
+            // The same result in another order: what is expanded stays with its rows.
+            inlineGrid.show(newHandle)
+        } else {
+            inlineGrid = newHandle.map { InlineNestedGrid(handle: $0) }
+            inlineGrid?.rowID = { [weak self] row in
+                guard let self else { return nil }
+                // (In the result's own order a row is known by its place, before its page is there.)
+                return self.cache?.rowID(row: row) ?? (self.handle === self.slot?.base ? row : nil)
             }
-            self.configureRow(cell.row)
-            self.wantVisibleRows()
-            self.onExpansionChange?()
+            inlineGrid?.onChange = { [weak self] cell in self?.expansionChanged(at: cell) }
         }
         if let newHandle {
             let cache = ResultPageCache(handle: newHandle)
@@ -347,6 +346,8 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
             }
             applyKeptOrigin()
         }
+        // (In another order a row is known when its page is there: only now is it known which of these are expanded.)
+        if let inlineGrid, inlineGrid.extraLineCount > 0, handle !== slot?.base { noteHeights(of: rows) }
         // Every row that has a view, in sight or not: a grid inside something that scrolls (an answer with several
         // tables) has rows that were made while they were out of sight, and they are not made again when the outer
         // view brings them in. Left to the rows in sight, those stayed placeholders for good.
@@ -493,10 +494,14 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
             if let nested, nested != .null {
                 cell.content = .nested(NestedCell(row: row, column: column, token: contentToken, value: nested))
             } else {
+                let isCut = source?.isCut(row: row, column: column) ?? false
                 switch source?.text(row: row, column: column) {
                 case .none: cell.content = .loading
                 case .some(.none): cell.content = .null
-                case .some(.some(let text)): cell.content = .text(CellText.oneLine(text, truncated: source?.isCut(row: row, column: column) ?? false))
+                // A JSON object or array is said in short, as a struct or a list is; its text is its structure.
+                case .some(.some(let text)) where columns[column].typeName == "JSON" && Self.beginsContainer(text):
+                    cell.content = .nested(NestedCell(row: row, column: column, token: contentToken, value: .scalar(text: isCut ? text + "…" : text, kind: .json)))
+                case .some(.some(let text)): cell.content = .text(CellText.oneLine(text, truncated: isCut))
                 }
             }
             cell.alignment = columns[column].alignment == .trailing ? .right : .left
@@ -737,6 +742,23 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         userSized.insert(tableView.tableColumns[column + 1].identifier)
     }
     /// As a click and a shift-click.
+    /// The table asked anew for all its rows, as it is when a result arrives (measurements).
+    func reloadForChecks() { tableView.reloadData() }
+    /// What an expanded cell shows, a line each, indented by level; nothing for a cell that is collapsed.
+    func linesForChecks(row: Int, column: Int) -> [String] {
+        let cell = GridCell(row: row, column: column)
+        guard let inlineGrid, inlineGrid.isExpanded(cell) else { return [] }
+        return [inlineGrid.header(cell) ?? ""] + inlineGrid.lines(cell).map { String(repeating: "  ", count: $0.depth + 1) + $0.text.plainText }
+    }
+    var focusedChildForChecks: Int? { focusedChild }
+    /// A key as the table gets it from the keyboard.
+    func keyForChecks(_ code: UInt16, option: Bool = false) {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: option ? [.option] : [], timestamp: 0, windowNumber: view.window?.windowNumber ?? 0,
+                                           context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code) else { return }
+        tableView.keyDown(with: event)
+    }
+    func heightForChecks(ofRow row: Int) -> CGFloat { tableView.rect(ofRow: row).height }
+
     func selectForChecks(_ new: GridSelection) { selection = new.clamped(rowCount: rowCount, columnCount: columnCount) }
 
     /// For screenshots and tests: scrolls so that `row` is the first visible one.
@@ -845,6 +867,28 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
 
     // MARK: nested values
 
+    /// A value was expanded or collapsed, or the lines of one arrived. Without a cell it is not known where
+    /// (the order changed meanwhile): the rows on screen are measured again.
+    private func expansionChanged(at cell: GridCell?) {
+        let rows = cell.map { $0.row..<($0.row + 1) } ?? visibleRows
+        if let cell {
+            if selection?.focus == cell, let child = focusedChild, child >= (inlineGrid?.lines(cell).count ?? 0) { focusedChild = nil }
+            fitExpandedColumn(at: cell)
+        }
+        noteHeights(of: rows)
+        for row in rows { configureRow(row) }
+        wantVisibleRows()
+        onExpansionChange?()
+    }
+
+    private func noteHeights(of rows: Range<Int>) {
+        guard !rows.isEmpty else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: rows))
+        }
+    }
+
     private func fitExpandedColumn(at cell: GridCell) {
         guard let lines = inlineGrid?.lines(cell), !lines.isEmpty,
               tableView.tableColumns.indices.contains(cell.column + 1) else { return }
@@ -861,30 +905,35 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         isFitting = false
     }
 
+    /// Whether a JSON text is an object or an array, by how it begins.
+    private static func beginsContainer(_ text: String) -> Bool {
+        text.utf8.first(where: { $0 > 32 }).map { $0 == UInt8(ascii: "{") || $0 == UInt8(ascii: "[") } ?? false
+    }
+
     private func canExpand(_ address: GridCell, nested: NestedValue?) -> Bool {
         if inlineGrid?.isExpanded(address) == true { return true }
-        if let nested { return NestedOutline.hasChildren(nested) }
-        guard let cache, case .some(.some(let text)) = cache.text(row: address.row, column: address.column) else { return false }
-        let column = columns[address.column]
-        if column.typeName == "VARIANT" { return true }
-        guard column.typeName == "JSON" else { return false }
-        if cache.isCut(row: address.row, column: address.column) {
-            return text.utf8.first(where: { $0 > 32 }).map { $0 == UInt8(ascii: "{") || $0 == UInt8(ascii: "[") } ?? true
+        if let nested {
+            // (The JSON of a VARIANT of which the page carries the beginning: an object or array has content.)
+            if case .scalar(let text, .variant) = nested, nested.isCut(at: .page) { return Self.beginsContainer(text) }
+            return NestedOutline.hasChildren(nested)
         }
+        guard let cache, case .some(.some(let text)) = cache.text(row: address.row, column: address.column) else { return false }
+        guard columns[address.column].typeName == "JSON" else { return false }
+        if cache.isCut(row: address.row, column: address.column) { return Self.beginsContainer(text) }
         return NestedOutline.hasChildren(.scalar(text: text, kind: .json))
     }
 
     @discardableResult
-    func toggleExpansion(at cell: GridCell, child: Int? = nil) -> Bool {
+    func toggleExpansion(at cell: GridCell, child: Int? = nil, all: Bool = false) -> Bool {
         guard let inlineGrid, columns.indices.contains(cell.column) else { return false }
         if let child {
             let lines = inlineGrid.lines(cell)
-            guard lines.indices.contains(child), lines[child].hasChildren else { return false }
-            inlineGrid.toggleChild(cell, at: child)
+            guard lines.indices.contains(child), lines[child].hasChildren || lines[child].isMore else { return false }
+            inlineGrid.toggleChild(cell, at: child, all: all)
         } else {
             let nested = cache?.nested(row: cell.row, column: cell.column)
             guard columns[cell.column].typeClass == .nested, canExpand(cell, nested: nested), let source = valueForInspection(at: cell) else { return false }
-            inlineGrid.toggleRoot(cell, value: source.value, isPartial: source.isPartial)
+            inlineGrid.toggleRoot(cell, value: source.value, isPartial: source.isPartial, all: all)
         }
         return true
     }
@@ -897,6 +946,29 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
     fileprivate func toggleFocusedExpansion() -> Bool {
         guard let cell = selection?.focus else { return false }
         return toggleExpansion(at: cell, child: focusedChild)
+    }
+
+    /// The right and the left arrow on a nested value, as in an outline: right expands what is focused
+    /// (with `all`, every level inside it too), left collapses it, and on a line that has nothing to
+    /// collapse goes to the line it belongs to. `false` when there was nothing to do: the arrow then
+    /// moves to the next cell.
+    fileprivate func fold(opening: Bool, all: Bool) -> Bool {
+        guard let cell = selection?.focus, let inlineGrid, focusedColumnIsNested else { return false }
+        let lines = inlineGrid.lines(cell)
+        if let child = focusedChild, lines.indices.contains(child) {
+            let line = lines[child]
+            if opening {
+                guard line.isMore || (line.hasChildren && (all || !line.isExpanded)) else { return false }
+                return toggleExpansion(at: cell, child: child, all: all)
+            }
+            if line.hasChildren, line.isExpanded { return toggleExpansion(at: cell, child: child) }
+            focusedChild = lines[..<child].lastIndex { $0.depth < line.depth && !$0.isMore }
+            scrollFocusIntoView(cell)
+            return true
+        }
+        let isExpanded = inlineGrid.isExpanded(cell)
+        if opening { return (all || !isExpanded) && toggleExpansion(at: cell, all: all) }
+        return isExpanded && toggleExpansion(at: cell)
     }
 
     // MARK: the inspector
@@ -921,7 +993,8 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         let value: NestedValue, isPartial: Bool
         if let nested = cache.nested(row: cell.row, column: cell.column) {
             value = nested
-            isPartial = nested != .null && (nested.isCut(at: .page) || column.containsVariant)
+            // (A VARIANT column's cell is its JSON already; one inside a list or a struct is read for it.)
+            isPartial = nested != .null && (nested.isCut(at: .page) || (column.containsVariant && !column.isVariant))
         } else if let text {
             value = .scalar(text: text, kind: Self.scalarKind(of: column))
             // The page says when it carries only the beginning of the text.
@@ -953,7 +1026,7 @@ private final class GridTableView: NSTableView {
 
     override var acceptsFirstResponder: Bool { true }
 
-    private var clickedBranch: (cell: GridCell, line: Int, cache: ResultPageCache?)?
+    private var clickedBranch: (cell: GridCell, line: Int, all: Bool, cache: ResultPageCache?)?
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
@@ -968,10 +1041,12 @@ private final class GridTableView: NSTableView {
         }
         let line = GridCellView.displayLine(at: cell.convert(point, from: self).y)
         grid?.mouseDown(row: row, tableColumn: column, child: line > 0 ? line - 1 : nil, extending: extending)
-        guard event.modifierFlags.intersection([.shift, .command, .control, .option]).isEmpty else { return }
+        // (With Option, every level inside is expanded as well.)
+        guard event.modifierFlags.intersection([.shift, .command, .control]).isEmpty else { return }
+        let all = event.modifierFlags.contains(.option)
         if event.clickCount == 1, cell.isBranch(line) {
-            clickedBranch = (GridCell(row: row, column: column - 1), line, grid?.cache)
-        } else if event.clickCount == 2, grid?.focusedColumnIsNested == false {
+            clickedBranch = (GridCell(row: row, column: column - 1), line, all, grid?.cache)
+        } else if event.clickCount == 2, !all, grid?.focusedColumnIsNested == false {
             grid?.inspectValue(nil)
         }
     }
@@ -982,7 +1057,7 @@ private final class GridTableView: NSTableView {
         guard let branch = clickedBranch, branch.cache === grid?.cache, row(at: point) == branch.cell.row, column(at: point) == branch.cell.column + 1,
               let cell = view(atColumn: branch.cell.column + 1, row: branch.cell.row, makeIfNecessary: false) as? GridCellView,
               GridCellView.displayLine(at: cell.convert(point, from: self).y) == branch.line else { return }
-        _ = grid?.toggleExpansion(at: branch.cell, child: branch.line > 0 ? branch.line - 1 : nil)
+        _ = grid?.toggleExpansion(at: branch.cell, child: branch.line > 0 ? branch.line - 1 : nil, all: branch.all)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -1007,6 +1082,9 @@ private final class GridTableView: NSTableView {
         guard let grid else { return super.keyDown(with: event) }
         let extending = event.modifierFlags.contains(.shift)
         let command = event.modifierFlags.contains(.command)
+        // (The plain arrows expand and collapse a nested value before they move on; with Option, every level.)
+        if event.keyCode == 123 || event.keyCode == 124, !extending, !command,
+           grid.fold(opening: event.keyCode == 124, all: event.modifierFlags.contains(.option)) { return }
         switch event.keyCode {
         case 123: grid.move(rows: 0, columns: command ? -grid.columnCount : -1, extending: extending)
         case 124: grid.move(rows: 0, columns: command ? grid.columnCount : 1, extending: extending)
@@ -1017,7 +1095,8 @@ private final class GridTableView: NSTableView {
         case 115: grid.move(rows: -grid.rowCount, columns: 0, extending: extending)
         case 119: grid.move(rows: grid.rowCount, columns: 0, extending: extending)
         case 49, 36:
-            if grid.focusedColumnIsNested { _ = grid.toggleFocusedExpansion() } else { grid.inspectValue(nil) }
+            // (A value with nothing inside, in a nested column too, is shown whole.)
+            if !grid.focusedColumnIsNested || !grid.toggleFocusedExpansion() { grid.inspectValue(nil) }
         case 53: if grid.isCopying { grid.cancelCopy() } else { grid.onEscape?() }
         default: super.keyDown(with: event)
         }
@@ -1145,7 +1224,7 @@ final class GridCellView: NSView {
     func lineRect(_ line: Int) -> NSRect { Self.lineRect(line, width: bounds.width) }
 
     func isBranch(_ line: Int) -> Bool {
-        line == 0 ? disclosure != nil : lines.indices.contains(line - 1) && lines[line - 1].hasChildren
+        line == 0 ? disclosure != nil : lines.indices.contains(line - 1) && (lines[line - 1].hasChildren || lines[line - 1].isMore)
     }
 
     /// Only format the portion of a long tree that the scroll view can show.
@@ -1159,7 +1238,7 @@ final class GridCellView: NSView {
     override func resetCursorRects() {
         super.resetCursorRects()
         if disclosure != nil { addCursorRect(lineRect(0), cursor: .pointingHand) }
-        for index in children(in: visibleRect) where lines[index].hasChildren {
+        for index in children(in: visibleRect) where lines[index].hasChildren || lines[index].isMore {
             addCursorRect(lineRect(index + 1), cursor: .pointingHand)
         }
     }
@@ -1276,19 +1355,19 @@ final class GridCellView: NSView {
 
     private var nestedDrawn: (cell: NestedCell, width: CGFloat, text: NSAttributedString)?
 
-    /// The value on one line for this width: written for about as many characters as fit,
-    /// and again for fewer when it came out too wide, so that it ends at an element with its
-    /// closing bracket instead of being cut by the cell's edge. Kept until the cell shows
-    /// something else or changes its width.
+    /// The value in short on one line for this width (`NestedFormatter.summary`): written for about as
+    /// many characters as fit, and again for fewer when it came out too wide, so that it ends at an
+    /// element with its closing bracket instead of being cut by the cell's edge. Kept until the cell
+    /// shows something else or changes its width.
     private func nestedText(_ cell: NestedCell, width: CGFloat) -> NSAttributedString {
         if let drawn = nestedDrawn, drawn.cell == cell, drawn.width == width { return drawn.text }
         var budget = min(CellText.cellLimit, max(8, Int(width / 6.4)))
-        var text = NestedPalette.attributed(NestedFormatter.standard.oneLine(cell.value, budget: budget), font: ResultGridViewController.cellFont, paragraph: Self.left)
+        var text = NestedPalette.attributed(NestedFormatter.standard.summary(cell.value, budget: budget), font: ResultGridViewController.cellFont, paragraph: Self.left)
         for _ in 0..<3 {
             let measured = text.size().width
             guard measured > width, budget > 8 else { break }
             budget = max(8, min(budget - 1, Int(CGFloat(budget) * width / measured)))
-            text = NestedPalette.attributed(NestedFormatter.standard.oneLine(cell.value, budget: budget), font: ResultGridViewController.cellFont, paragraph: Self.left)
+            text = NestedPalette.attributed(NestedFormatter.standard.summary(cell.value, budget: budget), font: ResultGridViewController.cellFont, paragraph: Self.left)
         }
         nestedDrawn = (cell, width, text)
         return text
@@ -1316,7 +1395,7 @@ final class GridCellView: NSView {
             let node = lines[index]
             let element = TreeElement()
             element.setAccessibilityParent(self)
-            element.setAccessibilityRole(node.hasChildren ? .disclosureTriangle : .staticText)
+            element.setAccessibilityRole(node.hasChildren ? .disclosureTriangle : node.isMore ? .button : .staticText)
             element.setAccessibilityLabel(node.text.plainText)
             if node.hasChildren { element.setAccessibilityExpanded(node.isExpanded) }
             if let window { element.setAccessibilityFrame(window.convertToScreen(convert(lineRect(index + 1), to: nil))) }

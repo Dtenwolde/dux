@@ -84,6 +84,13 @@ final class StoreResult: ResultHandle, @unchecked Sendable {
         let shape = TypeShape(column.typeName)
         return shape.kind == nil ? nil : (index, shape)
     }
+    /// What a page carries as structure: those, and the columns that are a VARIANT, as the JSON DuckDB
+    /// casts one to (a grid says such a value in short and expands it without reading the cell again).
+    private lazy var pageColumns: [(index: Int, shape: TypeShape)] = columns.enumerated().compactMap { index, column in
+        if column.isVariant { return (index, TypeShape.inspectedVariant) }
+        let shape = TypeShape(column.typeName)
+        return shape.kind == nil ? nil : (index, shape)
+    }
     /// The select list that gives those columns with every leaf as text.
     private func nestedSelect(_ wanted: [(index: Int, shape: TypeShape)]) -> String {
         wanted.map { "CAST(d.\(sqlIdentifier(storeColumns[$0.index])) AS \($0.shape.castType))" }.joined(separator: ", ")
@@ -119,8 +126,11 @@ final class StoreResult: ResultHandle, @unchecked Sendable {
             let names = storeColumns.map { "d.\(sqlIdentifier($0))::VARCHAR" }
             select = (names.indices.map { long.contains($0) ? "left(\(names[$0]), \(max(0, textLimit)))" : names[$0] } + long.map { "length(\(names[$0]))::VARCHAR" }).joined(separator: ", ")
         }
+        // (Behind them, for a handle with an order of its own: which row of the result each is.)
+        if order != nil { select += ", p.r::VARCHAR" }
+        let hasIDs = order != nil
         let sql = rowsSQL(select, table: table, order: order, start: start, take: take)
-        let nested = structured ? nestedColumns : []
+        let nested = structured ? pageColumns : []
         let nestedSQL = nested.isEmpty ? nil : rowsSQL(nestedSelect(nested), table: table, order: order, start: start, take: take)
         let width = columns.count
         return try await instance.reader.perform { connection in
@@ -131,19 +141,23 @@ final class StoreResult: ResultHandle, @unchecked Sendable {
                     let read = try connection.executeNested(nestedSQL, shapes: nested.map(\.shape), bounds: .page)
                     for (position, column) in nested.enumerated() { values[column.index] = read[position] }
                 }
-                guard let textLimit, !long.isEmpty else { return ResultPage(offset: start, columnCount: width, cells: rows.cells, structured: values) }
-                // Each row: the cells, then the lengths of the long columns.
-                let stride = width + long.count
+                guard hasIDs || !long.isEmpty else { return ResultPage(offset: start, columnCount: width, cells: rows.cells, structured: values) }
+                // Each row: the cells, then the lengths of the long columns, then the row's number in the result.
+                let stride = width + long.count + (hasIDs ? 1 : 0)
                 var cells: [String?] = []
                 var lengths: [Int: Int] = [:]
+                var ids: [Int] = []
                 cells.reserveCapacity(take * width)
                 for row in 0..<(rows.cells.count / stride) {
                     cells.append(contentsOf: rows.cells[(row * stride)..<(row * stride + width)])
-                    for (position, column) in long.enumerated() {
-                        if let length = rows.cells[row * stride + width + position].flatMap({ Int($0) }), length > textLimit { lengths[row * width + column] = length }
+                    if let textLimit {
+                        for (position, column) in long.enumerated() {
+                            if let length = rows.cells[row * stride + width + position].flatMap({ Int($0) }), length > textLimit { lengths[row * width + column] = length }
+                        }
                     }
+                    if hasIDs { ids.append(rows.cells[row * stride + stride - 1].flatMap { Int($0) } ?? start + row) }
                 }
-                return ResultPage(offset: start, columnCount: width, cells: cells, structured: values, fullLengths: lengths)
+                return ResultPage(offset: start, columnCount: width, cells: cells, structured: values, fullLengths: lengths, rowIDs: hasIDs ? ids : nil)
             } catch let error as NativeError {
                 throw EngineError.sql(SQLErrorParser.parse(error.text, sql: sql))
             }

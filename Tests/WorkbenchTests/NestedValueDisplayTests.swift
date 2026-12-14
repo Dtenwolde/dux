@@ -182,6 +182,95 @@ import DuckDBEngineMock
         await instance.close()
     }
 
+    @Test func whatIsExpandedStaysWithItsRowInAnotherOrder() async throws {
+        let engine = MockEngine()
+        let instance = try await engine.open(.memory, options: InstanceOptions())
+        let session = try instance.newSession()
+        guard case .result(let result) = await session.run("SELECT * FROM events", onProgress: nil).status else {
+            Issue.record("Expected a result")
+            return
+        }
+        let grid = InlineNestedGrid(handle: result)
+        let value = NestedValuesOnOneLine.fields([("a", .null), ("b", .null)])
+        grid.toggleRoot(GridCell(row: 2, column: 0), value: value, isPartial: false)
+        #expect(grid.lineCount(row: 2) == 2 && grid.extraLineCount == 2)
+        // The rows the other way round, as far as their pages are there: row 2 of the result now lies at place 7.
+        var known = [7: 2, 2: 7]
+        grid.rowID = { known[$0] }
+        grid.show(result)
+        #expect(grid.isExpanded(GridCell(row: 7, column: 0)) && !grid.isExpanded(GridCell(row: 2, column: 0)))
+        #expect(grid.lineCount(row: 7) == 2 && grid.lineCount(row: 2) == 0 && grid.lineCount(row: 3) == 0 && grid.extraLineCount == 2)
+        #expect(grid.lines(GridCell(row: 7, column: 0)).map(\.label.plainText) == ["a", "b"])
+        // A row whose page is not there cannot be expanded: it is not known which row it is.
+        grid.toggleRoot(GridCell(row: 4, column: 0), value: value, isPartial: false)
+        #expect(grid.extraLineCount == 2)
+        known[4] = 5
+        var changes: [GridCell?] = []
+        grid.onChange = { changes.append($0) }
+        grid.toggleRoot(GridCell(row: 7, column: 0), value: value, isPartial: false)
+        #expect(grid.extraLineCount == 0 && changes == [GridCell(row: 7, column: 0)])
+        await instance.close()
+    }
+
+    @Test func aLongValueShowsItsFirstMembersAndMoreWhenAsked() async throws {
+        let engine = MockEngine()
+        let instance = try await engine.open(.memory, options: InstanceOptions())
+        guard case .result(let result) = await (try instance.newSession()).run("SELECT * FROM events", onProgress: nil).status else {
+            Issue.record("Expected a result")
+            return
+        }
+        let grid = InlineNestedGrid(handle: result)
+        let cell = GridCell(row: 0, column: 0), beside = GridCell(row: 0, column: 1)
+        grid.toggleRoot(cell, value: .list((0..<700).map(NestedValuesOnOneLine.number), count: 700), isPartial: false)
+        var lines = grid.lines(cell)
+        #expect(lines.count == InlineNestedGrid.firstItems + 1 && grid.header(cell) == "[700 items]")
+        #expect(lines.last?.isMore == true && lines.last?.hasChildren == false && lines.last?.text.plainText == "… 650 more")
+        grid.toggleChild(cell, at: InlineNestedGrid.firstItems)
+        lines = grid.lines(cell)
+        #expect(lines.count == InlineNestedGrid.firstItems + InlineNestedGrid.moreItems + 1 && grid.lineCount(row: 0) == lines.count)
+        #expect(lines[50].text.plainText == "[51]  50" && lines.last?.text.plainText == "… 450 more")
+        // A document: its members are counted as they are read; the last step leaves no line that offers more.
+        grid.toggleRoot(beside, value: .scalar(text: "{\"a\": [" + (0..<60).map(String.init).joined(separator: ",") + "]}", kind: .json), isPartial: false)
+        grid.toggleChild(beside, at: 0)
+        #expect(grid.lines(beside).count == 52 && grid.lines(beside).last?.text.plainText == "… 10 more" && grid.lines(beside).last?.depth == 1)
+        grid.toggleChild(beside, at: 51)
+        #expect(grid.lines(beside).count == 61 && grid.lines(beside).last?.text.plainText == "[59]  59")
+        // Collapsing the level takes the line that offers more with it.
+        grid.toggleRoot(cell, value: .null, isPartial: false)
+        grid.toggleRoot(beside, value: .null, isPartial: false)
+        #expect(grid.extraLineCount == 0)
+        await instance.close()
+    }
+
+    @Test func everyLevelIsExpandedAtOnceWhenAsked() async throws {
+        let engine = MockEngine()
+        let instance = try await engine.open(.memory, options: InstanceOptions())
+        guard case .result(let result) = await (try instance.newSession()).run("SELECT * FROM events", onProgress: nil).status else {
+            Issue.record("Expected a result")
+            return
+        }
+        let grid = InlineNestedGrid(handle: result)
+        let cell = GridCell(row: 0, column: 0)
+        let value = NestedValuesOnOneLine.fields([("a", NestedValuesOnOneLine.fields([("b", NestedValuesOnOneLine.list([NestedValuesOnOneLine.number(1), NestedValuesOnOneLine.number(2)]))])), ("c", NestedValuesOnOneLine.number(3))])
+        grid.toggleRoot(cell, value: value, isPartial: false, all: true)
+        #expect(grid.lines(cell).map(\.depth) == [0, 1, 2, 2, 0] && grid.lines(cell).map(\.isExpanded) == [true, true, false, false, false])
+        #expect(grid.lines(cell)[1].text.plainText == "b: [2 items]")
+        // One level collapsed, and everything again: the cell stays expanded, a line too.
+        grid.toggleChild(cell, at: 0)
+        #expect(grid.lines(cell).count == 2)
+        grid.toggleRoot(cell, value: value, isPartial: false, all: true)
+        #expect(grid.lines(cell).count == 5)
+        grid.toggleChild(cell, at: 0, all: true)
+        #expect(grid.lines(cell).count == 5 && grid.lineCount(row: 0) == 5)
+        // A very large value stops opening levels at the limit, and still lists what it had begun.
+        let wide = NestedValuesOnOneLine.list((0..<40).map { _ in NestedValuesOnOneLine.list((0..<40).map { _ in NestedValuesOnOneLine.list([NestedValuesOnOneLine.number(1)]) }) })
+        grid.toggleRoot(GridCell(row: 1, column: 0), value: wide, isPartial: false, all: true)
+        #expect(grid.lineCount(row: 1) < InlineNestedGrid.expandAllLimit + 100)
+        grid.toggleRoot(cell, value: value, isPartial: false)
+        #expect(!grid.isExpanded(cell))
+        await instance.close()
+    }
+
     @Test func copiedPathsReadTheSelectedJSONAndVariantMembers() async throws {
         let scratch = try QAScratch()
         let window = try await scratch.window()
