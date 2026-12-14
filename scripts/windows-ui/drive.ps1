@@ -32,7 +32,7 @@
 #   screen <name>                    a picture of the whole screen (the window's frame as the system draws it)
 #   focused <id>                     fails unless the element, or something inside it, has the keyboard
 #   items <id> <seconds> <regex>     until the rows of a list match: their names, joined with " | ", the selected one after ">"
-#   selection <id> <regex>           fails unless the text that is selected in a text box matches
+#   selection <id> <regex>           fails unless the selection of a text box matches: "<start>:<length> <the text>"
 #   hoverat <id> <offset>            moves the real pointer onto the character at that place of a text box, and leaves it there
 #   pointer <id>                     moves the real pointer to the element's middle
 #   dropfiles <id> <offset> <path>[|<path>...]
@@ -90,8 +90,15 @@ public static class Drive {
   static byte[] Mouse(uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)0).CopyTo(b, 0); BitConverter.GetBytes(flags).CopyTo(b, 20); return b; }
   static byte[] Key(ushort vk, ushort scan, uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)1).CopyTo(b, 0); BitConverter.GetBytes(vk).CopyTo(b, 8); BitConverter.GetBytes(scan).CopyTo(b, 10); BitConverter.GetBytes(flags).CopyTo(b, 12); return b; }
   static byte[] MouseBy(int dx, int dy) { var b = Mouse(0x0001); BitConverter.GetBytes(dx).CopyTo(b, 8); BitConverter.GetBytes(dy).CopyTo(b, 12); return b; }
-  // The pointer goes there, and the system sees a mouse move (a step aside and back).
-  public static void Move(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(40); SendInput(1, MouseBy(1, 0), 40); System.Threading.Thread.Sleep(40); SendInput(1, MouseBy(-1, 0), 40); }
+  // The pointer goes there, and the system is told of a mouse that moves the last steps to the place.
+  public static void Move(int x, int y) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(40);
+    int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+    foreach (int dx in new[] { -3, -1, 0 }) {
+      var b = Mouse(0x8001); BitConverter.GetBytes((x + dx) * 65535 / (w - 1)).CopyTo(b, 8); BitConverter.GetBytes(y * 65535 / (h - 1)).CopyTo(b, 12);
+      SendInput(1, b, 40); System.Threading.Thread.Sleep(40);
+    }
+  }
   public static void Button(bool down) { SendInput(1, Mouse(down ? 0x0002u : 0x0004u), 40); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0008), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0010), 40); }
@@ -119,7 +126,7 @@ public static class Drive {
   public static void Front(IntPtr window) {
     IntPtr front = GetForegroundWindow();
     // (A window that was shown without being made the active one can lie above the active one.)
-    if (front == window) { Raise(window); return; }
+    if (front == window) { BringWindowToTop(window); return; }
     // (A menu of the app is a window of its own: taking the front from it would close it.)
     uint mine, theirs; GetWindowThreadProcessId(window, out mine); GetWindowThreadProcessId(front, out theirs);
     if (front != IntPtr.Zero && mine == theirs) return;
@@ -503,8 +510,16 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'selection' {
         $id, $pattern = $rest -split ' ', 2
-        $chosen = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).GetSelection()
-        $seen = if ($chosen.Count -gt 0) { $chosen[0].GetText(-1) } else { '' }
+        $text = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+        $chosen = $text.GetSelection()
+        $seen = ''
+        if ($chosen.Count -gt 0) {
+            # (Where it begins: the length of the text before it.)
+            $before = $text.DocumentRange.Clone()
+            $before.MoveEndpointByRange([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, $chosen[0], [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start)
+            $words = $chosen[0].GetText(-1)
+            $seen = "$($before.GetText(-1).Length):$($words.Length) $words".TrimEnd()
+        }
         if ($seen -notmatch $pattern) { throw "the selection of $id does not match '$pattern'; it is: $seen" }
         Write-Output "ok: the selection of $id matches '$pattern'"
       }
@@ -516,25 +531,31 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $range.Move([System.Windows.Automation.Text.TextUnit]::Character, [int]$offset) | Out-Null
         $range.MoveEndpointByUnit([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, [System.Windows.Automation.Text.TextUnit]::Character, 1) | Out-Null
         $boxes = $range.GetBoundingRectangles()
-        if ($boxes.Count -eq 0) { throw "the character at $offset of $id is not on screen" }
-        $x = [int]($boxes[0].X + $boxes[0].Width / 2); $y = [int]($boxes[0].Y + $boxes[0].Height / 2)
+        if ($boxes.Count -gt 0) { $x = [int]($boxes[0].X + $boxes[0].Width / 2); $y = [int]($boxes[0].Y + $boxes[0].Height / 2) }
+        elseif ($word -eq 'dropfiles') {
+          # (A text box with nothing in it, or the place after the last character: where its text begins.)
+          $whole = (Element $id).Current.BoundingRectangle
+          $x = [int]($whole.X + 24); $y = [int]($whole.Y + 14)
+        } else { throw "the character at $offset of $id is not on screen" }
         [Drive]::Front($main)
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { [Drive]::Raise($main); Start-Sleep -Milliseconds 200 }
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { throw "the character at $offset of $id is covered by another program's window, or not on the screen" }
         if ($word -eq 'hoverat') {
           # (From a little away, so that the pointer is seen to arrive.)
           [Drive]::Move($x + 30, $y + 40); Start-Sleep -Milliseconds 150
           [Drive]::Move($x, $y)
           Start-Sleep -Milliseconds 300
         } else {
-          $said = [DriveDrag]::Files(@($more -split '\|'), $x, $y)
+          # (As a folder's window gives them: with backslashes.)
+          $said = [DriveDrag]::Files(@(($more -split '\|') | ForEach-Object { $_.Replace('/', '\') }), $x, $y)
           if ($said -eq 'None' -or $said -eq 'nothing was dragged') { throw "the files were not taken: $said" }
           Write-Output "ok: dropped ($said)"
           Start-Sleep -Milliseconds 500
         }
       }
       'pointer' {
-        $box = (Element $rest).Current.BoundingRectangle
-        [Drive]::Front($main)
-        [Drive]::Move([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+        $x, $y = Reach $rest
+        [Drive]::Move($x, $y)
         Start-Sleep -Milliseconds 300
       }
       default { throw "unknown step '$word'" }

@@ -58,11 +58,7 @@ $scenes = @(
   @{ steps = '6-real-input.txt'; arguments = @() },
   @{ steps = '7-editor.txt'; arguments = @() },
   @{ steps = '8-layout.txt'; arguments = @() },
-  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) },
-  @{ steps = '16-completion.txt'; arguments = @() },
-  @{ steps = '17-signature-hover.txt'; arguments = @() },
-  @{ steps = '18-live-preview.txt'; arguments = @() },
-  @{ steps = '19-navigation.txt'; arguments = @() }
+  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) }
 )
 # Ask with answers played from a file (ask-script.json) in place of a model, and the sidebar. The window's own
 # state (the sidebar's width, whether it is shown) is kept in the temporary folder for these, not in the person's.
@@ -79,6 +75,15 @@ $scenes += @(
   @{ steps = '14-sidebar-remembered.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $played },
   # (A folder for the app's own files with nothing in it: no model has been downloaded there.)
   @{ steps = '15-ask-models.txt'; arguments = @(); environment = @{ LOCALAPPDATA = $bare; DUX_WINDOW_STATE = $state } }
+)
+# What stands beside the editor's text: suggestions, signatures, the live preview, the cursor's ways, and a name
+# dragged out of the sidebar (with a window state of its own: the sidebar is shown).
+$scenes += @(
+  @{ steps = '16-completion.txt'; arguments = @() },
+  @{ steps = '17-signature-hover.txt'; arguments = @() },
+  @{ steps = '18-live-preview.txt'; arguments = @() },
+  @{ steps = '19-navigation.txt'; arguments = @() },
+  @{ steps = '20-sidebar-drag.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-drag') } }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
