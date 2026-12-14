@@ -241,7 +241,7 @@ final class QueryTabItemView: NSView, NSTextFieldDelegate {
 
     private func refresh() {
         needsDisplay = true
-        label.textColor = isInTransaction ? .systemOrange : isSelected ? .labelColor : .secondaryLabelColor
+        label.textColor = isInTransaction ? WorkbenchTheme.warningText : isSelected ? .labelColor : .secondaryLabelColor
         label.stringValue = isInTransaction ? "● " + title : title
         toolTip = isInTransaction ? "A transaction is open in this tab (COMMIT or ROLLBACK ends it). Previews are off meanwhile."
             : isTransient ? "Summary of \(title): the next table or view clicked takes this tab. Double-click to keep it as a query tab." : nil

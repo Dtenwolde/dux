@@ -13,6 +13,13 @@ enum WorkbenchTheme {
         NSColor(srgbRed: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255, blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
     }
 
+    /// The colour of a short text that says something failed, and of one that warns: the red
+    /// and the orange (gold on dark) of DuckDB's syntax colours, which have 4.5:1 and more on
+    /// the windows' backgrounds, as DuckDB's design manual asks of text. The system's red and
+    /// orange are for symbols; as small text on a light window they have 3.6:1 and 2.2:1.
+    static let errorText = NSColor(name: nil) { color(DuckDBColors.scheme(dark: isDark($0)).error) }
+    static let warningText = NSColor(name: nil) { color(DuckDBColors.scheme(dark: isDark($0)).string) }
+
     /// The font of the settings (the terminal's), at its size or another: the chosen family if
     /// it is there, else the system's monospaced font.
     static func monospacedFont(_ settings: AppSettings, size: CGFloat? = nil) -> NSFont {

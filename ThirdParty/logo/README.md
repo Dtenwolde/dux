@@ -13,10 +13,26 @@ design manual:
 The DuckDB name and logo are trademarks of the Stichting DuckDB Foundation
 (https://duckdb.org/trademark_guidelines).
 
-`Resources/AppIcon.icns` is made from it by `scripts/make-icon.sh`: the icon, not redrawn or
-recoloured, centred on a white rounded-rectangle plate in the proportions of macOS app icons.
+`DuckDB_icon-darkmode.svg` is the same icon for dark backgrounds (the yellow disc), unchanged:
+
+- as served on 14 December 2026: https://duckdb.org/images/designmanual/DuckDB_icon-darkmode.svg
+  (the same bytes as in the logo package the asset page https://duckdb.org/design/ links to,
+  https://duckdb.org/design/duckdb.zip)
+- SHA-256: 2abd0830ada822447103d31deba6e045f67f29044e6671bb8356d1546e7f3766
+
+The files' names follow the page they are made for, not what is in them: "lightmode" is the
+dark disc with yellow shapes, for light backgrounds; "darkmode" is the yellow disc with dark
+shapes, for dark backgrounds. (The sentence in the manual that describes the two has them the
+other way round; the manual's own pictures and the files agree with each other.)
+
+`Resources/AppIcon.icns` is made by `scripts/make-icon.sh`: `DuckDB_icon-darkmode.svg`, drawn
+as it is (not redrawn, not recoloured, no effect on it), centred on a plain charcoal tile
+(#1a1a1a, the dark of the logo files) in the shape of macOS app icons, with the clear space the
+design manual (https://duckdb.org/design/manual/) asks for: the height of the D of the word on
+every side, which is 0.44 of the disc's width. `scripts/make-icon.swift` has the measures.
 The `.icns` is committed, so a build does not depend on the renderer; run the script again only
-when the logo changes.
+when the logo changes. The app declares no document icons of its own: the Finder makes them
+from the app icon.
 
 ## The inline logo (icon and word)
 
@@ -29,6 +45,13 @@ the same design manual:
   and https://duckdb.org/images/designmanual/DuckDB_inline-darkmode.svg
 - SHA-256: 24f1ec624c2663322e3a3160ae66dba7d36363f64d75464e17a0092dac4687ae (lightmode), 90f3e1ad30cd83d5c0f5cf3c71883e539d28aa0e197f44a9f532e6a7b814adde (darkmode)
 
-They are shown at the top left of a database window. `Sources/DuckDB/Window/DuckDBLogo.swift`
-holds the same two texts (the app has no resource bundle besides its icon); when the files
-here change, that file is to be regenerated from them.
+They are not shown anywhere at present (the app is called DUX; its windows carry no word mark).
+
+## Where the icon is shown
+
+- The app icon (above).
+- The title of the DuckDB menu in the menu bar: the icon in its own colours, the lightmode
+  file on a light menu bar and the darkmode file on a dark one, 16 points high.
+  `Sources/DuckDB/Window/DuckDBLogo.swift` holds the two files' texts as they are (the app
+  has no resource bundle besides its icon); when the files here change, that file is to be
+  given the new texts.

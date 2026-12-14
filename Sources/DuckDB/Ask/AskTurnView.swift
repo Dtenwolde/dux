@@ -357,7 +357,7 @@ final class AskProposalView: NSView {
         case .failed: status.stringValue = proposal.message ?? "It failed."
         case .dismissed: status.stringValue = "Dismissed. It was not run."
         }
-        status.textColor = proposal.state == .failed ? .systemRed : .secondaryLabelColor
+        status.textColor = proposal.state == .failed ? WorkbenchTheme.errorText : .secondaryLabelColor
         status.isHidden = status.stringValue.isEmpty
     }
 
@@ -684,13 +684,13 @@ final class AskTurnView: NSView {
         }
         if let sql = step.sql, let syntax = actions.syntax {
             // Long statements wrap; a very long one is cut after a dozen lines (the whole of it is in "Rows" of the answer's result, or in the editor).
-            let code = AskTheme.label(AskTheme.sql(AskSQLDisplay.shared.text(sql, syntax: syntax), syntax: syntax, appearance: effectiveAppearance, font: .monospacedSystemFont(ofSize: 11.5, weight: .regular)))
-            code.maximumNumberOfLines = 12
-            code.lineBreakMode = .byCharWrapping
+            // In a code box, as every piece of code (DuckDB's design manual: "Present code in terminal-style blocks using the syntax highlighting palette").
+            let code = CodeBoxView(syntax: syntax, font: .monospacedSystemFont(ofSize: 11.5, weight: .regular), maximumLines: 12)
+            code.show(sql, isSQL: true)
             lines.addArrangedSubview(code)
         }
         if step.isError, let outcome = step.outcome {
-            let error = AskTheme.label(AskTheme.attributed([.text(outcome)], size: 12, color: .systemRed))
+            let error = AskTheme.label(AskTheme.attributed([.text(outcome)], size: 12, color: WorkbenchTheme.errorText))
             error.maximumNumberOfLines = 4
             lines.addArrangedSubview(error)
         }

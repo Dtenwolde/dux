@@ -956,7 +956,10 @@ result from its columns, with no model. `SceneHitTester` finds the item under a 
 the items in a rectangle, for a later brush); `SceneSVG` writes a scene as SVG.
 
 `ChartViews` (AppKit): `SceneRenderer` draws a scene with Core Graphics, `ChartView` compiles
-for its size and appearance (the system's colours for axes and text), reads out the mark
+for its size and appearance (the system's colours for axes and text; for the data, when the
+spec names no colours, DuckDB's: `ChartTheme.duckdb` in `Compile/ChartPalette.swift`, which says
+where the colours come from and what they are held to; the reference comparison is run with
+Vega's colours and with these, which Vega is told as a config), reads out the mark
 under the pointer and describes itself to VoiceOver (`AXChartDescriptor`); `ChartExport`
 makes PNG and PDF.
 

@@ -1091,7 +1091,7 @@ final class WorkbenchCoordinator: NSObject, NSMenuItemValidation, NSMenuDelegate
         duckdb.addItem(item("Models…", #selector(showModelsSheet(_:)), target: self))
         let duckdbItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         duckdbItem.submenu = duckdb
-        duckdbItem.image = DuckDBLogo.menuGlyph()
+        duckdbItem.image = DuckDBLogo.menuIcon()
         duckdbItem.identifier = Self.duckdbMenuItem
         duckdbItem.setAccessibilityLabel("DuckDB")
         duckdbItem.toolTip = "DuckDB"

@@ -28,3 +28,5 @@ The switch is there only when one of these fits. A chart is drawn from up to {{c
 Bars, lines, areas, points, heat maps and histograms. Pie charts, box plots, maps and charts split into several panels are not drawn.
 
 Hold the pointer over a chart to read its values.
+
+The colours are DuckDB's: blue, orange and slate blue first, then five more, chosen so that they stand out from the background and stay apart for people who are colour-blind. A light and a dark window have their own sets. A chart with more than eight categories starts again at the first colour.

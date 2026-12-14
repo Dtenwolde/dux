@@ -1,5 +1,7 @@
 // Every spec of the corpus (Corpus/*.vl.json) compiled by us and by the real Vega-Lite and
 // Vega, with the same estimate of text widths on both sides, and the two scenes compared.
+// Three times: with Vega's own colours, and with DuckDB's colours for a light and for a dark
+// window (ChartTheme.duckdb, what the app draws with), which Vega is told as a config.
 // The reference runs in the system's JavaScriptCore from the bundles in build/vega-ref
 // (scripts/fetch-vega-reference.sh); without them, and on Linux, the test does nothing.
 // CHART_REFERENCE_REPORT=<file> writes what differs for every spec.
@@ -26,13 +28,24 @@ let knownDifferences: [String: String] = [:]
     #expect(files.count >= 30)
     var report = "\(reference.versions)\n"
     var matched = 0
+    // (name in the report, our theme, the same for Vega-Lite)
+    let palettes: [(String, ChartTheme, String?)] = [("", .vega, nil)] + [false, true].map { dark in
+        let theme = ChartTheme.duckdb(dark: dark)
+        let colors = theme.category.map { "\"\($0)\"" }.joined(separator: ", ")
+        return (dark ? " (DuckDB's colours, dark)" : " (DuckDB's colours, light)", theme,
+                "{\"mark\": {\"color\": \"\(theme.mark)\"}, \"range\": {\"category\": [\(colors)]}}")
+    }
+    #expect(palettes[1].1.category != ChartTheme.vega.category && palettes[1].1.category != palettes[2].1.category)
+    for (palette, theme, config) in palettes {
     for file in files {
-        let name = file.replacingOccurrences(of: ".vl.json", with: "")
+        let name = file.replacingOccurrences(of: ".vl.json", with: "") + palette
         let text = try String(contentsOf: corpus.appendingPathComponent(file), encoding: .utf8)
         var differences: [String] = []
         do {
-            let out = try reference.render(spec: text)
-            let scene = try Chart.compile(json: text)
+            let out = try reference.render(spec: text, config: config)
+            var options = ChartOptions()
+            options.theme = theme
+            let scene = try Chart.compile(json: text, options: options)
             let ours = SceneFlattener.flatten(scene: scene)
             let theirs = SceneFlattener.flatten(vega: try JSONValue(parsing: out.scene))
             differences = SceneFlattener.compare(ours: ours, vega: theirs)
@@ -57,8 +70,9 @@ let knownDifferences: [String: String] = [:]
             #expect(differences.isEmpty, "\(name) differs from Vega: \(differences.prefix(5).joined(separator: "; "))")
         }
     }
-    report += "\(matched) of \(files.count) specs match Vega\n"
-    print("VegaLiteReferenceTests: \(matched) of \(files.count) specs match Vega")
+    }
+    report += "\(matched) of \(files.count * palettes.count) charts match Vega (\(files.count) specs, each with Vega's colours and with DuckDB's for light and dark)\n"
+    print("VegaLiteReferenceTests: \(matched) of \(files.count * palettes.count) charts match Vega (\(files.count) specs, each with Vega's colours and with DuckDB's for light and dark)")
     if let path = ProcessInfo.processInfo.environment["CHART_REFERENCE_REPORT"] {
         try report.write(toFile: path, atomically: true, encoding: .utf8)
     }

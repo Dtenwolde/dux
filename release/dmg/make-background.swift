@@ -9,18 +9,21 @@
 //       size, labels in Finder's label size, in a plain window frame.
 //
 // Everything is drawn from numbers in layout.json and the colours below; there is no hand-made
-// picture. A neutral mid grey with the arrow in DuckDB yellow (0xfff100, the yellow of the
-// icon). Finder draws the two icon labels itself, black in light
-// appearance and white in dark, and shows the picture unchanged in both. So the picture is a
-// mid-tone on which both read.
+// picture. One flat mid grey with the arrow in DuckDB yellow (0xfff100, the yellow of the
+// icon). Finder draws the two icon labels itself, black in light appearance and white in dark,
+// and shows the picture unchanged in both. DuckDB's design manual asks 4.5:1 of normal text,
+// and only a narrow band of greys gives that to black and to white at once (4.5 times 4.5 is
+// almost the 21 between them): 0x747479 has 4.5:1 with black and 4.6:1 with white. That is why
+// the grey is flat, without a gradient or a lighter pool behind the icons: either would take
+// the labels out of the band. The caption (white, 4.6:1) and the arrow (4.1:1) read on it too.
 //
 // Needs AppKit only, no window server session (it draws into bitmaps).
 import AppKit
 
 struct Palette {
-    var top: UInt32, bottom: UInt32, arrow: UInt32, arrowAlpha: CGFloat, caption: UInt32, glow: UInt32
+    var fill: UInt32, arrow: UInt32, arrowAlpha: CGFloat, caption: UInt32
 }
-let palette = Palette(top: 0x86868b, bottom: 0x6e6e73, arrow: 0xfff100, arrowAlpha: 1, caption: 0xffffff, glow: 0x9a9aa0)
+let palette = Palette(fill: 0x747479, arrow: 0xfff100, arrowAlpha: 1, caption: 0xffffff)
 
 let args = Array(CommandLine.arguments.dropFirst())
 func usage() -> Never {
@@ -84,14 +87,8 @@ func drawText(_ string: String, centreX: CGFloat, top: CGFloat, font: NSFont, co
 func drawBackground(_ cg: CGContext) {
     let v = palette
     let w = layout.window.width, h = layout.window.height
-    let gradient = CGGradient(colorsSpace: deviceRGB, colors: [rgb(v.top), rgb(v.bottom)] as CFArray, locations: [0, 1])!
-    cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: h), options: [])
-    // A soft lighter pool behind the two icons, so the eye goes there.
-    for centre in [layout.app, layout.applications] {
-        let glow = CGGradient(colorsSpace: deviceRGB, colors: [rgb(v.glow, 0.30), rgb(v.glow, 0)] as CFArray, locations: [0, 1])!
-        cg.drawRadialGradient(glow, startCenter: CGPoint(x: centre.x, y: centre.y), startRadius: 0,
-                              endCenter: CGPoint(x: centre.x, y: centre.y), endRadius: 150, options: [])
-    }
+    cg.setFillColor(rgb(v.fill))
+    cg.fill(CGRect(x: 0, y: 0, width: w, height: h))
     // The arrow: a shaft and a head, round joins.
     let a = layout.arrow
     let head: CGFloat = 26

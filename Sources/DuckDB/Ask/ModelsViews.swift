@@ -94,7 +94,7 @@ final class ModelRowView: NSView {
         status.isHidden = row.status.isEmpty
         var isFailure = false
         if case .failed = row.state { isFailure = true }
-        status.textColor = isFailure || !row.fits ? .systemRed : .secondaryLabelColor
+        status.textColor = isFailure || !row.fits ? WorkbenchTheme.errorText : .secondaryLabelColor
         bar.isHidden = true
         secondary.isHidden = true
         secondary.setAccessibilityLabel(nil)
@@ -210,7 +210,7 @@ final class ModelsViewController: NSViewController {
     private var rows: [String: ModelRowView] = [:]
     private var order: [String] = []
     private let memory = WorkbenchTheme.label(size: 12, color: .secondaryLabelColor)
-    private let message = WorkbenchTheme.label(size: 12, color: .systemRed)
+    private let message = WorkbenchTheme.label(size: 12, color: WorkbenchTheme.errorText)
     private var saidProblem = false
     /// As a sheet: a Done button that ends it.
     var onDone: (() -> Void)?

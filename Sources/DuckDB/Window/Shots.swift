@@ -348,12 +348,12 @@ enum Shots {
         coordinator.installMenus(in: main)
         let titles = main.items.compactMap { $0.submenu?.title }
         guard titles == [AppIdentity.name, "", "File", "Edit", "Query", "View", "Window", "Help"] else { throw Failure(description: "the menu bar is \(titles)") }
-        // The DuckDB menu: second, after the application's; its title is the mark alone (a
-        // template image of a menu glyph's size, no text), and its entries are these.
+        // The DuckDB menu: second, after the application's; its title is the icon alone (the
+        // official one in its own colours, of a menu glyph's size, no text), and its entries are these.
         let duckdb = main.items[1]
         coordinator.menuNeedsUpdate(duckdb.submenu!)
         let entries = duckdb.submenu?.items.map { $0.isSeparatorItem ? "-" : $0.title } ?? []
-        guard duckdb.identifier == WorkbenchCoordinator.duckdbMenuItem, duckdb.title.isEmpty, let glyph = duckdb.image, glyph.isTemplate, glyph.size == NSSize(width: 16, height: 16),
+        guard duckdb.identifier == WorkbenchCoordinator.duckdbMenuItem, duckdb.title.isEmpty, let glyph = duckdb.image, !glyph.isTemplate, glyph.size == NSSize(width: 16, height: 16),
               duckdb.accessibilityLabel() == "DuckDB" else { throw Failure(description: "the DuckDB menu's title is not its mark alone: \(String(describing: duckdb.identifier)) \(duckdb.title) \(String(describing: duckdb.image)) \(String(describing: duckdb.accessibilityLabel()))") }
         guard entries.first?.hasPrefix("DuckDB") == true, Array(entries.dropFirst()) == ["-", "DuckDB Documentation", "Extensions…", "Models…"],
               duckdb.submenu?.items.first?.isEnabled == false, duckdb.submenu?.items.first?.action == nil else { throw Failure(description: "the DuckDB menu is \(entries)") }
@@ -364,16 +364,25 @@ enum Shots {
         for entry in duckdb.submenu?.items.suffix(2) ?? [] where coordinator.validateMenuItem(entry) { throw Failure(description: "\(entry.title) is enabled without a database window") }
         guard WorkbenchCoordinator.versionLine(engine: "v2.0.1", bundled: "1.9.9") == "DuckDB 2.0.1", WorkbenchCoordinator.versionLine(engine: nil, bundled: "2.0.1") == "DuckDB 2.0.1",
               WorkbenchCoordinator.versionLine(engine: nil, bundled: nil) == "DuckDB" else { throw Failure(description: "the DuckDB menu's version line") }
-        // The mark is a disc with two holes: opaque on the rim, clear in the circle and the bill.
-        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 144, pixelsHigh: 144, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
-        glyph.draw(in: NSRect(x: 0, y: 0, width: 144, height: 144))
-        NSGraphicsContext.restoreGraphicsState()
-        try? bitmap.representation(using: .png, properties: [:])?.write(to: options.directory.appendingPathComponent("duckdb-menu-glyph.png"))
-        func alpha(_ x: Int, _ y: Int) -> CGFloat { bitmap.colorAt(x: x, y: y)?.alphaComponent ?? -1 }
-        guard alpha(72, 12) > 0.9, alpha(55, 72) < 0.1, alpha(106, 72) < 0.1, alpha(88, 72) > 0.9, alpha(3, 3) < 0.1 else {
-            throw Failure(description: "the DuckDB mark for the menu bar is not a disc with its two holes: \(alpha(72, 12)) \(alpha(55, 72)) \(alpha(106, 72)) \(alpha(88, 72)) \(alpha(3, 3))") }
+        // The icon is the official one, not recoloured: on a light menu bar the charcoal disc with
+        // the circle and the bill in DuckDB's yellow, on a dark one the yellow disc with them dark;
+        // clear outside the disc.
+        for (name, dark) in [(NSAppearance.Name.aqua, false), (.darkAqua, true)] {
+            let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 144, pixelsHigh: 144, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+                glyph.draw(in: NSRect(x: 0, y: 0, width: 144, height: 144))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: options.directory.appendingPathComponent("duckdb-menu-icon-\(dark ? "dark" : "light").png"))
+            func isYellow(_ x: Int, _ y: Int) -> Bool { guard let c = bitmap.colorAt(x: x, y: y) else { return false }; return c.alphaComponent > 0.9 && c.redComponent > 0.95 && c.greenComponent > 0.9 && c.blueComponent < 0.1 }
+            func isCharcoal(_ x: Int, _ y: Int) -> Bool { guard let c = bitmap.colorAt(x: x, y: y) else { return false }; return c.alphaComponent > 0.9 && c.redComponent < 0.15 && c.greenComponent < 0.15 && c.blueComponent < 0.15 }
+            let rim = [(72, 12), (88, 72)], shapes = [(55, 72), (106, 72)]
+            guard rim.allSatisfy({ dark ? isYellow($0.0, $0.1) : isCharcoal($0.0, $0.1) }), shapes.allSatisfy({ dark ? isCharcoal($0.0, $0.1) : isYellow($0.0, $0.1) }),
+                  (bitmap.colorAt(x: 3, y: 3)?.alphaComponent ?? 1) < 0.1 else {
+                throw Failure(description: "the DuckDB icon for a \(dark ? "dark" : "light") menu bar is not the official one in its colours") }
+        }
         print("shots: the DuckDB menu: " + entries.joined(separator: " | "))
         let file = main.items[2].submenu?.items.map(\.title) ?? []
         guard file.first == "New Database Window", file.contains("New Terminal Window"), file.contains("Close Tab"), file.last == "Close Window" else {

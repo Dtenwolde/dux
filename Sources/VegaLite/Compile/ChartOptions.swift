@@ -3,9 +3,11 @@
 // are read in, the size of the place it is drawn into, and how many rows it may draw.
 import Foundation
 
-/// The colours of what is not data: axis lines, ticks, grid, labels, titles, the plot's frame.
-/// Vega's own are the default (and what the reference comparison uses); the app passes the
-/// system's for the window's appearance.
+/// The colours a spec does not name: those of what is not data (axis lines, ticks, grid, labels,
+/// titles, the plot's frame), the colour of a single-colour mark and the colours of categories.
+/// Vega's own are the default; the app passes the system's furniture for the window's
+/// appearance and DuckDB's colours for the data (`ChartTheme.duckdb`, ChartPalette.swift). The
+/// reference comparison runs with both, and tells Vega the same colours.
 public struct ChartTheme: Equatable, Sendable {
     /// Labels and titles.
     public var text: String
@@ -15,14 +17,19 @@ public struct ChartTheme: Equatable, Sendable {
     public var grid: String
     /// A single-colour mark when the spec names none.
     public var mark: String
+    /// The colours of the categories of a nominal colour scale when the spec names no scheme
+    /// and no range, in the order they are given out; more categories than colours start again
+    /// at the first. Vega-Lite's `config.range.category`.
+    public var category: [String]
     /// Behind everything; `nil` draws nothing.
     public var background: String?
 
-    public init(text: String = "#000", axis: String = "#888", grid: String = "#ddd", mark: String = "#4c78a8", background: String? = nil) {
+    public init(text: String = "#000", axis: String = "#888", grid: String = "#ddd", mark: String = "#4c78a8", category: [String]? = nil, background: String? = nil) {
         self.text = text
         self.axis = axis
         self.grid = grid
         self.mark = mark
+        self.category = category ?? ColorScheme.discrete("tableau10")!
         self.background = background
     }
 

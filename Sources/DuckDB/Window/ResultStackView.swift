@@ -48,7 +48,7 @@ final class ResultStackView: NSView {
     private var viewed: ResultEntry?
     private var pinsExceedBudget = false
     private let latest = ResultCardView()
-    private let warning = WorkbenchTheme.label("", size: 10.5, color: .systemOrange)
+    private let warning = WorkbenchTheme.label("", size: 10.5, color: WorkbenchTheme.warningText)
     /// The warning where there is no room for its sentence.
     private let warningMark = NSImageView(image: WorkbenchTheme.symbol("exclamationmark.triangle.fill", ResultStackView.pinsWarning, size: 11))
     private let listButton = ResultStackView.makeListButton()
