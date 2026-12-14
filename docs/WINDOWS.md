@@ -113,6 +113,11 @@ its tests run too. If that image stops working, put `windows-2022` in its place 
 in the workflow: ARM64 is then built on x64 as on a developer's machine, and its tests do not run (the run
 says so in a warning).
 
+The tests have 45 minutes there (build included). A test process that crashes or does not end fails the
+run: the summary page says which process it was, where it crashed (for a library without symbols, the library
+and the place in it) and which tests had no result (`scripts/windows-test-report.ps1`, which reads any saved
+output of `swift test`); Windows' crash dump, when it wrote one, is kept with the run.
+
 What is tested: `swift test`, that is the core and everything it is made of, on both architectures; then
 the app's folder and the installer are built, unsigned. What is not tested there: the window itself.
 `scripts/windows-ui` needs a desktop session and somebody who looks at the pictures. The installer is built,

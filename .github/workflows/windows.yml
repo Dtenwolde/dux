@@ -56,7 +56,8 @@ env:
 jobs:
   # ------------------------------------------------------------------------------------------
   # Build and test. This is all a pull request runs, also one from a fork: there is no secret
-  # in this job, its token only reads, and it uploads nothing.
+  # in this job, its token only reads, and it uploads nothing but, when a test process
+  # crashed, its crash dump.
   test:
     name: Build and test (${{ matrix.name }})
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -195,18 +196,96 @@ jobs:
       # the few bounds that measure how long something took are twenty times as wide. What a
       # test asserts is the same. How many tests run at once is the script's choice (half
       # the processors).
+      #
+      # A test process that crashes or does not end must fail this step, soon, and say why:
+      #   - Windows shows no window about a crash and asks for no debugger (nobody is there
+      #     to answer, and the process would wait); it writes a small crash dump instead,
+      #     which the step after the next keeps with the run.
+      #   - TEST_MINUTES is the time the build of the tests and the tests may take
+      #     together. After it, what is still running is listed (which process it is tells
+      #     where the tests stopped) and stopped, with everything it started. The step's own
+      #     limit, a little above, is for the case that this did not work either.
+      #   - A crash fails the step also when swift test should say all is well.
       # (PowerShell 7 holds the pipe: Windows PowerShell 5.1, which runs the script, turns
       # the redirected error output of a program into errors of its own.)
       - name: Swift test
         if: ${{ matrix.arch == 'amd64' || runner.arch == 'ARM64' }}
         shell: pwsh
+        timeout-minutes: 60
         env:
           DUCKDB_APP_TESTS_LOADED: "1"
+          TEST_MINUTES: "45"
         run: |
           try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+          $log = Join-Path $env:RUNNER_TEMP 'swift-test.log'
+          $stopped = Join-Path $env:RUNNER_TEMP 'swift-test.stopped'
+          $dumps = Join-Path $env:RUNNER_TEMP 'crash-dumps'
+          New-Item -ItemType Directory -Force -Path $dumps | Out-Null
+
+          # ---- a crash is an exit status, not a window
+          try {
+            $wer = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+            if (-not (Test-Path $wer)) { New-Item -Path $wer -Force | Out-Null }
+            Set-ItemProperty -Path $wer -Name DontShowUI -Value 1 -Type DWord
+            $local = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+            if (-not (Test-Path $local)) { New-Item -Path $local -Force | Out-Null }
+            Set-ItemProperty -Path $local -Name DumpFolder -Value $dumps -Type ExpandString
+            Set-ItemProperty -Path $local -Name DumpType -Value 1 -Type DWord
+            Set-ItemProperty -Path $local -Name DumpCount -Value 5 -Type DWord
+            foreach ($key in @('HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AeDebug', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\AeDebug')) {
+              if ((Test-Path $key) -and (Get-ItemProperty -Path $key -Name Debugger -ErrorAction SilentlyContinue)) {
+                Remove-ItemProperty -Path $key -Name Debugger
+                Write-Host "no debugger is offered at a crash any more ($key)"
+              }
+            }
+          } catch { Write-Host "::warning::The settings for crashes could not all be made: $($_.Exception.Message)" }
+          # (No window either for a library that is missing or a drive that is not there. What this
+          # process sets, the processes it starts have too. Not SEM_NOGPFAULTERRORBOX: with it
+          # Windows would write no crash dump.)
+          try {
+            $mode = Add-Type -Namespace Dux -Name ErrorMode -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);'
+            [void]$mode::SetErrorMode(0x8001)
+          } catch { Write-Host "::warning::SetErrorMode: $($_.Exception.Message)" }
+
+          # ---- the time limit
+          $watch = Start-ThreadJob -ArgumentList $PID, ([int]$env:TEST_MINUTES), $stopped, $env:GITHUB_WORKSPACE -ScriptBlock {
+            param($me, $minutes, $stopped, $workspace)
+            Start-Sleep -Seconds ($minutes * 60)
+            [IO.File]::WriteAllText($stopped, "$minutes minutes`n")
+            $all = @(Get-CimInstance Win32_Process)
+            # Everything this step started, and everything that runs out of the checkout (a
+            # process whose parent is gone is no longer found by its parent).
+            $mine = @{}
+            $queue = New-Object System.Collections.Queue
+            $queue.Enqueue([uint32]$me)
+            while ($queue.Count) {
+              $parent = $queue.Dequeue()
+              foreach ($p in $all) { if ($p.ParentProcessId -eq $parent -and -not $mine.ContainsKey($p.ProcessId)) { $mine[$p.ProcessId] = $p; $queue.Enqueue($p.ProcessId) } }
+            }
+            foreach ($p in $all) { if ($p.ExecutablePath -and $p.ExecutablePath.StartsWith($workspace, [StringComparison]::OrdinalIgnoreCase)) { $mine[$p.ProcessId] = $p } }
+            $say = { param($text) [Console]::Out.WriteLine($text) }
+            & $say "::error::The tests did not end within $minutes minutes. They are stopped; the summary page names the tests that had no result."
+            & $say "##[group]What was running when the time was up (the last of these that is a test process is where the tests stopped)"
+            foreach ($p in ($mine.Values | Sort-Object CreationDate)) {
+              $command = "$($p.CommandLine)"
+              if ($command.Length -gt 300) { $command = $command.Substring(0, 300) + ' ...' }
+              & $say ("  {0,6} (parent {1,6}) since {2:HH:mm:ss}, {3} threads: {4}  {5}" -f $p.ProcessId, $p.ParentProcessId, $p.CreationDate, $p.ThreadCount, $p.Name, $command)
+            }
+            & $say "##[endgroup]"
+            foreach ($p in $all) { if ($p.ParentProcessId -eq $me) { & taskkill.exe /T /F /PID $p.ProcessId 2>&1 | Out-Null } }
+            foreach ($p in $mine.Values) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+          }
+
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 test 2>&1 |
-            ForEach-Object { "$_" } | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP 'swift-test.log')
-          exit $LASTEXITCODE
+            ForEach-Object { "$_" } | Tee-Object -FilePath $log
+          $status = $LASTEXITCODE
+          if (Test-Path -LiteralPath $stopped) { Wait-Job -Job $watch -Timeout 60 | Out-Null; exit 124 }
+          Remove-Job -Job $watch -Force -ErrorAction SilentlyContinue
+          if (Select-String -LiteralPath $log -Pattern '^\*\*\* Program crashed' -Quiet) {
+            Write-Host "::error::A test process crashed (the summary page says where)."
+            if ($status -eq 0) { $status = 1 }
+          }
+          exit $status
       - name: The tests of ARM64 did not run
         if: ${{ !(matrix.arch == 'amd64' || runner.arch == 'ARM64') }}
         shell: bash
@@ -214,34 +293,25 @@ jobs:
           WHY="DUX for ARM64 was built on an x64 runner: it is built, and its tests did NOT run."
           echo "::warning::$WHY"
           echo "$WHY" >> "$GITHUB_STEP_SUMMARY"
-      # When the tests did not end well: which tests failed, and which were started and never
-      # said how they ended. A run that hangs or whose process dies has no failed test to
-      # point at; the test that was under way is among these.
-      - name: Tests without a result
+      # When the tests did not end well: which test process crashed and where, which did not
+      # end and with which tests under way, which tests failed
+      # (scripts/windows-test-report.ps1). Also on the run's summary page.
+      - name: What went wrong in the tests
         if: failure()
         shell: pwsh
         run: |
-          $log = Join-Path $env:RUNNER_TEMP 'swift-test.log'
-          if (-not (Test-Path -LiteralPath $log) -or (Get-Item -LiteralPath $log).Length -eq 0) { Write-Host 'No test log (the tests were not reached).'; exit 0 }
-          $text = [IO.File]::ReadAllText($log) -replace "`e\[[0-9;]*m", ''
-          # (The mark at the start of a line differs from system to system: any one will do, or none.)
-          $multi = [Text.RegularExpressions.RegexOptions]::Multiline
-          $started = @([regex]::Matches($text, '^(?:\S+ )?Test (\S+?\(.*?\)) started\.', $multi) | ForEach-Object { $_.Groups[1].Value })
-          $ended = @{}
-          foreach ($m in [regex]::Matches($text, '^(?:\S+ )?Test (\S+?\(.*?\)) (?:with \d+ test cases? )?(?:passed|failed) after', $multi)) { $ended[$m.Groups[1].Value] = $true }
-          foreach ($m in [regex]::Matches($text, '^(?:\S+ )?Test (\S+?\(.*?\)) skipped', $multi)) { $ended[$m.Groups[1].Value] = $true }
-          $open = @($started | Where-Object { -not $ended.ContainsKey($_) })
-          $report = @("### Tests, ${{ matrix.name }}", '', '```')
-          if (($text -match 'Test run with') -and ($open.Count -eq 0)) {
-            $report += 'Every test that started has a result; these failed:'
-            $report += @([regex]::Matches($text, '^(?:\S+ )?Test (?!run with ).* (?:failed after|recorded an issue) .*$', $multi) | ForEach-Object { '  ' + $_.Value.Trim() })
-          } else {
-            $report += "$($open.Count) of $($started.Count) tests started and have no result:"
-            $report += @($open | ForEach-Object { '  ' + $_ })
-          }
-          $report += '```'
-          # (Also on the run's summary page.)
+          $report = & .\scripts\windows-test-report.ps1 (Join-Path $env:RUNNER_TEMP 'swift-test.log') '${{ matrix.name }}' (Join-Path $env:RUNNER_TEMP 'swift-test.stopped')
           $report | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+      # The crash dumps Windows wrote, when there are any (small ones: the threads and
+      # where each was, no memory). The one thing this job ever uploads.
+      - name: Keep the crash dumps
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dux-windows-crash-dumps-${{ matrix.name }}
+          path: ${{ runner.temp }}\crash-dumps
+          if-no-files-found: ignore
+          retention-days: 7
 
       # ---- What a release ships, as far as it can be made without a certificate: the app's
       # folder in the release configuration and its installer. Nothing here is signed.
