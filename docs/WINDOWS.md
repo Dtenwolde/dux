@@ -79,7 +79,9 @@ While working on the window alone, `dotnet build Windows\DUX\DUX.csproj -p:Platf
 
 The build signs nothing by itself. `sign-list` writes the list of files that need a signature (ours, and what
 arrives unsigned from others, such as Swift's runtime); `sign-app` and `sign-installer` hand the list to the
-program named by `DUX_SIGNER`; `verify-signed` fails unless everything is signed and time-stamped. A release is
+program named by `DUX_SIGNER`; `verify-signed` fails unless everything is signed and time-stamped. (The
+workflow, below, names no program: it runs `sign-list`, signs the files of the list in a step of its own, and
+then `verify-signed`.) A release is
 made as `app`, `sign-app`, `installer`, `sign-installer`, `verify-signed`. `installer` takes the folder as it is,
 and checks that making the installer did not change a file of it. Files their publishers signed (DuckDB's client
 and library, Microsoft's) are never signed again.
@@ -93,6 +95,62 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 test
 runs the tests of everything the core is made of, and of the core itself (`Tests/DuxCoreTests`: commands in,
 state and events out, against the real engine, without a window). `TEST_FILTER=DuxCoreTests` runs only those.
 Set `TEST_TEMP` to a folder outside your home folder (the head of the script says why).
+
+## The workflow
+
+`.github/workflows/windows.yml` builds, tests, signs and releases on GitHub's own machines, with
+`scripts/build-windows.ps1` and nothing else:
+
+| when | what |
+| --- | --- |
+| pull request | build and test, x64 and ARM64: no secret, a read-only token, nothing is written |
+| push to `main` | build and test |
+| "Run workflow" on `main` | build and test, then build again from nothing and sign. The two installers are kept with the run for 14 days. Nothing is released. With the repository variable `WINDOWS_SIGN_ON_MAIN=true`, every push to `main` does this too. |
+| tag `vX.Y.Z` | build, sign, and publish on the GitHub release of the tag (`release/publish-github-windows.sh`). No tests: the commit is one of `main` and was tested there. |
+
+x64 runs on `windows-2022` (Visual Studio 2022). ARM64 runs on `windows-11-arm`, a machine of that kind, so
+its tests run too. If that image stops working, put `windows-2022` in its place in the two lists of machines
+in the workflow: ARM64 is then built on x64 as on a developer's machine, and its tests do not run (the run
+says so in a warning).
+
+What is tested: `swift test`, that is the core and everything it is made of, on both architectures; then
+the app's folder and the installer are built, unsigned. What is not tested there: the window itself.
+`scripts/windows-ui` needs a desktop session and somebody who looks at the pictures. The installer is built,
+not installed.
+
+`llama-server` is built with `LLAMA_PORTABLE=1` there: for every processor of the architecture, not for the
+runner's. On x64 that means a processor with AVX2.
+
+A signed run has four jobs after the tests. `plan` says what the run makes and, for a tag, stops unless the
+tag is `v` + `APP_VERSION` of `release/release.env`, `Windows/DUX/DUX.csproj` has the same `<Version>`, the
+commit is on `main` and `release/notes/<version>.md` is there. `build` makes the app's folder for each
+architecture from nothing (no cache), without any secret. `sign` takes the two folders, has Azure Trusted
+Signing sign what `sign-list` names, makes the installers from the signed folders, has those signed, and runs
+`verify-signed`; it compiles nothing. `release` (tags only) puts `DUX-<version>-windows-x64.msi`,
+`DUX-<version>-windows-arm64.msi`, their copies `DUX-windows-x64.msi` and `DUX-windows-arm64.msi`, and
+`dux-update-windows.json` on the release, the feed last, and reads them back by checksum. The installer's
+fourth number is `APP_BUILD`.
+
+The release is made if it is not there, not as the latest one. It is marked as the latest only when the
+Mac's feed (`appcast-macos.xml`) is on it as well, because "latest" is one mark for both platforms; if the
+Windows files arrive first, the macOS workflow marks it when it is done.
+
+Set up once, by somebody who administers the repository:
+
+1. The environment `windows-signing` (Settings > Environments), admitting the branch `main` and tags `v*`
+   only, with required reviewers: each signing run then waits until one of them approves it.
+2. The three secrets of Azure Trusted Signing, `AZURE_CODESIGN_TENANT_ID`, `AZURE_CODESIGN_CLIENT_ID` and
+   `AZURE_CODESIGN_CLIENT_SECRET`, as secrets of that environment. (The organisation's secrets of the same
+   names work as well once the repository is given access to them, but an organisation's secret can be read
+   by any workflow of the repository, on any branch; a secret of the environment only by the signing job.)
+   The account, the certificate profile and the endpoint are not secrets and are in the workflow.
+3. A rule that only maintainers may push tags `v*` (the macOS workflow needs the same one).
+4. Last, the repository variable `WINDOWS_SIGNING_READY=true`
+   (`gh variable set WINDOWS_SIGNING_READY --body true --repo <owner>/<name>`).
+
+Until then a push to `main` is built and tested and that is all, "Run workflow" says in a notice that signing
+is not set up, and a tag fails with that message instead of releasing. Before the first tag, run the workflow
+once by hand on `main` and look at the signed installers it keeps.
 
 ## What the window does not show yet
 
