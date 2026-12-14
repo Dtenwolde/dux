@@ -6,6 +6,7 @@
 #if os(Windows)
 import Assistant
 import AssistantLlama
+import ClientIdentity
 import DuckDBEngine
 import Foundation
 import VegaLite
@@ -20,8 +21,10 @@ final class Core {
     static let appName = "DUX"
 
     private let callback: DuxEventCallback?
-    private let engine: LocalEngine
-    private let model: DatabaseWindowModel
+    let engine: LocalEngine
+    let model: DatabaseWindowModel
+    /// The SQL editor's side (Editing.swift).
+    let editing = Editing()
     private let home: String
     private let environment: [String: String]
     private let options: InstanceOptions
@@ -43,6 +46,8 @@ final class Core {
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
+        // (The app's version, for the name DuckDB gives to servers: the window states it, a library has none.)
+        if let stated = arguments.first(where: { $0.hasPrefix("--dux-version=") }) { UserAgent.version = String(stated.dropFirst("--dux-version=".count)) }
         home = FileManager.default.homeDirectoryForCurrentUser.path
         environment = ProcessInfo.processInfo.environment
         let support = LlamaRuntime.supportDirectory(home: home, environment: environment)
@@ -56,8 +61,18 @@ final class Core {
         model = DatabaseWindowModel(engine: engine, location: plan.databases.first.map { .file($0) } ?? .memory, options: options)
         if model.location == .memory { model.scratchNumber = 1 }
         if model.tabs.isEmpty { _ = model.newTab() }
-        model.onTabChange = { [weak self] _, change in if change != .text { self?.changed() } }
-        model.onTabsChange = { [weak self] in self?.changed() }
+        model.onTabChange = { [weak self] tab, change in
+            if change != .text {
+                self?.editing.tabChanged(tab)
+                self?.changed()
+            }
+        }
+        model.onStatementFinished = { [weak self] tab, statement, succeeded in self?.editing.executed(tab, statement, succeeded) }
+        model.onTabsChange = { [weak self] in
+            guard let self else { return }
+            self.editing.forget(except: self.model.tabs)
+            self.changed()
+        }
         model.onPhaseChange = { [weak self] in self?.changed() }
         model.ask.onChange = { [weak self] _ in self?.changed() }
         Task { @MainActor in
@@ -76,7 +91,7 @@ final class Core {
         text.withCString { callback($0) }
     }
 
-    private func changed() { stateChanged = true }
+    func changed() { stateChanged = true }
 
     /// What changed since the last time is told once (called after the main queue's work has run).
     func flush() {
@@ -175,6 +190,7 @@ final class Core {
         if let banner = pane.banner, !banner.isEmpty { status += status.isEmpty ? banner : "  ·  " + banner }
         if case .failed(let why) = model.phase { status = why }
         if model.phase == .opening { status = "Opening the database…" }
+        if let note = editing.note, !pane.isRunning { status = note }
         state["status"] = status
         switch pane.body {
         case .empty:
@@ -249,7 +265,7 @@ final class Core {
                 "mode": mode, "switching": machine.isSwitching, "phase": phase, "engine": engine.libraryVersion,
                 "tabs": model.tabs.map { ["id": $0.id.uuidString, "title": $0.title] }, "selected": model.selectedIndex,
                 "tabId": model.selectedTab?.id.uuidString ?? "", "text": model.selectedTab?.text ?? "",
-                "sql": sqlState(), "ask": askState(),
+                "sql": sqlState(), "ask": askState(), "editor": editing.state(hasFormatter: true),
                 "terminal": ["running": terminal?.isRunning ?? false, "banner": terminalBanner]]
     }
 
@@ -334,7 +350,7 @@ final class Core {
         case "close":
             close()
         default:
-            return ["error": "unknown command \(name)"]
+            return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]
     }

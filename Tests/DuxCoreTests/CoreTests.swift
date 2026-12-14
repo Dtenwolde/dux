@@ -138,5 +138,57 @@ struct CoreTests {
         _ = core.call(["cmd": "closeTab"])
         #expect((core.state()["tabs"] as? [[String: Any]])?.count == before + 1)
     }
+
+    /// The editor's commands, as the window's text box sends them: the colours of the tokens on screen, Run for the
+    /// statement of the cursor and Run All, the marks of what was run, the place of an error, formatting, a bracket's partner.
+    @Test func theEditorColoursRunsMarksAndFormats() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        _ = core.call(["cmd": "newTab"])
+        _ = core.call(["cmd": "editorSet", "autoFormat": "never", "formatOnPaste": false])
+        defer {
+            _ = core.call(["cmd": "editorSet", "autoFormat": "asYouType", "formatOnPaste": true])
+            _ = core.call(["cmd": "closeTab"])
+        }
+        // (The box has one character for a line break, a carriage return; the core's text has a line feed.)
+        let text = "create or replace table letters as select 'a' as letter;\rselect count(*) as n from letters;\rselect nothing from letters;"
+        #expect(core.call(["cmd": "edit", "text": text, "start": 0, "length": 0]).isEmpty)
+        #expect(core.state()["text"] as? String == text.replacingOccurrences(of: "\r", with: "\n"))
+        func view() -> [String: Any] { core.call(["cmd": "editorView", "from": 0, "count": text.utf16.count, "start": 60, "length": 0]) }
+        #expect(Array((view()["runs"] as? [Int] ?? []).prefix(6)) == [0, 6, 1, 7, 2, 1])
+        #expect(view()["marks"] as? [Int] == [0, 0])
+        #expect(view()["statement"] as? [Int] == [57, 33])
+
+        // Run runs the statement the cursor is in, and that one is then marked as run.
+        #expect(core.call(["cmd": "runScope", "scope": "statement", "start": 3, "length": 0])["count"] as? Int == 1)
+        try await Fixture.wait("the first statement") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1] }
+        // Run All runs all three; the third is wrong, and the mark is under the name DuckDB does not know.
+        #expect(core.call(["cmd": "runScope", "scope": "all", "start": 0, "length": 0])["count"] as? Int == 3)
+        try await Fixture.wait("the error") { (Fixture.sql(core)["running"] as? Bool) == false && (Fixture.sql(core)["body"] as? String) == "error" && view()["error"] != nil }
+        let error = try #require(view()["error"] as? [String: Any])
+        #expect(error["start"] as? Int == (text as NSString).range(of: "nothing").location)
+        #expect(error["length"] as? Int == 7)
+        #expect((error["beside"] as? String ?? "").contains("nothing"))
+        // Typing in the marked place takes the mark away.
+        let fixed = text.replacingOccurrences(of: "nothing", with: "letter")
+        // (As the window tells it: what replaced which characters, and how long the text is then; when that does not fit, it asks for all of it.)
+        let place = (text as NSString).range(of: "nothing").location
+        #expect(core.call(["cmd": "edit", "at": place, "removed": 7, "inserted": "letter", "size": 5, "start": 90, "length": 0])["resend"] as? Bool == true)
+        #expect(core.call(["cmd": "edit", "at": place, "removed": 7, "inserted": "letter", "size": fixed.utf16.count, "start": 90, "length": 0])["resend"] == nil)
+        #expect(core.state()["text"] as? String == fixed.replacingOccurrences(of: "\r", with: "\n"))
+        #expect(core.call(["cmd": "editorView", "from": 0, "count": 200, "start": 0, "length": 0])["error"] == nil)
+
+        // Format All SQL: DuckDB's layout, as one change for the box to make.
+        let formatted = try #require(core.call(["cmd": "format", "all": true, "start": 0, "length": 0])["edit"] as? [String: Any])
+        let whole = (fixed.replacingOccurrences(of: "\r", with: "\n") as NSString).replacingCharacters(in: NSRange(location: formatted["start"] as? Int ?? 0, length: formatted["length"] as? Int ?? 0), with: formatted["text"] as? String ?? "")
+        #expect(whole.hasPrefix("CREATE OR REPLACE TABLE letters AS"))
+        #expect(whole.hasSuffix("SELECT 'a' AS letter;\nSELECT count(*) AS n\nFROM letters;\nSELECT letter\nFROM letters;"))
+        // A bracket brings its partner; Return keeps the indent; the colours are the design manual's.
+        #expect((core.call(["cmd": "pair", "typed": "(", "start": fixed.utf16.count, "length": 0])["edit"] as? [String: Any])?["text"] as? String == "()")
+        #expect((core.call(["cmd": "editorKey", "key": "newline", "start": 0, "length": 0])["edit"] as? [String: Any])?["text"] as? String == "\n")
+        #expect((core.call(["cmd": "editorPalette", "dark": true])["roles"] as? [String])?[1] == "#5FAFFF")
+        #expect((core.call(["cmd": "editorPalette", "dark": false])["roles"] as? [String])?[1] == "#005FFF")
+        #expect((core.state()["editor"] as? [String: Any])?["autoFormat"] as? String == "never")
+    }
 }
 #endif
