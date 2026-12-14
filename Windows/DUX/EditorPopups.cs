@@ -160,11 +160,14 @@ internal sealed class EditorPopups
                 cardLine.Inlines.Add(new Run { Text = line.Substring(strongStart, strongLength), FontWeight = FontWeights.Bold, Foreground = Foreground });
                 cardLine.Inlines.Add(new Run { Text = line.Substring(strongStart + strongLength) });
                 cardLine.Foreground = RoleBrushes.Length > 4 ? RoleBrushes[4] : Foreground;
+                // (What is bold on screen is said in words to whoever does not see it.)
+                AutomationProperties.SetName(cardLine, line + ", now: " + line.Substring(strongStart, strongLength));
             }
             else
             {
                 cardLine.Inlines.Add(new Run { Text = line });
                 cardLine.Foreground = Foreground;
+                AutomationProperties.SetName(cardLine, line);
             }
             var text = CardIsSignature ? "" : shown.Text("text");
             cardText.Text = text;
@@ -179,6 +182,13 @@ internal sealed class EditorPopups
             if (!ListOpen) Announce(say);
         }
         else CloseCard();
+    }
+
+    /// <summary>The colours changed (light became dark): what is shown is made again at the next <see cref="Show"/>.</summary>
+    public void Rethemed()
+    {
+        shownKey = "";
+        shownTop = -1;
     }
 
     public void CloseList()
@@ -280,7 +290,9 @@ internal sealed class EditorPopups
                 }
                 var container = new ListViewItem { Content = row, MinHeight = 0, Height = RowHeight, Padding = new Thickness(10, 0, 12, 0), IsTabStop = false, AllowFocusOnInteraction = false,
                                                    HorizontalContentAlignment = HorizontalAlignment.Stretch, Tag = top + i };
-                AutomationProperties.SetName(container, text + ", " + Spoken(item.Text("kind")) + (detailText.Length > 0 ? ", " + detailText : ""));
+                // (A table's detail begins with what it is: "table, about 6 rows".)
+                var kind = Spoken(item.Text("kind"));
+                AutomationProperties.SetName(container, text + (detailText.StartsWith(kind) ? "" : ", " + kind) + (detailText.Length > 0 ? ", " + detailText : ""));
                 AutomationProperties.SetPositionInSet(container, top + i + 1);
                 AutomationProperties.SetSizeOfSet(container, items.Count);
                 list.Items.Add(container);

@@ -179,8 +179,10 @@ internal sealed class SqlEditor : UserControl
             if (Core.Call("hoverSubject", ("at", pointerAt)).Part("start") == null) return;
             if (Core.Call("hover", ("at", pointerAt), ("asked", false)).Flag("shown")) cardFromPointer = true;
         };
-        Box.PointerMoved += (_, e) => PointerAt(e.GetCurrentPoint(area).Position);
-        Box.PointerExited += (_, _) => PointerAt(null);
+        // (Also the moves the box has taken for itself: it handles them while it shows its I-beam.)
+        Box.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => PointerAt(e.GetCurrentPoint(area).Position)), true);
+        Box.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler((_, _) => PointerAt(null)), true);
+        area.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => PointerAt(e.GetCurrentPoint(area).Position)), true);
         // A file dropped into the text writes its path, the way the statement there needs it.
         Box.AllowDrop = true;
         Box.AddHandler(UIElement.DragOverEvent, new DragEventHandler(OnDragOver), true);
@@ -263,6 +265,8 @@ internal sealed class SqlEditor : UserControl
         popups.Font = Mono;
         popups.RoleBrushes = roleBrushes;
         popups.Foreground = foreground;
+        popups.Rethemed();
+        if (popups.ListOpen || popups.CardOpen) Assist();
         neededBrush = new SolidColorBrush(keywordColor);
         ClearVisuals();
         Queue();
@@ -389,7 +393,12 @@ internal sealed class SqlEditor : UserControl
             answer = Core.Call("edit", ("text", now), ("start", selStart), ("length", selLength), ("origin", how), ("typed", typedNow));
         coreTook = (Stopwatch.GetTimestamp() - called) * 1000.0 / Stopwatch.Frequency;
         handlerTook = (Stopwatch.GetTimestamp() - changedAt) * 1000.0 / Stopwatch.Frequency;
-        if (answer.Part("edit") is JsonElement edit) DispatcherQueue.TryEnqueue(() => { if (Box.Text == now) Apply(edit, "formatter", ""); });
+        // (What the editor changes by itself after it: the formatter's layout, or the row of the list that a typed character took.)
+        if (answer.Part("edit") is JsonElement edit)
+        {
+            string asWhat = answer.Text("as").Length > 0 ? answer.Text("as") : "formatter", character = answer.Text("typed");
+            DispatcherQueue.TryEnqueue(() => { if (Box.Text == now) Apply(edit, asWhat, character); });
+        }
         Changed?.Invoke();
         Queue();
     }
@@ -585,7 +594,8 @@ internal sealed class SqlEditor : UserControl
         popups.FontSize = fontSize;
         popups.Advance = ownAdvance > 0 ? ownAdvance : fontSize * 0.55;
         popups.Show(Core.Call("editorAssist"));
-        if (!popups.CardOpen || popups.CardIsSignature) cardFromPointer = false;
+        // (The card the pointer asked for comes a moment after it was asked for.)
+        if (popups.CardOpen && popups.CardIsSignature) cardFromPointer = false;
         PlacePopups();
     }
 
@@ -641,19 +651,30 @@ internal sealed class SqlEditor : UserControl
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var files = e.DataView.Contains(StandardDataFormats.StorageItems);
+        if (!files && !e.DataView.Contains(StandardDataFormats.Text)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Write the path here";
+        e.DragUIOverride.Caption = files ? "Write the path here" : "Write the name here";
         e.Handled = true;
     }
 
     private async void OnDrop(object sender, DragEventArgs e)
     {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var files = e.DataView.Contains(StandardDataFormats.StorageItems);
+        if (!files && !e.DataView.Contains(StandardDataFormats.Text)) return;
         e.Handled = true;
         var point = e.GetPosition(area);
-        var items = await e.DataView.GetStorageItemsAsync();
-        if (items.Count == 0) return;
+        // (What is dragged is the other program's until it is read: the drop waits for that.)
+        var deferral = e.GetDeferral();
+        IReadOnlyList<Windows.Storage.IStorageItem>? items = null;
+        var words = "";
+        try
+        {
+            if (files) items = await e.DataView.GetStorageItemsAsync(); else words = await e.DataView.GetTextAsync();
+        }
+        catch (Exception failure) { App.Say("drop: " + failure.Message); return; }
+        finally { deferral.Complete(); }
+        if (files ? items!.Count == 0 : words.Length == 0) return;
         // Where the pointer is: the character there, or the end of its line, or the end of the text.
         var at = CharacterAt(point);
         if (at < 0)
@@ -661,7 +682,15 @@ internal sealed class SqlEditor : UserControl
             at = text.Length;
             foreach (var (line, top) in lineTops) if (point.Y >= top && point.Y < top + lineStep) at = point.X < Place(starts[line]).X ? starts[line] : LineEnd(line);
         }
-        if (Core.Call("drop", ("paths", items.Select(i => i.Path).ToArray()), ("at", at)).Part("edit") is JsonElement edit) Apply(edit, "command", "");
+        if (files) { if (Core.Call("drop", ("paths", items!.Select(i => i.Path).ToArray()), ("at", at)).Part("edit") is JsonElement edit) Apply(edit, "command", ""); }
+        else
+        {
+            // (A name from the sidebar, or text from another program: written where it was let go, as if pasted there.)
+            FocusBox();
+            Box.Select(at, 0);
+            Box.SelectedText = words.Replace("\r\n", "\r").Replace('\n', '\r');
+            Box.Select(at + Box.SelectionLength, 0);
+        }
         FocusBox();
     }
 
@@ -876,7 +905,8 @@ internal sealed class SqlEditor : UserControl
                 visual.Squiggle.Visibility = Visibility.Visible;
                 // (When DuckDB proposes another name, the key that writes it is said with it.)
                 var fix = error.Text("fix");
-                visual.Text.Text = error.Text("beside") + (fix.Length > 0 ? $"   Alt+Enter: {fix}" : "");
+                // (The fix first: the end of a long message is cut off at the window's edge.)
+                visual.Text.Text = (fix.Length > 0 ? $"Alt+Enter: {fix}  ·  " : "") + error.Text("beside");
                 ToolTipService.SetToolTip(visual.Note, error.Text("message"));
                 var lineRight = LineEnd(line) > starts[line] ? Place(LineEnd(line) - 1, true).X : Place(starts[line]).X;
                 var room = area.ActualWidth - lineRight - 18 - 16;
