@@ -141,15 +141,16 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         // The same result in another order, or another result with the same columns (the next
         // preview of a query that is being typed): widths, the scroll position across and the
         // selection stay, and the old rows stay on screen until the new ones are there.
-        let sameColumns = new === slot || (!columns.isEmpty && newHandle.map { $0.columns == columns } == true)
-        fallback = sameColumns && new !== slot ? cache : nil
+        let sameSlot = new === slot
+        let sameColumns = sameSlot || (!columns.isEmpty && newHandle.map { $0.columns == columns } == true)
+        fallback = sameColumns && !sameSlot ? cache : nil
         popover?.close()
         cache?.cancel()
         contentToken += 1
         slot = new
         handle = newHandle
         focusedChild = nil
-        if new === slot, let newHandle, let inlineGrid {
+        if sameSlot, let newHandle, let inlineGrid {
             // The same result in another order: what is expanded stays with its rows.
             inlineGrid.show(newHandle)
         } else {
