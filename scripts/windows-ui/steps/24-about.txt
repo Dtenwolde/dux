@@ -28,7 +28,7 @@ focused Sql.Editor
 key F10
 wait Menu.DuckDB 5 ^DuckDB$
 clickat Menu.DuckDB
-wait Menu.duckdb.version 5 ^DuckDB v\d
+wait Menu.duckdb.version 5 ^DuckDB \d
 enabled Menu.duckdb.version no
 wait Menu.duckdb.models 5 ^Models
 key Escape

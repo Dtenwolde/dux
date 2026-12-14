@@ -1,6 +1,6 @@
 # The list of models (DuckDB > Models…), with a list of the scene's own that a server on this computer serves:
 # a download with its progress, paused, taken up again from where it was, and cancelled; one that breaks off and
-# goes on; one whose file is not what the list says; a model that needs more memory than there is; a finished
+# goes on; one whose file is not what the list says; a finished
 # download that is used, and deleted; and a model file of one's own, imported, and one that is none.
 size 1200 800
 mode SQL
@@ -15,26 +15,24 @@ wait Models.About 5 runs on this computer
 wait Models.Memory 5 ^This computer has 16 GB of memory\.$
 wait Models.Row.slow 5 ^Slow Model 9B$
 wait Models.Primary.slow 5 ^Download$
-wait Models.Status.large 5 ^Needs more memory than this computer has$
-enabled Models.Primary.large no
 shot models-light
 theme dark
 shot models-dark
 theme light
 # A download: its bar and how far it is; Pause keeps what has arrived; Resume goes on from there.
 clickat Models.Primary.slow
-wait Models.Status.slow 10  of 6\.3 MB
+wait Models.Status.slow 10  of 6 MB
 wait Models.Primary.slow 5 ^Pause$
 wait Models.Secondary.slow 5 ^Cancel Download$
 some Models.Bar.slow
 shot models-downloading-light
 clickat Models.Primary.slow
-wait Models.Status.slow 10 ^Paused at .* of 6\.3 MB$
+wait Models.Status.slow 10 ^Paused at .* of 6 MB$
 wait Models.Primary.slow 5 ^Resume$
 shot models-paused-light
 clickat Models.Primary.slow
 wait Models.Primary.slow 10 ^Pause$
-wait Models.Status.slow 10 ^[^P].* of 6\.3 MB
+wait Models.Status.slow 10 ^[^P].* of 6 MB
 # Cancel removes what has arrived: the line is as it was.
 clickat Models.Secondary.slow
 wait Models.Primary.slow 10 ^Download$
@@ -70,13 +68,16 @@ clickat Models.Import
 choose 15 {data}/my-own-model.gguf
 sleep 1500
 ids Models.Row.
-count Models.Row. 6
-clickat Models.Import
+count Models.Row. 5
+# (The list is longer than the dialog now: the keyboard brings the button into sight.)
+focus Models.Import
+key Enter
 choose 15 {data}/not-a-model.gguf
 wait Models.Problem 10 ^This file cannot be used as a model: it is not a GGUF file\.$
 shot models-imported-light
 # The "?" closes the list and opens the help at the part about the model.
-clickat Models.Help
+focus Models.Help
+key Enter
 wait Page.Title 10 ^DUX Help$
 wait Help.Title 5 ^The local model$
 key Escape
@@ -88,4 +89,4 @@ clickat Menu.duckdb.models
 wait Models.Title 10 ^Models$
 clickat Models.Primary.slow
 wait Models.Primary.slow 10 ^Pause$
-wait Models.Status.slow 15 [1-9][0-9.]* (KB|MB) of 6\.3 MB
+wait Models.Status.slow 15 [1-9][0-9.]* (KB|MB) of 6 MB

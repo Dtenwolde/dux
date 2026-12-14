@@ -121,7 +121,8 @@ dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in
   sections. A setting is kept under the same name as on the Mac, through the same classes (`AppSettings`, now in
   the target `AppBasics`, `WorkbenchSettings`, `AskSettings`). A line whose feature Windows does not have yet is
   not shown; `SettingsOutline.leftOut()` lists them with the reason. `DUX_SETTINGS=<name>` keeps the settings
-  under another name (the scenes and the tests use it, so that they never change a person's).
+  under another name (the scenes and the tests use it, so that they never change a person's): Foundation keeps
+  such a suite as `<name>.plist` in the account's local application data, whatever `LOCALAPPDATA` says.
 - **The help.** The pages for Windows are files of their own, `Resources/Help/windows/*.md`, because they describe
   another window: they are read by the same code as the Mac's (`HelpDocument`), filled with this window's menu
   and the app's own figures, searched by the same search, and shown by the window's own text controls, never by a
@@ -163,6 +164,17 @@ Things that were learned the hard way:
 - `GetRectFromCharacterIndex` counts from the box's inner text view, throws for an empty text, and says nonsense
   for a character far out of sight; and a rectangle's height is not the distance of two lines (16 against 16.27
   at 14 pixels), which adds up over 5,000 lines.
+- A `KeyboardAccelerator` whose key is a mark (the comma of Ctrl+,) never fires, and Ctrl+Tab is taken by a text
+  box that accepts Tab before an accelerator sees it. The window listens for those in `PreviewKeyDown`.
+- F10 and Alt alone put a window into the system's menu mode (the next keys go to a menu that is not there). The
+  window's procedure (`Placement.cs`) takes `SC_KEYMENU` without a letter and does nothing with it.
+- An element that a menu has shown cannot be put into another menu. The menus inside the menu are made once and
+  only their commands are made anew when the menu opens; the updater's commands stay where they were put.
+- A command of a menu that opens a dialog runs after the menu has closed (`DispatcherQueue.TryEnqueue`).
+- A dialog follows the appearance chosen in Settings through `RequestedTheme = Ui.Theme`. Giving it the window's
+  `ActualTheme` fixes it: it then stays light when the system goes dark.
+- Foundation on Windows writes the preferences when it is told to (`synchronize`), not when the program ends:
+  the core does so whenever the state changed.
 - A button's access key (Alt+F) also answers to Shift+Alt+F. A key of the editor with Alt in it must not share
   its letter with an access key.
 

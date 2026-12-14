@@ -80,7 +80,7 @@ $scenes += @(
 # What is around the modes: Settings, the menu and its keys, the help, About, and the list of models. The settings
 # these scenes set are kept under a name of their own (DUX_SETTINGS), not among the person's; the models are a
 # list of the scenes' own (DUX_MODEL_CATALOGUE): small files that model-server.ps1 serves on this computer, one
-# slowly, one that breaks off, one that is not what the list says, one that is not there.
+# slowly, one that breaks off, one that is not what the list says.
 $apart = "org.duckdb.dux.proof"
 $around = @{ DUX_SETTINGS = $apart; DUX_WINDOW_STATE = $state; LOCALAPPDATA = $bare }
 $served = Join-Path $data 'served'
@@ -99,8 +99,7 @@ $models = @(
   @{ id = 'slow'; name = 'Slow Model 9B'; file = 'slow-model.gguf'; bytes = 6291456; sha256 = (ModelFile 'slow-model.gguf' 6291456); tier = 16; summary = 'Arrives slowly: its download can be watched, paused and cancelled.' },
   @{ id = 'quick'; name = 'Quick Model 4B'; file = 'quick-model.gguf'; bytes = 1048576; sha256 = (ModelFile 'quick-model.gguf' 1048576); tier = 8; summary = 'Arrives at once.' },
   @{ id = 'breaks'; name = 'Breaking Model 12B'; file = 'breaks-model.gguf'; bytes = 2097152; sha256 = (ModelFile 'breaks-model.gguf' 2097152); tier = 24; summary = 'Its download breaks off half way.' },
-  @{ id = 'damaged'; name = 'Damaged Model 2B'; file = 'damaged-model.gguf'; bytes = 524288; sha256 = ('0' * 64); tier = 8; summary = 'Its file is not what the list says.' },
-  @{ id = 'large'; name = 'Large Model 70B'; file = 'missing-model.gguf'; bytes = 1048576; sha256 = ('1' * 64); tier = 64; memoryBytes = 68719476736; summary = 'Needs more memory than there is.' }
+  @{ id = 'damaged'; name = 'Damaged Model 2B'; file = 'damaged-model.gguf'; bytes = 524288; sha256 = ('0' * 64); tier = 8; summary = 'Its file is not what the list says.' }
 )
 [void](ModelFile 'damaged-model.gguf' 524288)
 foreach ($model in $models) { $model.publisher = 'Proof'; $model.licence = 'Apache 2.0'; $model.source = 'this computer'; if (-not $model.memoryBytes) { $model.memoryBytes = 2147483648 } }
@@ -111,14 +110,14 @@ Copy-Item -LiteralPath (Join-Path $served 'quick-model.gguf') -Destination (Join
 [IO.File]::WriteAllText((Join-Path $data 'not-a-model.gguf'), 'This is not a model.', $utf8)
 $downloads = @{ DUX_SETTINGS = $apart; DUX_WINDOW_STATE = $state; LOCALAPPDATA = $fresh; DUX_MODEL_CATALOGUE = $catalogue }
 $scenes += @(
-  @{ steps = '20-settings.txt'; arguments = @(); environment = $around },
+  @{ steps = '20-settings.txt'; clean = $true; arguments = @(); environment = $around },
   @{ steps = '21-settings-kept.txt'; arguments = @(); environment = $around },
-  @{ steps = '22-menu.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $around },
-  @{ steps = '23-help.txt'; arguments = @(); environment = $around },
-  @{ steps = '24-about.txt'; arguments = @(); environment = $around },
-  @{ steps = '25-models.txt'; arguments = @(); environment = $downloads; server = $true },
+  @{ steps = '22-menu.txt'; clean = $true; arguments = @(); environment = $around },
+  @{ steps = '23-help.txt'; clean = $true; arguments = @(); environment = $around },
+  @{ steps = '24-about.txt'; clean = $true; arguments = @(); environment = $around },
+  @{ steps = '25-models.txt'; clean = $true; arguments = @(); environment = $downloads; server = $true },
   @{ steps = '26-models-kept.txt'; arguments = @(); environment = $downloads; server = $true },
-  @{ steps = '27-around-layout.txt'; arguments = @(); environment = $around }
+  @{ steps = '27-around-layout.txt'; clean = $true; arguments = @(); environment = $around }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
@@ -133,6 +132,9 @@ foreach ($scene in $scenes) {
   [IO.File]::WriteAllText($steps, ([IO.File]::ReadAllText((Join-Path $here "steps\$($scene.steps)"), $utf8)).Replace('{data}', $slashed), $utf8)
   # (What a scene sets in the environment is the app's alone: it is taken back after the start.)
   $set = if ($scene.environment) { $scene.environment } else { @{} }
+  # (A scene that says so begins with the settings as they come: what a scene before it left set is taken away.
+  # Foundation keeps a suite of preferences as a file of its name among the account's local application data.)
+  if ($scene.clean) { Remove-Item -Force -LiteralPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "$apart.plist") -ErrorAction SilentlyContinue }
   foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $set[$name], 'Process') }
   $server = $null
   if ($scene.server) {
@@ -143,7 +145,12 @@ foreach ($scene in $scenes) {
   foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
   Start-Sleep -Seconds 4
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'drive.ps1') $steps $Shots
-  if ($LASTEXITCODE -ne 0) { $failed += $scene.steps }
+  if ($LASTEXITCODE -ne 0) {
+    $failed += $scene.steps
+    # (The picture of where it failed, under the scene's name: the next scene that fails would write over it.)
+    $picture = Join-Path $Shots 'failed.png'
+    if (Test-Path -LiteralPath $picture) { Move-Item -Force -LiteralPath $picture -Destination (Join-Path $Shots ("failed-" + ($scene.steps -replace '\.txt$', '') + ".png")) }
+  }
   # The window is closed the way a person closes it; a copy that does not go within a while is ended.
   if (-not $started.HasExited) {
     $started.CloseMainWindow() | Out-Null

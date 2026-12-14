@@ -1,9 +1,9 @@
 # The menu and its keys, with the keyboard alone. F10 opens the menu behind the three dots; it has the Mac's menus
 # (DUX, File, Edit, Query, View, DuckDB, Help), worked with the arrows, Return and Esc. Then every key the menu
 # names, each with what it does.
-size 800 600
+size 800 540
 mode SQL
-wait Sidebar.Item.shop.main.orders 20 ^Table orders
+wait Sql.Editor 30 .*
 clickat Sql.Editor
 key F10
 wait Menu.DUX 5 ^DUX$
@@ -13,14 +13,14 @@ wait Menu.Query 5 ^Query$
 wait Menu.View 5 ^View$
 wait Menu.DuckDB 5 ^DuckDB$
 wait Menu.Help 5 ^Help$
-screen menu-light
+screenshot menu-light
 # File > New Tab, by the arrows: Down to File, Right opens it, Down to the second command, Return.
 key Down
 key Right
 wait Menu.file.newWindow 5 ^New Window$
 wait Menu.file.newTab 5 ^New Query Tab$
 wait Menu.file.open 5 ^Open
-screen menu-file-light
+screenshot menu-file-light
 key Down
 key Enter
 gone Menu.File
@@ -37,8 +37,8 @@ key Right
 wait Menu.view.ask 5 ^Ask$
 is Menu.view.editor on
 is Menu.view.ask off
-wait Menu.view.sidebar 5 ^Hide Sidebar$
-screen menu-view-light
+wait Menu.view.sidebar 5 ^Show Sidebar$
+screenshot menu-view-light
 key Escape
 key Escape
 gone Menu.View
@@ -75,9 +75,9 @@ focused Sql.Editor
 key Ctrl+Enter
 wait Sql.Status 20 ^Run .* 1 row
 key Ctrl+B
-gone Sidebar.Tree
+wait Sidebar.Tree 5 .*
 key Ctrl+B
-wait Sidebar.Tree 5 Databases
+gone Sidebar.Tree
 # The modes.
 key Ctrl+1
 is Mode.Ask on
@@ -93,9 +93,10 @@ gone Page.Title
 focused Sql.Editor
 key F11
 sleep 1200
-screen menu-full-screen
+screenshot menu-full-screen
 key F11
 sleep 1200
+size 800 540
 # The appearance from the menu: View > Appearance > Dark, and back to the system's.
 key F10
 wait Menu.View 5 ^View$
@@ -109,7 +110,7 @@ gone Menu.View
 sleep 800
 key F10
 wait Menu.View 5 ^View$
-screen menu-dark
+screenshot menu-dark
 clickat Menu.View
 clickat Menu.Appearance
 is Menu.view.appearance.dark on

@@ -14,13 +14,13 @@ focused Terminal.Screen
 # would go); the setting is switched on first, then Ctrl+Shift+W asks, and Cancel keeps the window.
 key Ctrl+Comma
 wait Page.Title 10 ^Settings$
-wait Setting.Appearance 5 ^System$
+chosen Setting.Appearance ^System$
 number Setting.TerminalFontSize 15
-wait Setting.NewWindowMode 5 ^Terminal$
+chosen Setting.NewWindowMode ^Terminal$
 is Setting.ConfirmBeforeClosing off
 is Setting.AskHideQueryLog on
-wait Setting.FormatSQLAutomatically 5 ^When a statement is run$
-wait Setting.SQLKeywordCase 5 ^lower case$
+chosen Setting.FormatSQLAutomatically ^When a statement is run$
+chosen Setting.SQLKeywordCase ^lower case$
 is Setting.FormatPastedSQL off
 is Setting.AutoCloseBracketsAndQuotes on
 shot settings-kept-light
@@ -39,22 +39,24 @@ clickat App.More
 clickat Menu.DUX
 clickat Menu.app.settings
 wait Page.Title 10 ^Settings$
-focus Setting.TerminalFontSize
+clickat Setting.TerminalFontSize
 key Down
 number Setting.TerminalFontSize 14
 focus Setting.NewWindowMode
 key Up
-wait Setting.NewWindowMode 5 ^Editor$
-clickat Setting.AskHideQueryLog
+chosen Setting.NewWindowMode ^Editor$
+focus Setting.AskHideQueryLog
+key Space
 is Setting.AskHideQueryLog off
 focus Setting.FormatSQLAutomatically
 key Up
 key Up
-wait Setting.FormatSQLAutomatically 5 ^While typing$
+chosen Setting.FormatSQLAutomatically ^While typing$
 focus Setting.SQLKeywordCase
 key Up
-wait Setting.SQLKeywordCase 5 ^UPPER CASE$
-clickat Setting.FormatPastedSQL
+chosen Setting.SQLKeywordCase ^UPPER CASE$
+focus Setting.FormatPastedSQL
+key Space
 is Setting.FormatPastedSQL on
 key Escape
 gone Page.Title

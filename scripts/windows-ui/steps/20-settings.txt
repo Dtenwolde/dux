@@ -14,7 +14,7 @@ wait Settings.Section.data 5 ^Data$
 wait Settings.Version 5 ^DUX .*DuckDB
 ids Setting.
 focused Setting.Appearance
-wait Setting.Appearance 5 ^System$
+chosen Setting.Appearance ^System$
 shot settings-light
 theme dark
 shot settings-dark
@@ -22,7 +22,7 @@ theme light
 # The appearance: Down twice is Dark, and the window is dark at once though the system is light.
 key Down
 key Down
-wait Setting.Appearance 5 ^Dark$
+chosen Setting.Appearance ^Dark$
 focused Setting.Appearance
 shot settings-appearance-dark
 # The text size: Tab goes to it, Up makes it one larger.
@@ -34,14 +34,16 @@ number Setting.TerminalFontSize 15
 # New windows open in the terminal; no question before a running session is closed.
 key Tab
 focused Setting.NewWindowMode
-wait Setting.NewWindowMode 5 ^Editor$
+chosen Setting.NewWindowMode ^Editor$
 key Down
-wait Setting.NewWindowMode 5 ^Terminal$
+chosen Setting.NewWindowMode ^Terminal$
 key Tab
 focused Setting.ConfirmBeforeClosing
 is Setting.ConfirmBeforeClosing on
 key Space
 is Setting.ConfirmBeforeClosing off
+# (This copy was not installed: it does not update itself, and its switch says so.)
+enabled Setting.SUEnableAutomaticChecks no
 # The Ask section: the list of models with nothing downloaded, the query log's switch, the unpacked files.
 wait Models.Title 5 ^Models$
 wait Models.Memory 5 ^This computer has \d+ GB of memory\.$
@@ -55,14 +57,14 @@ enabled Setting.ClearUnpackedFiles no
 shot settings-ask-dark
 # The SQL editor's section: when to format, how keywords are written, pasted statements, brackets.
 focus Setting.FormatSQLAutomatically
-wait Setting.FormatSQLAutomatically 5 ^While typing$
+chosen Setting.FormatSQLAutomatically ^While typing$
 key Down
 key Down
-wait Setting.FormatSQLAutomatically 5 ^When a statement is run$
+chosen Setting.FormatSQLAutomatically ^When a statement is run$
 key Tab
 focused Setting.SQLKeywordCase
 key Down
-wait Setting.SQLKeywordCase 5 ^lower case$
+chosen Setting.SQLKeywordCase ^lower case$
 key Tab
 focused Setting.FormatPastedSQL
 key Space
@@ -90,10 +92,10 @@ shot settings-applied-dark
 # The appearance back to the system's, from the menu this time (F10, the View menu).
 key Ctrl+Comma
 wait Page.Title 10 ^Settings$
-wait Setting.Appearance 5 ^Dark$
+chosen Setting.Appearance ^Dark$
 key Up
 key Up
-wait Setting.Appearance 5 ^System$
+chosen Setting.Appearance ^System$
 # Alt+Left goes back too.
 key Alt+Left
 gone Page.Title

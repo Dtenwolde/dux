@@ -48,6 +48,7 @@
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
 #                                    into it with real key strokes and Enter chooses it
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
+#   chosen <id> <pattern>            fails unless what the box with a list of choices has chosen matches
 #   number <id> <value>              fails unless the box for a number is set to it
 #   enabled <id> <yes|no>            fails unless the control can (or cannot) be used
 #   absent <id>                      fails if there is such an element on screen
@@ -493,6 +494,20 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           Start-Sleep -Milliseconds 300
         }
         Write-Output "ok: $id is $now"
+      }
+      'chosen' {
+        # A box with a list of choices: which one is chosen.
+        $id, $pattern = $rest -split ' ', 2
+        $until = (Get-Date).AddSeconds(5); $now = ''
+        while ($true) {
+          $selection = $null
+          if (-not (Element $id).TryGetCurrentPattern([System.Windows.Automation.SelectionPattern]::Pattern, [ref]$selection)) { throw "$id has no choices" }
+          $now = (@($selection.Current.GetSelection()) | ForEach-Object { $_.Current.Name }) -join ', '
+          if ($now -match $pattern) { break }
+          if ((Get-Date) -gt $until) { throw "$id has '$now' chosen, not '$pattern'" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: $id has '$now' chosen"
       }
       'number' {
         # A box for a number: what it is set to.
