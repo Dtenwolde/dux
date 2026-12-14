@@ -180,9 +180,18 @@ What does go over the network, and when:
 | The model file | When you press Download in the models list (and when a paused download continues) | `huggingface.co` and the storage host it redirects to. The request carries the app's name and version and nothing about you or your computer; the file is checked against a known SHA-256 |
 | Update checks | About once a day while the app is open, and when you choose Check for Updates…. If you added `duckdb` to your PATH, using it at a terminal asks the app to look as well, at most once in 24 hours | A request for the update feed on `github.com` (`duckdb/dux`), which redirects to GitHub's file host. It carries the app's name and version. Sending a system profile is switched off |
 | An update | When you agree to install one | The same place. An update is installed only if it is signed with the key inside the app |
-| DuckDB extensions | When you install one, or when a query needs a core extension that is not installed yet (reading an Excel file, for instance). Settings > Data switches the automatic install off | DuckDB's extension repository, by DuckDB itself |
-| Remote data | When a query names a remote file or database (`https://`, `s3://`, …): your own SQL, a live preview of it, or a query the model writes because the question is about such a file | Wherever the query says. Settings > SQL Editor > "Preview remote files while typing" can be set to "Ask first" or "Off"; this holds for the model's queries too |
+| DuckDB extensions | When you install one, or when a query needs a core extension that is not installed yet (reading an Excel file, for instance). Settings > Data switches the automatic install off | DuckDB's extension repository, by DuckDB itself. The request carries DuckDB's name and version, the kind of computer (operating system and processor) and the app's name and version, and nothing about you |
+| Remote data | When a query names a remote file or database (`https://`, `s3://`, …): your own SQL, a live preview of it, or a query the model writes because the question is about such a file | Wherever the query says. Settings > SQL Editor > "Preview remote files while typing" can be set to "Ask first" or "Off"; this holds for the model's queries too. Besides what the query itself says, the request carries the same as an extension download: DuckDB's name and version, the kind of computer and the app's name and version |
 | The documentation | When you choose DuckDB Documentation or The Command Line Client in the Help menu | Your browser opens `duckdb.org` |
+
+DuckDB names itself on the requests it makes, for extensions and for remote data, as every
+program on the web does. From the app it says, for instance,
+`duckdb/v2.0.1(osx_arm64) capi dux/0.2.0`, followed by the identifier of DuckDB's build:
+DuckDB's version, the operating system and processor it was built for, and the app's name
+and version, so that the people who run those servers can see which programs use them.
+Nothing in it is about you or your data, and nothing more about your computer than that. In
+the terminal the requests are made by DuckDB's command line client, which names only itself
+(`duckdb/v2.0.1(osx_arm64) cli`). `PRAGMA user_agent` shows what is sent.
 
 The documentation the model looks things up in is inside the app and is not fetched.
 

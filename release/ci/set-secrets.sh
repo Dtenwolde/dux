@@ -269,6 +269,9 @@ fi
 
 step "the secrets of the environment '$ENVIRONMENT' now (names only)"
 gh secret list --env "$ENVIRONMENT" --repo "$REPO"
+if [ "$(gh variable get MACOS_SIGNING_READY --repo "$REPO" 2>/dev/null || true)" != "true" ]; then
+  echo "When all of them are there, switch signing on:  gh variable set MACOS_SIGNING_READY --body true --repo $REPO"
+fi
 LOOSE="$(gh secret list --repo "$REPO" 2>/dev/null | awk '{print $1}' | grep -E '^(OSX_CODESIGN_|OSX_NOTARIZE_|NOTARY_|SPARKLE_)' || true)"
 if [ -n "$LOOSE" ]; then
   echo "warning: the repository itself (not the environment) also has: $(echo $LOOSE). A repository secret is handed to every workflow on every branch: delete these (gh secret delete NAME --repo $REPO)." >&2
