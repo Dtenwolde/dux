@@ -23,6 +23,9 @@ internal static class Placement
     {
         keep = (hwnd, message, wParam, lParam, id, data) =>
         {
+            // (F10, or Alt alone, would put the window into the system's own way of working a menu bar, which it does
+            // not have: the arrows would then go nowhere. F10 opens the window's menu instead, MainWindow.Around.cs.)
+            if (message == 0x0112 && ((long)wParam & 0xFFF0) == 0xF100 && lParam == IntPtr.Zero) return IntPtr.Zero;
             var answer = DefSubclassProc(hwnd, message, wParam, lParam);
             if (message == 0x0024)      // WM_GETMINMAXINFO: five points; the fourth is the least size, the fifth the most
             {

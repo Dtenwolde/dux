@@ -14,10 +14,10 @@ namespace Dux;
 
 internal static class AboutDialog
 {
-    public static ContentDialog Make(FrameworkElement root)
+    public static ContentDialog Make(FrameworkElement root, out Action themed)
     {
         var about = Core.Call("about");
-        var panel = new StackPanel { Spacing = 6, MinWidth = 420 };
+        var panel = new StackPanel { Spacing = 6, MinWidth = 420, Margin = new Thickness(0, 0, 18, 0) };
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 0, 0, 6) };
         var picture = Path.Combine(AppContext.BaseDirectory, "Assets", "DUX.png");
         if (File.Exists(picture)) head.Children.Add(new Image { Source = new BitmapImage(new Uri(picture)), Width = 56, Height = 56 });
@@ -37,6 +37,7 @@ internal static class AboutDialog
         var title = new TextBlock { Text = "Acknowledgements", Style = Ui.Style("BodyStrongTextBlockStyle"), Margin = new Thickness(0, 12, 0, 2) };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         panel.Children.Add(title);
+        var quiet = new System.Collections.Generic.List<TextBlock> { version };
         var number = 0;
         var parts = about.Part("parts") is JsonElement listed ? new System.Collections.Generic.List<JsonElement>(listed.EnumerateArray()) : new System.Collections.Generic.List<JsonElement>();
         foreach (var part in parts)
@@ -46,7 +47,9 @@ internal static class AboutDialog
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(new TextBlock { Text = part.Text("name") });
-            words.Children.Add(Ui.Caption(part.Text("what")));
+            var what = Ui.Caption(part.Text("what"));
+            quiet.Add(what);
+            words.Children.Add(what);
             row.Children.Add(words);
             var file = part.Text("file");
             if (file.Length > 0)
@@ -68,9 +71,11 @@ internal static class AboutDialog
 
         var dialog = new ContentDialog
         {
-            XamlRoot = root.XamlRoot, RequestedTheme = root.ActualTheme, CloseButtonText = "OK", DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root.XamlRoot, RequestedTheme = Ui.Theme, CloseButtonText = "OK", DefaultButton = ContentDialogButton.Close,
             Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 520 },
         };
+        // (A brush fetched in code is the theme's of that moment: the window says when there is another.)
+        themed = () => { foreach (var text in quiet) text.Foreground = Ui.Secondary; };
         AutomationProperties.SetAutomationId(dialog, "About.Dialog");
         AutomationProperties.SetName(dialog, "About " + about.Text("name"));
         return dialog;

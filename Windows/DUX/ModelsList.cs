@@ -80,6 +80,17 @@ internal sealed class ModelsList : StackPanel
         Show(state);
     }
 
+    /// <summary>The brushes are the theme's of the moment they were fetched in: with another theme the lines are
+    /// made anew. (The window says so: an element inside a dialog does not hear of the change itself.)</summary>
+    internal void ThemeChanged()
+    {
+        about.Foreground = Ui.Secondary;
+        memory.Foreground = Ui.Secondary;
+        problem.Foreground = Ui.Brush("SystemFillColorCriticalBrush");
+        order = "\u0000";
+        Refresh();
+    }
+
     /// <summary>The list as the core has it now. Lines that are there stay (and keep the keyboard); only what they say changes.</summary>
     public void Refresh() => Show(Core.Call("models"));
 

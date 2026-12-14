@@ -24,6 +24,7 @@ public sealed partial class MainWindow
     private string pageMode = "";
     private TextBox? lastText;
     private ModelsList? modelsShown;
+    private Action? aboutThemed;
     private bool closeAnswered, askingToClose, aroundKeys;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 
@@ -41,8 +42,22 @@ public sealed partial class MainWindow
         // (The keyboard is in the menu when it opens, whatever opened it: the arrows work at once.)
         menu.Opened += (_, _) => (menu.Items.FirstOrDefault() as Control)?.Focus(FocusState.Keyboard);
         var open = new KeyboardAccelerator { Key = VirtualKey.F10 };
-        open.Invoked += (_, args) => { MoreButton.Flyout.ShowAt(MoreButton); args.Handled = true; };
+        open.Invoked += (_, args) => { if (menu.IsOpen) menu.Hide(); else menu.ShowAt(MoreButton); args.Handled = true; };
         Root.KeyboardAccelerators.Add(open);
+        // (A key that is a mark and not a letter, the comma of Ctrl+, and Ctrl+Tab, which a text box would take:
+        // the window listens for them here, before the control that has the keyboard.)
+        Root.PreviewKeyDown += (_, e) =>
+        {
+            if (((int)e.Key < 186 && e.Key != VirtualKey.Tab) || marks.Count == 0) return;
+            bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            var held = (Down(VirtualKey.Control) ? VirtualKeyModifiers.Control : 0) | (Down(VirtualKey.Shift) ? VirtualKeyModifiers.Shift : 0) | (Down(VirtualKey.Menu) ? VirtualKeyModifiers.Menu : 0);
+            if (!marks.TryGetValue((e.Key, held), out var id)) return;
+            e.Handled = true;
+            Do(id);
+        };
+        // (What a dialog shows was given the brushes of the theme it was made in, and a dialog's parts do not hear
+        // of another theme: the window tells them, a moment later, when the app's brushes are the new ones.)
+        Root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { modelsShown?.ThemeChanged(); aboutThemed?.Invoke(); });
         // (Edit's commands act on the text box that had the keyboard before the menu took it.)
         Root.GotFocus += (_, e) => { if (e.OriginalSource is TextBox box) lastText = box; };
         PageHost.KeyDown += (_, e) =>
@@ -52,6 +67,7 @@ public sealed partial class MainWindow
     }
 
     private JsonElement MenuState() => Core.Call("menu");
+    private readonly Dictionary<(VirtualKey, VirtualKeyModifiers), string> marks = new();
 
     private void AddKeysOf(JsonElement menu)
     {
@@ -63,6 +79,8 @@ public sealed partial class MainWindow
             foreach (var key in item.Part("keys")!.Value.EnumerateArray())
             {
                 if (Accelerator(key.GetString() ?? "") is not KeyboardAccelerator accelerator) continue;
+                // (A mark is no key for an accelerator, and Tab is the text box's before it is an accelerator's.)
+                if ((int)accelerator.Key >= 186 || accelerator.Key == VirtualKey.Tab) { marks[(accelerator.Key, accelerator.Modifiers)] = id; continue; }
                 accelerator.Invoked += (_, args) => { Do(id); args.Handled = true; };
                 Root.KeyboardAccelerators.Add(accelerator);
             }
@@ -91,39 +109,42 @@ public sealed partial class MainWindow
 
     // MARK: the menu
 
-    /// <summary>The updater's commands (MainWindow.Updates.cs keeps them as they are to be), and the menu they stand in just now.</summary>
+    /// <summary>The updater's commands (MainWindow.Updates.cs keeps them as they are to be). They are made in
+    /// MainWindow.xaml and stand in the DUX menu, where the Mac has them.</summary>
     private List<MenuFlyoutItemBase> updateItems = new();
-    private IList<MenuFlyoutItemBase>? updatesHome;
+    /// <summary>The menus inside the menu, by their titles. They are made once: an element that was shown cannot
+    /// be put into another menu, so the menus stay, the updater's commands stay in theirs, and only the other
+    /// commands are made anew whenever the menu opens.</summary>
+    private readonly Dictionary<string, MenuFlyoutSubItem> menus = new();
 
     private void FillMenu(MenuFlyout menu)
     {
-        // (An element has one parent: the updater's commands leave the menu they were in before they enter the new one.)
-        foreach (var item in updateItems) { menu.Items.Remove(item); updatesHome?.Remove(item); }
-        updatesHome = null;
         var state = MenuState();
         var ticked = state.Part("checked")?.EnumerateArray().Select(c => c.GetString()).ToHashSet() ?? new HashSet<string?>();
         var grey = state.Part("disabled")?.EnumerateArray().Select(c => c.GetString()).ToHashSet() ?? new HashSet<string?>();
         var titles = state.Part("titles");
-        menu.Items.Clear();
+        if (menus.Count == 0) menu.Items.Clear();
         void Fill(IList<MenuFlyoutItemBase> into, JsonElement items)
         {
+            for (var i = into.Count - 1; i >= 0; i--) { if (!updateItems.Contains(into[i])) into.RemoveAt(i); }
+            var at = 0;
             foreach (var item in items.EnumerateArray())
             {
-                if (item.Flag("group") && into.Count > 0) into.Add(new MenuFlyoutSeparator());
+                if (item.Flag("group") && at > 0) into.Insert(at++, new MenuFlyoutSeparator());
                 if (item.Part("items") is JsonElement inside)
                 {
                     var sub = new MenuFlyoutSubItem { Text = item.Text("title") };
                     Ui.Name(sub, "Menu." + item.Text("title"), item.Text("title"));
                     Fill(sub.Items, inside);
-                    into.Add(sub);
+                    into.Insert(at++, sub);
                     continue;
                 }
                 var id = item.Text("id");
                 if (id == "app.updates")
                 {
                     // Check for Updates…, whether to check by itself, why not, and the version: the updater's own.
-                    foreach (var own in updateItems) into.Add(own);
-                    updatesHome = into;
+                    if (updateItems.Count > 0 && !into.Contains(updateItems[0])) { foreach (var own in updateItems) into.Insert(at++, own); }
+                    else at += updateItems.Count;
                     continue;
                 }
                 var title = titles?.Text(id) is { Length: > 0 } now ? now : item.Text("title");
@@ -135,16 +156,22 @@ public sealed partial class MainWindow
                 var keys = string.Join(", ", item.Part("keys")!.Value.EnumerateArray().Select(k => k.GetString()));
                 if (keys.Length > 0) entry.KeyboardAcceleratorTextOverride = keys;
                 Ui.Name(entry, "Menu." + id, title);
-                entry.Click += (_, _) => Do(id);
-                into.Add(entry);
+                // (After the menu has closed: a dialog that opens while the menu is still closing is in its way.)
+                entry.Click += (_, _) => DispatcherQueue.TryEnqueue(() => Do(id));
+                into.Insert(at++, entry);
             }
         }
         foreach (var top in state.Part("menus")!.Value.EnumerateArray())
         {
-            var sub = new MenuFlyoutSubItem { Text = top.Text("title") };
-            Ui.Name(sub, "Menu." + top.Text("title"), top.Text("title"));
+            var name = top.Text("title");
+            if (!menus.TryGetValue(name, out var sub))
+            {
+                sub = new MenuFlyoutSubItem { Text = name };
+                Ui.Name(sub, "Menu." + name, name);
+                menus[name] = sub;
+                menu.Items.Add(sub);
+            }
             Fill(sub.Items, top.Part("items")!.Value);
-            menu.Items.Add(sub);
         }
     }
 
@@ -240,7 +267,7 @@ public sealed partial class MainWindow
         var name = new TextBox { Text = tabs[index].Text("title"), SelectionStart = 0 };
         Ui.Name(name, "Rename.Name", "Name of the query tab");
         name.Loaded += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); };
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = "Rename Query Tab", Content = name, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Ui.Theme, Title = "Rename Query Tab", Content = name, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
         ContentDialogResult answer;
         try { answer = await dialog.ShowAsync(); } catch (Exception) { return; }
         if (answer == ContentDialogResult.Primary) Core.Call("command", ("id", "query.renameTab"), ("title", name.Text));
@@ -315,15 +342,17 @@ public sealed partial class MainWindow
 
     private async void ShowAbout()
     {
-        var dialog = AboutDialog.Make(Root);
+        var dialog = AboutDialog.Make(Root, out var themed);
+        aboutThemed = themed;
         try { await dialog.ShowAsync(); } catch (Exception) { }
+        aboutThemed = null;
     }
 
     private async void ShowModels()
     {
         if (page is SettingsPage) return;
         var list = new ModelsList(handle, this, inDialog: true);
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Content = list, CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Ui.Theme, Content = list, CloseButtonText = "Done", DefaultButton = ContentDialogButton.Close };
         dialog.Resources["ContentDialogMaxWidth"] = 720.0;
         AutomationProperties.SetAutomationId(dialog, "Models.Dialog");
         list.HelpRequested += () => { dialog.Hide(); };
@@ -371,7 +400,7 @@ public sealed partial class MainWindow
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(new TextBlock { Text = question.Text("text"), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(again);
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.ActualTheme, Title = question.Text("title"), Content = panel, PrimaryButtonText = question.Text("confirm"), CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Ui.Theme, Title = question.Text("title"), Content = panel, PrimaryButtonText = question.Text("confirm"), CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
         var goes = false;
         try { goes = await dialog.ShowAsync() == ContentDialogResult.Primary; } catch (Exception) { }
         askingToClose = false;
