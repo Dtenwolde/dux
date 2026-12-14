@@ -59,6 +59,26 @@ public final class MapPanelView: NSView {
     private let buttons = NSStackView()
     private var tracking: NSTrackingArea?
     private var dragStart: (point: NSPoint, viewport: MapViewport)?
+    /// True while a gesture moves the map: the world is then shown from the picture of the
+    /// last full drawing (`MapRenderer.draw(in:viewport:moving:)`), and drawn anew when the
+    /// gesture has ended.
+    public private(set) var isMoving = false
+    private var settle: DispatchWorkItem?
+    /// How long after the last step of a gesture the map is drawn in full again.
+    public static let settleDelay = 0.18
+
+    /// Whether scrolling without a modifier moves the map. A map of its own does; a map
+    /// inside something that scrolls (a row of a table) leaves plain scrolling to that, and
+    /// is moved by dragging.
+    public var scrollPans = true
+    /// When set, the map has a button that opens it large (a window of its own).
+    public var onOpenLarge: (() -> Void)? { didSet { largeButton?.isHidden = onOpenLarge == nil } }
+    private var largeButton: MapControlButton?
+    /// How far the buttons and the read-out stay from the right edge (more where a scroller lies over that edge).
+    public var trailingInset: CGFloat = 10 { didSet { for constraint in trailing { constraint.constant = -trailingInset } } }
+    private var trailing: [NSLayoutConstraint] = []
+    /// Called when the view was panned or zoomed, or fitted again.
+    public var onViewportChange: (() -> Void)?
 
     public override var isFlipped: Bool { true }
     public override var acceptsFirstResponder: Bool { true }
@@ -87,15 +107,18 @@ public final class MapPanelView: NSView {
         buttons.addArrangedSubview(button("minus", "−", "Zoom Out", #selector(zoomOut(_:))))
         buttons.addArrangedSubview(button("plus", "+", "Zoom In", #selector(zoomIn(_:))))
         buttons.addArrangedSubview(button("arrow.up.left.and.arrow.down.right", "Fit", "Zoom to Fit", #selector(zoomToFit(_:))))
+        let large = button("macwindow", "Open", "Open in a Window", #selector(openLarge(_:)))
+        large.isHidden = true
+        buttons.addArrangedSubview(large)
+        largeButton = large
         buttons.translatesAutoresizingMaskIntoConstraints = false
         addSubview(buttons)
         readout.translatesAutoresizingMaskIntoConstraints = false
         readout.isHidden = true
         addSubview(readout)
-        NSLayoutConstraint.activate([
-            buttons.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+        trailing = [buttons.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -trailingInset), readout.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -trailingInset)]
+        NSLayoutConstraint.activate(trailing + [
             buttons.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            readout.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             readout.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
         ])
 
@@ -129,6 +152,39 @@ public final class MapPanelView: NSView {
         followsFit = false
         describe()
         needsDisplay = true
+        onViewportChange?()
+    }
+
+    /// A viewport as it was left (another view of the same geometries), without it counting as moved by hand when it is the fit.
+    public func restore(_ kept: MapViewport?) {
+        guard let kept else { return }
+        setViewport(kept)
+    }
+    /// The viewport when it is not the fit (to be kept and restored), else `nil`.
+    public var movedViewport: MapViewport? { followsFit ? nil : viewport }
+
+    /// A step of a gesture: the map moves with the picture it has, and is drawn in full when no further step comes.
+    private func moved() {
+        isMoving = true
+        settle?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.settled() }
+        settle = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + MapPanelView.settleDelay, execute: work)
+    }
+
+    private func settled() {
+        settle?.cancel()
+        settle = nil
+        guard isMoving else { return }
+        isMoving = false
+        needsDisplay = true
+    }
+    /// For tests and pictures: the gesture is over now.
+    public func settleNow() { settled() }
+    /// For tests and measurements: one step of a gesture, as a drag or a pinch makes it.
+    public func gestureStepForChecks(panX: CGFloat = 0, panY: CGFloat = 0, zoom: CGFloat = 1) {
+        moved()
+        setViewport(viewport.panned(byX: panX, y: panY).zoomed(by: zoom))
     }
 
     private func describe() {
@@ -147,6 +203,12 @@ public final class MapPanelView: NSView {
         needsDisplay = true
     }
 
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // (Out of its window, as a map in a row that scrolled away is: its picture of the world is let go.)
+        if window == nil { renderer.forgetPicture() }
+    }
+
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         if followsFit {
@@ -160,7 +222,7 @@ public final class MapPanelView: NSView {
     public override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         renderer.theme = .standard(for: effectiveAppearance)
-        renderer.draw(in: context, viewport: viewport)
+        renderer.draw(in: context, viewport: viewport, moving: isMoving)
     }
 
     // MARK: Commands
@@ -172,7 +234,9 @@ public final class MapPanelView: NSView {
         followsFit = true
         describe()
         needsDisplay = true
+        onViewportChange?()
     }
+    @objc private func openLarge(_ sender: Any?) { onOpenLarge?() }
 
     // MARK: The pointer
 
@@ -216,14 +280,21 @@ public final class MapPanelView: NSView {
     public override func mouseDragged(with event: NSEvent) {
         guard let dragStart else { return }
         let p = convert(event.locationInWindow, from: nil)
+        moved()
         setViewport(dragStart.viewport.panned(byX: p.x - dragStart.point.x, y: p.y - dragStart.point.y))
         readOut(at: point(event))
     }
 
-    public override func mouseUp(with event: NSEvent) { dragStart = nil }
+    public override func mouseUp(with event: NSEvent) {
+        dragStart = nil
+        settled()
+    }
 
     public override func scrollWheel(with event: NSEvent) {
         let zooms = !event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+        // (Inside a table plain scrolling is the table's.)
+        guard zooms || scrollPans else { return super.scrollWheel(with: event) }
+        moved()
         if zooms {
             // A notch of a wheel is a tenth; a trackpad's fine steps add up to the same feel.
             let amount = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.01 : event.scrollingDeltaY * 0.1
@@ -236,6 +307,7 @@ public final class MapPanelView: NSView {
     }
 
     public override func magnify(with event: NSEvent) {
+        moved()
         setViewport(viewport.zoomed(by: 1 + event.magnification, around: point(event)))
     }
 
@@ -293,14 +365,14 @@ final class MapControlButton: NSView {
 
     override var intrinsicContentSize: NSSize { NSSize(width: 26, height: 24) }
     override func accessibilityPerformPress() -> Bool {
-        NSApp.sendAction(action, to: target, from: self)
+        _ = target?.perform(action, with: self)
         return true
     }
     override func mouseDown(with event: NSEvent) { isPressed = true }
     override func mouseUp(with event: NSEvent) {
         let inside = bounds.contains(convert(event.locationInWindow, from: nil))
         isPressed = false
-        if inside { NSApp.sendAction(action, to: target, from: self) }
+        if inside { _ = target?.perform(action, with: self) }
     }
     override func draw(_ dirtyRect: NSRect) {
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua

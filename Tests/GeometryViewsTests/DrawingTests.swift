@@ -112,7 +112,7 @@ import Geometry
     }
 
     @Test func theViewFitsZoomsAndMoves() throws {
-        let view = MapPanelView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), map: nil)
+        let view = MapPanelView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), map: try TheMapPanel.smallMap())
         view.show([MapPanelItem(geometry: try WKTReader.read("LINESTRING (4 52, 6 53)"))])
         let fitted = view.viewport
         let a = fitted.view(of: GeoPoint(4, 52)), b = fitted.view(of: GeoPoint(6, 53))
@@ -131,12 +131,82 @@ import Geometry
         let moved = view.viewport
         view.setFrameSize(NSSize(width: 400, height: 300))
         #expect(view.viewport.scale == moved.scale && view.viewport.centerU == moved.centerU)
-        // Without a map file the panel still draws.
         #expect(view.picture(dark: true) != nil)
     }
 
-    @Test func whatVoiceOverHears() throws {
+    @Test func whileItIsMovedTheWorldIsItsLastPictureAndDrawnAnewWhenTheGestureEnds() throws {
+        let view = MapPanelView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), map: try TheMapPanel.smallMap())
+        view.renderer.showsLabels = false
+        view.renderer.showsGraticule = false
+        // (A line from corner to corner around the country: land in the middle of the view, water around it.)
+        view.show([MapPanelItem(geometry: try WKTReader.read("LINESTRING (-40 -5, -40 45, 40 45, 40 -5)"))])
+        _ = try #require(view.picture(dark: false))
+        #expect(view.renderer.worldDrawings == 1 && !view.isMoving)
+        // The same view drawn again (a row that scrolled back in): nothing of the world is drawn anew.
+        _ = view.picture(dark: false)
+        #expect(view.renderer.worldDrawings == 1)
+        // Steps of a gesture: the picture, moved; land is still where the land now is.
+        let theme = GeometryTheme.standard(dark: false)
+        for _ in 0..<5 {
+            view.gestureStepForChecks(panX: 12, zoom: 1.02)
+            let rep = try #require(view.picture(dark: false))
+            let scale = Double(rep.pixelsWide) / 400
+            let land = view.viewport.view(of: GeoPoint(-15, 20)), water = view.viewport.view(of: GeoPoint(-15, 38))
+            #expect(TheMapPanel.close(pixel(rep, Int(land.x * scale), Int(land.y * scale)), theme.land))
+            #expect(TheMapPanel.close(pixel(rep, Int(water.x * scale), Int(water.y * scale)), theme.water))
+        }
+        #expect(view.isMoving && view.renderer.worldDrawings == 1)
+        // The gesture is over: one full drawing, of the view as it now is.
+        view.settleNow()
+        _ = view.picture(dark: false)
+        #expect(!view.isMoving && view.renderer.worldDrawings == 2)
+        // Out of its window the view lets its picture go.
+        view.renderer.forgetPicture()
+        _ = view.picture(dark: false)
+        #expect(view.renderer.worldDrawings == 3)
+    }
+
+    @Test func withoutTheMapFileTheShapeIsOnAGridWithALineThatSaysSo() throws {
         let view = MapPanelView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), map: nil)
+        #expect(view.renderer.note == nil)
+        view.show([MapPanelItem(geometry: try WKTReader.read("POLYGON ((-4 16, 4 16, 4 24, -4 24, -4 16))"))])
+        #expect(view.renderer.note == MapRenderer.noMapNote && view.renderer.placement.isWorld)
+        // The shape is fitted into what is under the note.
+        #expect(view.viewport.view(of: GeoPoint(0, 24)).y >= 34 + 20 && view.viewport.view(of: GeoPoint(0, 16)).y <= 300 - 20)
+        let rep = try #require(view.picture(dark: false))
+        let scale = rep.pixelsWide / 400
+        // No land and no water: the ground of a plane, and the shape on it.
+        #expect(TheMapPanel.close(pixel(rep, 6 * scale, 200 * scale), GeometryTheme.standard(dark: false).plane))
+        #expect(!TheMapPanel.close(pixel(rep, 200 * scale, 150 * scale), GeometryTheme.standard(dark: false).plane))
+        #expect(view.renderer.worldDrawings == 0)
+    }
+
+    @Test func aMapInsideSomethingThatScrollsHasAButtonForAWindowAndStandsBackFromTheEdge() throws {
+        let view = MapPanelView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), map: nil)
+        func buttons() -> [NSView] { view.subviews.compactMap { $0 as? NSStackView }.first?.arrangedSubviews.filter { !$0.isHidden } ?? [] }
+        #expect(buttons().map { $0.accessibilityLabel() } == ["Zoom Out", "Zoom In", "Zoom to Fit"] && view.scrollPans)
+        var opened = 0
+        view.onOpenLarge = { opened += 1 }
+        #expect(buttons().map { $0.accessibilityLabel() } == ["Zoom Out", "Zoom In", "Zoom to Fit", "Open in a Window"])
+        #expect(buttons().last?.accessibilityPerformPress() == true && opened == 1)
+        view.trailingInset = 22
+        view.layoutSubtreeIfNeeded()
+        #expect(buttons().last.map { view.bounds.maxX - $0.convert($0.bounds, to: view).maxX } == 22)
+        // What was moved by hand is kept for another view of the same geometries; the fit is not.
+        view.show([MapPanelItem(geometry: try WKTReader.read("LINESTRING (4 52, 6 53)"))])
+        #expect(view.movedViewport == nil)
+        var changes = 0
+        view.onViewportChange = { changes += 1 }
+        view.zoomIn(nil)
+        let kept = try #require(view.movedViewport)
+        let other = MapPanelView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), map: nil)
+        other.show([MapPanelItem(geometry: try WKTReader.read("LINESTRING (4 52, 6 53)"))])
+        other.restore(kept)
+        #expect(other.viewport == view.viewport && changes == 1)
+    }
+
+    @Test func whatVoiceOverHears() throws {
+        let view = MapPanelView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), map: try TheMapPanel.smallMap())
         #expect(view.accessibilityRole() == .image)
         #expect(view.accessibilityLabel() == "Map without a geometry")
         view.show([MapPanelItem(geometry: try WKTReader.read("POINT (4.9 52.37)"), title: "g")])

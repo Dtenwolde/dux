@@ -40,9 +40,20 @@ public final class MapRenderer {
     /// The line that says why there is no map, when there is none.
     public var note: String? {
         if case .plane(let note) = placement { return note }
+        // (A build without the map file: the graticule alone still says where the shape is.)
+        if map == nil, !items.isEmpty { return MapRenderer.noMapNote }
         return nil
     }
+    /// The height a note takes at the top of the panel.
+    static let noteRoom = 34.0
+    public static let noMapNote = "This build has no world map: shown on a grid of longitude and latitude."
 
+    /// The world's outlines as they were drawn last, to be shown moved and scaled while the
+    /// view is panned or zoomed (`draw(in:viewport:moving:)`).
+    private var worldPicture: (image: CGImage, viewport: MapViewport, theme: GeometryTheme)?
+
+    /// How often the world's outlines were drawn from the map file (and not from their picture), for tests and measuring.
+    public private(set) var worldDrawings = 0
     /// What the last drawing consisted of, for measuring.
     public private(set) var drawnTiles = 0
     public private(set) var drawnTilePoints = 0
@@ -94,7 +105,10 @@ public final class MapRenderer {
     public func fittedViewport(width: Double, height: Double) -> MapViewport {
         var viewport = MapViewport(projection: projection, width: width, height: height)
         if let extent {
-            viewport = viewport.fitted(to: extent)
+            // (Under a note at the top the geometries are fitted into what is below it.)
+            let room = note != nil && height > 140 ? MapRenderer.noteRoom : 0
+            viewport = MapViewport(projection: projection, width: width, height: height - room).fitted(to: extent)
+            if room > 0 { viewport = viewport.resized(width: width, height: height).panned(byX: 0, y: room / 2) }
         } else if projection == .plane {
             viewport = viewport.fitted(to: GeoExtent(bounds: GeoBounds(minX: 0, minY: 0, maxX: 1, maxY: 1)))
         } else {
@@ -106,24 +120,91 @@ public final class MapRenderer {
 
     // MARK: Drawing
 
-    public func draw(in context: CGContext, viewport: MapViewport) {
+    /// Draws the panel. While the view is being panned or zoomed (`moving`), the outlines of
+    /// the world are not drawn anew: the picture of the last full drawing is shown where the
+    /// view now has it, moved and scaled, and the names are left out. Far out, the outlines
+    /// are some fifty thousand line pieces and a tenth of a second; the picture is a
+    /// millisecond. The geometries, the graticule and the scale are always drawn as they are.
+    /// The drawing after the gesture (`moving` false) is the full one again.
+    public func draw(in context: CGContext, viewport: MapViewport, moving: Bool = false) {
         let bounds = CGRect(x: 0, y: 0, width: viewport.width, height: viewport.height)
         context.saveGState()
         context.clip(to: bounds)
-        if viewport.projection == .plane {
+        if viewport.projection == .plane || map == nil {
             context.setFillColor(theme.plane.cgColor)
             context.fill(bounds)
         } else {
             context.setFillColor(theme.water.cgColor)
             context.fill(bounds)
-            drawWorld(in: context, viewport: viewport)
+            if moving, let picture = worldPicture, picture.theme == theme, picture.viewport.projection == viewport.projection {
+                drawMoved(picture.image, from: picture.viewport, in: context, viewport: viewport)
+            } else if let picture = worldPicture, picture.viewport == viewport, picture.theme == theme, picture.image.width == pixels(viewport.width, in: context) {
+                // (The same view drawn again, because a row scrolled back in or a control over it changed: nothing of the world is new.)
+                drawUpright(picture.image, in: bounds, context: context)
+            } else if let image = worldImage(viewport: viewport, like: context) {
+                worldPicture = (image, viewport, theme)
+                worldDrawings += 1
+                drawUpright(image, in: bounds, context: context)
+            } else {
+                drawWorld(in: context, viewport: viewport)
+            }
         }
         if showsGraticule { drawGraticule(in: context, viewport: viewport) }
         drawItems(in: context, viewport: viewport)
-        if viewport.projection != .plane, showsLabels { drawLabels(in: context, viewport: viewport) }
+        if viewport.projection != .plane, showsLabels, !moving { drawLabels(in: context, viewport: viewport) }
         if showsScale { drawScale(in: context, viewport: viewport) }
         if let note { drawNote(note, in: context, viewport: viewport) }
         context.restoreGState()
+    }
+
+    /// How many pixels of a context a length in points is, as the world's picture is made for it.
+    private func pixelScale(of context: CGContext) -> CGFloat {
+        let device = context.userSpaceToDeviceSpaceTransform
+        return max(1, min(4, (abs(device.a) + abs(device.c)).rounded(.up)))
+    }
+    private func pixels(_ points: Double, in context: CGContext) -> Int { Int((points * pixelScale(of: context)).rounded(.up)) }
+
+    /// Lets go of the picture of the world (a view that left the screen; it is drawn anew when it is back).
+    public func forgetPicture() { worldPicture = nil }
+
+    /// The outlines of the world for a viewport as a picture, in the pixels of `context`.
+    private func worldImage(viewport: MapViewport, like context: CGContext) -> CGImage? {
+        let scale = pixelScale(of: context)
+        let width = Int((viewport.width * scale).rounded(.up)), height = Int((viewport.height * scale).rounded(.up))
+        guard width > 0, height > 0, width * height < 64_000_000,
+              let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        // The same axes as the view's: the origin at the top left.
+        bitmap.translateBy(x: 0, y: CGFloat(height))
+        bitmap.scaleBy(x: scale, y: -scale)
+        bitmap.setFillColor(theme.water.cgColor)
+        bitmap.fill(CGRect(x: 0, y: 0, width: viewport.width, height: viewport.height))
+        drawWorld(in: bitmap, viewport: viewport)
+        return bitmap.makeImage()
+    }
+
+    /// A picture whose top is its first row, in a context whose y grows downwards.
+    private func drawUpright(_ image: CGImage, in rect: CGRect, context: CGContext) {
+        context.saveGState()
+        context.translateBy(x: rect.minX, y: rect.maxY)
+        context.scaleBy(x: 1, y: -1)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
+        context.restoreGState()
+    }
+
+    /// The picture of an earlier viewport where the current one has that part of the world.
+    private func drawMoved(_ image: CGImage, from old: MapViewport, in context: CGContext, viewport: MapViewport) {
+        let a = viewport.toView(old.toPlane(GeoPoint(0, 0))), b = viewport.toView(old.toPlane(GeoPoint(old.width, old.height)))
+        var rect = CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y)
+        guard rect.width > 1, rect.height > 1, rect.width < 60_000 else { return }
+        // (The world goes round: the copy of the picture nearest to the middle of the view.)
+        let turn = viewport.scale
+        if turn > 0 { rect.origin.x -= ((rect.midX - viewport.width / 2) / turn).rounded() * turn }
+        context.interpolationQuality = .low
+        for copy in [-1.0, 0, 1] {
+            let moved = rect.offsetBy(dx: copy * turn, dy: 0)
+            if moved.intersects(CGRect(x: 0, y: 0, width: viewport.width, height: viewport.height)) { drawUpright(image, in: moved, context: context) }
+        }
     }
 
     /// The copies of the world a view shows (the map goes round), each with the box of
