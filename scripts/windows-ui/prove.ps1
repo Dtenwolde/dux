@@ -44,7 +44,8 @@ $scenes = @(
   @{ steps = '2-open-parquet.txt'; arguments = @((Join-Path $data 'cities.parquet')) },
   @{ steps = '3-open-database.txt'; arguments = @((Join-Path $data 'shop.duckdb')) },
   @{ steps = '4-terminal.txt'; arguments = @() },
-  @{ steps = '6-real-input.txt'; arguments = @() }
+  @{ steps = '6-real-input.txt'; arguments = @() },
+  @{ steps = '7-updates-off.txt'; arguments = @() }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')) } }
 
