@@ -112,6 +112,11 @@ let portableTargets: [Target] = [
     // from Vega, Vega-Lite and d3 (ThirdParty/vega). Foundation only; drawing is ChartViews.
     .target(name: "VegaLite", path: "Sources/VegaLite"),
     .testTarget(name: "VegaLiteTests", dependencies: ["VegaLite"], path: "Tests/VegaLiteTests", exclude: ["Fixtures"], swiftSettings: testSettings),
+    // Geometry values for drawing: WKB and WKT read into plain shapes, their sketch for a grid
+    // cell, and the world map's file, projection and view arithmetic. Foundation only; drawing
+    // is GeometryViews. The map's data is Natural Earth's (ThirdParty/natural-earth).
+    .target(name: "Geometry", path: "Sources/Geometry"),
+    .testTarget(name: "GeometryTests", dependencies: ["Geometry"], path: "Tests/GeometryTests", swiftSettings: testSettings),
     .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
@@ -133,7 +138,8 @@ let portableTargets: [Target] = [
     // DUCKDB_APP_MODEL_PATH names a model file, against the real helper, a model and DuckDB.
     .testTarget(name: "AssistantLlamaTests", dependencies: ["AssistantLlama", "Assistant", "Workbench", "DuckDBEngine", sha256Fallback], path: "Tests/AssistantLlamaTests",
                 exclude: ["Fixtures"], swiftSettings: testSettings + engineSwift),
-    .testTarget(name: "DuckDBEngineTests", dependencies: ["DuckDBEngine", "DuckDBEngineMock"], path: "Tests/DuckDBEngineTests",
+    // (Geometry: that what DuckDB hands out for a GEOMETRY is what the reader reads.)
+    .testTarget(name: "DuckDBEngineTests", dependencies: ["DuckDBEngine", "DuckDBEngineMock", "Geometry"], path: "Tests/DuckDBEngineTests",
                 swiftSettings: testSettings + engineSwift),
     // Workbench without a screen: the editor's logic and live querying (Editor*, LiveQuery*),
     // and the window's models.
@@ -171,6 +177,15 @@ let appTargets: [Target] = [
     // this one) runs in the system's JavaScriptCore; the bundles are fetched into build/vega-ref
     // by scripts/fetch-vega-reference.sh and are in no product. Skipped when they are not there.
     .testTarget(name: "VegaLiteReferenceTests", dependencies: ["VegaLite"], path: "Tests/VegaLiteReferenceTests", exclude: ["Corpus"], swiftSettings: testSettings),
+    // Geometries on screen: the sketch of a value as it fits a grid cell, and the map panel (the
+    // world's outlines from the app's own map file, drawn with Core Graphics; no map service, no
+    // network, no web view), as views and as pictures.
+    .target(name: "GeometryViews", dependencies: ["Geometry", "VegaLite"], path: "Sources/GeometryViews"),
+    .testTarget(name: "GeometryViewsTests", dependencies: ["GeometryViews", "Geometry"], path: "Tests/GeometryViewsTests", swiftSettings: testSettings),
+    // The geometry views without the app: pictures of sketches and of the map panel for a query's
+    // result, timings, the panel in a window of its own, and the build of the map file from its
+    // sources. Not in the app's bundle.
+    .executableTarget(name: "geometry-check", dependencies: ["Geometry", "GeometryViews", "DuckDBEngine"], path: "Sources/GeometryCheck", swiftSettings: engineSwift),
     // What can be tested without a screen: where the app is, the move to Applications, the
     // shell PATH, a program on a pseudo-terminal and its environment. Foundation only.
     .target(name: "LauncherCore", dependencies: ["CPty"], path: "Sources/LauncherCore"),
