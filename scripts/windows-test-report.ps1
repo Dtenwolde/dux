@@ -87,7 +87,12 @@ foreach ($start in $starts) {
       foreach ($test in @($open | Select-Object -First $limit)) { $out.Add("  $test") }
       if ($open.Count -gt $limit) { $out.Add("  ... and $($open.Count - $limit) more (the step's log has them)") }
     } elseif (-not $crash) {
-      $out.Add('It did not end, and every test that started has a result: the process stopped after its last test, before it said how the run went. Its last line:')
+      # swift test hands the output of a test process on when that process has ended, and writes it out in blocks
+      # of 4096 bytes: the last part of a block waits until more comes. A process whose every test has a result and
+      # whose last line is missing has therefore ended, and its last lines wait for the output of the process after
+      # it, which never came: that one did not end. (So it was in the first run on x64: the tests of the engine had
+      # ended, and the next ones, of which nothing was to be seen, had not.)
+      $out.Add('Every test that started has a result, and the line that says how the run went is missing: this process most likely ENDED, and it is the test process after it that did not (swift test hands output on in blocks of 4096 bytes when a process has ended; the rest of the last block waits for the next process). The processes that were alive when the tests were stopped are listed in the step''s log. Its last line:')
       $out.Add("  $($run[-1])")
     }
   }
