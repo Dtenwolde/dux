@@ -23,7 +23,7 @@
 #   clickat <id>                     a real click: the pointer is moved to the element's middle and the left button
 #                                    pressed and let go, as the system sees a mouse do it (SendInput)
 #   type <text>                      real key strokes, one for each character, to whatever has the keyboard
-#   key <Enter|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Back|Delete|Space|F1|F2|F3|F5|F12|Slash|Period|Backslash|Plus|Minus|a letter|a digit>
+#   key <Enter|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Back|Delete|Space|F1|F2|F3|F5|F6|F12|Slash|Period|Backslash|Plus|Minus|a letter|a digit>
 #                                    one real key stroke; with keys held: key Ctrl+Enter, key Ctrl+Shift+F, key Shift+Alt+F
 #   paste <text>                     puts the text on the clipboard and strikes Ctrl+V (\n is a line break)
 #   select <id> <start> <length>     selects a stretch of a text box's text (through its text pattern)
@@ -32,17 +32,32 @@
 #   screen <name>                    a picture of the whole screen (the window's frame as the system draws it)
 #   focused <id>                     fails unless the element, or something inside it, has the keyboard
 #   items <id> <seconds> <regex>     until the rows of a list match: their names, joined with " | ", the selected one after ">"
-#   gone <id> <seconds>              until there is no such element on screen
 #   selection <id> <regex>           fails unless the text that is selected in a text box matches
 #   hoverat <id> <offset>            moves the real pointer onto the character at that place of a text box, and leaves it there
 #   pointer <id>                     moves the real pointer to the element's middle
 #   dropfiles <id> <offset> <path>[|<path>...]
 #                                    drags files into a text box and lets them go on the character at that place: a real
 #                                    drag (a small window of this script is its source) with the real pointer
+#   rclickat <id>                    a real click with the right button
+#   dblclickat <id>                  two real clicks, as fast as a double click is
+#   dragat <id> <dx> <dy>            presses the left button on the element's middle, moves by so many pixels, lets go
+#   dragedge <id> <dx>               the same from just right of the element's right edge (a divider there)
+#   dialog <seconds>                 a dialog of the system's has to come within the seconds; a click on its Cancel closes it
+#   wheel <id> <notches>             turns the mouse's wheel over the element: so many notches up, or down when negative
+#   gone <id> [<seconds>]            fails when there still is such an element on screen after the seconds (5)
+#   some <id prefix>                 fails unless an element has an id that begins so
+#   ids <id prefix>                  prints the elements whose id begins so, with what they say
+#   count <id prefix> <number>       fails unless so many elements have an id that begins so
+#   width <id> <least> <most>        fails unless the element is so many pixels wide
 #
-# The ids are the window's own (Windows/DUX/MainWindow.xaml): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor,
-# Sql.Run, Sql.ChartToggle, Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error; Ask.Input, Ask.Send,
-# Ask.Progress, Ask.Conversation, Ask.ResultTitle, Ask.Grid, Ask.ChartToggle, Ask.Chart; Terminal.Screen, Terminal.Banner.
+# The ids are the window's own (Windows/DUX): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor, Sql.Run, Sql.ChartToggle,
+# Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error, Sql.Tabs.Summary; Terminal.Screen, Terminal.Banner;
+# Ask.Input, Ask.Send, Ask.Stop, Ask.Progress, Ask.Model, Ask.New, Ask.Conversations, Ask.Start and Ask.Start.Open,
+# .Sample, .Suggestion.<n>; of the turn <t> of a conversation Ask.Question.<t>, Ask.Edit.<t>, Ask.Log.<t>,
+# Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
+# Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
+# Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
+# Summary.Facts, Summary.Column.<n>, Summary.Grid. (`ids <prefix>` prints the ones on screen.)
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
 param([Parameter(Mandatory = $true)][string]$Steps, [string]$Shots = '.')
 $ErrorActionPreference = 'Stop'
@@ -71,6 +86,7 @@ public static class Drive {
   [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public long a; public long b; public long c; public long d; }
   [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, byte[] inputs, int size);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int n);
   static byte[] Mouse(uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)0).CopyTo(b, 0); BitConverter.GetBytes(flags).CopyTo(b, 20); return b; }
   static byte[] Key(ushort vk, ushort scan, uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)1).CopyTo(b, 0); BitConverter.GetBytes(vk).CopyTo(b, 8); BitConverter.GetBytes(scan).CopyTo(b, 10); BitConverter.GetBytes(flags).CopyTo(b, 12); return b; }
   static byte[] MouseBy(int dx, int dy) { var b = Mouse(0x0001); BitConverter.GetBytes(dx).CopyTo(b, 8); BitConverter.GetBytes(dy).CopyTo(b, 12); return b; }
@@ -78,6 +94,19 @@ public static class Drive {
   public static void Move(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(40); SendInput(1, MouseBy(1, 0), 40); System.Threading.Thread.Sleep(40); SendInput(1, MouseBy(-1, 0), 40); }
   public static void Button(bool down) { SendInput(1, Mouse(down ? 0x0002u : 0x0004u), 40); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
+  public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0008), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0010), 40); }
+  public static void Drag(int x, int y, int dx, int dy) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(150); SendInput(1, Mouse(0x0002), 40);
+    // (The way is gone as a mouse goes it: moves the system is told of, to places on the screen.)
+    int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+    for (int i = 1; i <= 12; i++) {
+      System.Threading.Thread.Sleep(30);
+      var b = Mouse(0x8001); BitConverter.GetBytes((x + dx * i / 12) * 65535 / (w - 1)).CopyTo(b, 8); BitConverter.GetBytes((y + dy * i / 12) * 65535 / (h - 1)).CopyTo(b, 12);
+      SendInput(1, b, 40);
+    }
+    System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0004), 40);
+  }
+  public static void Wheel(int x, int y, int notches) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); var b = Mouse(0x0800); BitConverter.GetBytes(notches * 120).CopyTo(b, 16); SendInput(1, b, 40); }
   public static void Char(char c) { SendInput(1, Key(0, c, 0x0004), 40); SendInput(1, Key(0, c, 0x0004 | 0x0002), 40); }
   public static void Stroke(ushort vk) { SendInput(1, Key(vk, 0, 0), 40); SendInput(1, Key(vk, 0, 0x0002), 40); }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -112,6 +141,13 @@ public static class Drive {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(64); GetClassName(h, c, 64);
       if (p == pid && IsWindowVisible(h) && c.ToString() == "WinUIDesktopWin32WindowClass") { found = h; return false; } return true; }, IntPtr.Zero);
+    return found;
+  }
+  // (A file chooser is a window of a helper process of the system's: any dialog on the desktop counts.)
+  public static IntPtr Dialog() {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(64); GetClassName(h, c, 64);
+      if (IsWindowVisible(h) && c.ToString() == "#32770") { found = h; return false; } return true; }, IntPtr.Zero);
     return found;
   }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint flags, uint timeout, out IntPtr result);
@@ -196,6 +232,25 @@ function Said($element) {
 function Unescape([string]$text) { $text.Replace('\n', "`r").Replace('\r', "`r") }
 Add-Type -AssemblyName System.Windows.Forms
 
+# Where a real click on an element goes: its middle (near the top of a tall one). A window may be larger than the
+# screen (the pictures are of 1200 by 800 whatever the screen is), and the pointer cannot leave the screen: when the
+# place is not on it, the window is moved, as a person would drag it, until it is.
+function Reach($id, [double]$alongX = 0.5, [double]$extraX = 0) {
+  [Drive]::Front($main)
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  for ($try = 0; $try -lt 2; $try++) {
+    $box = (Element $id).Current.BoundingRectangle
+    if ($box.IsEmpty) { throw "$id is not in sight (scrolled away, or hidden)" }
+    $x = [int]($box.X + $box.Width * $alongX + $extraX); $y = [int]($box.Y + [Math]::Min($box.Height / 2, 120))
+    if ($x -ge $area.Left + 8 -and $x -le $area.Right - 8 -and $y -ge $area.Top + 8 -and $y -le $area.Bottom - 8) { return @($x, $y) }
+    $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+    $dx = [int]($area.Left + $area.Width / 2 - $x); $dy = [int]($area.Top + $area.Height / 2 - $y)
+    [Drive]::SetWindowPos($main, [IntPtr]::Zero, $r.L + $dx, $r.T + $dy, 0, 0, 0x0005) | Out-Null
+    Start-Sleep -Milliseconds 500
+  }
+  throw "$id cannot be brought onto the screen"
+}
+
 $failed = $false
 foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
   $line = $line.Trim()
@@ -276,9 +331,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'sleep' { Start-Sleep -Milliseconds ([int]$rest) }
       'clickat' {
-        [Drive]::Front($main)
-        $box = (Element $rest).Current.BoundingRectangle
-        $x = [int]($box.X + $box.Width / 2); $y = [int]($box.Y + [Math]::Min($box.Height / 2, 120))
+        $x, $y = Reach $rest
         # (A click that another program's window takes proves nothing.)
         $owner = [Drive]::OwnerAt($x, $y)
         # (Another program's window can lie above the window while a window of the app has the keyboard.)
@@ -290,7 +343,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       'type' { foreach ($c in $rest.ToCharArray()) { [Drive]::Front($main); [Drive]::Char($c); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 300 }
       'key' {
         $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Home = 0x24; End = 0x23; Escape = 0x1B; Back = 0x08; Delete = 0x2E
-                    PageUp = 0x21; PageDown = 0x22; Space = 0x20; F1 = 0x70; F2 = 0x71; F3 = 0x72; F5 = 0x74; F12 = 0x7B; Slash = 0xBF; Period = 0xBE; Backslash = 0xDC; Plus = 0xBB; Minus = 0xBD }
+                    PageUp = 0x21; PageDown = 0x22; Space = 0x20; F1 = 0x70; F2 = 0x71; F3 = 0x72; F5 = 0x74; F6 = 0x75; F12 = 0x7B; Slash = 0xBF; Period = 0xBE; Backslash = 0xDC; Plus = 0xBB; Minus = 0xBD }
         $held = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12 }
         $parts = $rest -split '\+'
         $name = $parts[-1]
@@ -341,6 +394,84 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [IO.File]::WriteAllText((Join-Path $Shots $name), (Said (Element $id)), (New-Object System.Text.UTF8Encoding $false))
         Write-Output "report: $name"
       }
+      'rclickat' {
+        $x, $y = Reach $rest
+        [Drive]::RightClick($x, $y)
+        Start-Sleep -Milliseconds 700
+      }
+      'dblclickat' {
+        $x, $y = Reach $rest
+        [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y)
+        Start-Sleep -Milliseconds 600
+      }
+      'dragat' {
+        $id, $dx, $dy = $rest -split ' '
+        $x, $y = Reach $id
+        [Drive]::Drag($x, $y, [int]$dx, [int]$dy)
+        Start-Sleep -Milliseconds 500
+      }
+      'dragedge' {
+        $id, $dx = $rest -split ' '
+        $x, $y = Reach $id 1 3
+        [Drive]::Drag($x, $y, [int]$dx, 0)
+        Start-Sleep -Milliseconds 500
+      }
+      'dialog' {
+        # A dialog of the system's (a file chooser) is a window of its own: it has to come, and goes again.
+        $until = (Get-Date).AddSeconds([double]$rest); $found = [IntPtr]::Zero
+        while ($found -eq [IntPtr]::Zero -and (Get-Date) -lt $until) { $found = [Drive]::Dialog(); if ($found -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 300 } }
+        if ($found -eq [IntPtr]::Zero) { throw "no dialog came within $rest s" }
+        Write-Output "ok: a dialog came"
+        Start-Sleep -Milliseconds 1200
+        # Its Cancel button is pressed with a real click (the dialog is brought onto the screen first).
+        [Drive]::SetWindowPos($found, [IntPtr]::Zero, 0, 0, 0, 0, 0x0005) | Out-Null; Start-Sleep -Milliseconds 400
+        $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($found)
+        $cancel = $dialog.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Cancel')))
+        if ($cancel) { $box = $cancel.Current.BoundingRectangle; [Drive]::Click([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2)); Start-Sleep -Milliseconds 1200 }
+        if ([Drive]::Dialog() -ne [IntPtr]::Zero) {
+          # (It must not stay on the desktop, whatever happens: it is closed as its close button would.)
+          [Drive]::PostMessage($found, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 1200
+          throw 'the dialog did not go with a click on Cancel'
+        }
+        [Drive]::Front($main)
+      }
+      'wheel' {
+        $id, $notches = $rest -split ' '
+        $x, $y = Reach $id
+        [Drive]::Wheel($x, $y, [int]$notches); Start-Sleep -Milliseconds 700
+      }
+      'gone' {
+        $id, $seconds = $rest -split ' '; if (-not $seconds) { $seconds = 5 }
+        $rest = $id
+        $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $rest)
+        $until = (Get-Date).AddSeconds([double]$seconds); $there = $true
+        while ($there -and (Get-Date) -lt $until) { $there = $null -ne $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition); if ($there) { Start-Sleep -Milliseconds 300 } }
+        if ($there) { throw "$rest is on screen" }
+        Write-Output "ok: there is no $rest"
+      }
+      'ids' {
+        $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.AutomationId.StartsWith($rest) } |
+          ForEach-Object { $n = $_.Current.Name; if ($n.Length -gt 70) { $n = $n.Substring(0, 70) }; $b = $_.Current.BoundingRectangle; $at = if ($b.IsEmpty) { 'not on screen' } else { "$([int]$b.X),$([int]$b.Y) $([int]$b.Width)x$([int]$b.Height)" }
+            Write-Output ("id: " + $_.Current.AutomationId + " = " + $n.Replace("`n", ' ').Replace("`r", ' ') + "  [$at]") }
+      }
+      'some' {
+        $all = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.AutomationId.StartsWith($rest) })
+        if ($all.Count -eq 0) { throw "no element begins with $rest" }
+        Write-Output "ok: $($all.Count) elements begin with $rest"
+      }
+      'count' {
+        $prefix, $number = $rest -split ' '
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.AutomationId.StartsWith($prefix) }
+        $n = @($all).Count
+        if ($n -ne [int]$number) { throw "$n elements begin with $prefix, not $number" + ': ' + (@($all) | ForEach-Object { $_.Current.AutomationId }) -join ' ' }
+        Write-Output "ok: $n elements begin with $prefix"
+      }
+      'width' {
+        $id, $least, $most = $rest -split ' '
+        $w = [int](Element $id).Current.BoundingRectangle.Width
+        if ($w -lt [int]$least -or $w -gt [int]$most) { throw "$id is $w pixels wide, not $least to $most" }
+        Write-Output "ok: $id is $w pixels wide"
+      }
       'focused' {
         [Drive]::Front($main)
         $has = [System.Windows.Automation.AutomationElement]::FocusedElement
@@ -369,18 +500,6 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           Start-Sleep -Milliseconds 250
         }
         Write-Output "ok: the rows of $id match '$pattern': $seen"
-      }
-      'gone' {
-        $id, $seconds = $rest -split ' '
-        $until = (Get-Date).AddSeconds([double]$seconds)
-        $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
-        while ($true) {
-          $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
-          if (-not $found -or $found.Current.IsOffscreen) { break }
-          if ((Get-Date) -gt $until) { throw "after $seconds s $id is still on screen; it says: $(Said $found)" }
-          Start-Sleep -Milliseconds 250
-        }
-        Write-Output "ok: $id is gone"
       }
       'selection' {
         $id, $pattern = $rest -split ' ', 2

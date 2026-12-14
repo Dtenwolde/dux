@@ -27,7 +27,15 @@ the process's main thread and the core's main actor:
 
 The window holds no state of its own beyond what is on screen. The core says `{"event": "state"}` when something
 changed; the window then asks for the state (`{"cmd": "state"}`) and shows it (`MainWindow.Render`). What is large
-or slow comes as an event of its own: `rows` (a page of a result), `chart` (a picture file), `terminal`.
+or slow comes as an event of its own: `rows` (a page of a result), `chart` (a picture file), `terminal`. A result
+is named by its target: `sql` (the editor's), `ask:<id>` (one of an answer's), `summary` (a table's rows).
+
+What a view shows is made in `Workbench`, as values, by code that both the Mac's tests and the Windows tests
+run: `AskOutline` (a conversation: questions, steps with their statements, text, results, proposals, what
+waits), `AskStart` (the start page), `SidebarOutline` (the tree of databases, its menus, what a click does) and
+`SummaryOutline` (a table's summary). The wording and the rules are the Mac's; `Sources/DuxCore/AskCore.swift`
+and `SidebarCore.swift` put them into the state and take the commands; the views are `AskPane.cs`,
+`TurnView.cs`, `SidebarPane.cs` and `SummaryPane.cs`.
 
 To add a feature:
 
@@ -81,6 +89,11 @@ Things that were learned the hard way:
 - A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
 - `DUX_LOG=<file>` also gets `<file>.window`: what the window says when something in it fails.
 - Commands belong where they cannot be pushed out of sight at a small window size: in the row at the top.
+- An element can be the child of one panel only. Make a new one for a view that is made anew; adding the old one
+  again ends the app ("No installed components were detected").
+- A brush taken from the resources in code belongs to the theme of that moment. What stays on screen across a
+  change of theme must be given its brushes again (`ActualThemeChanged`); what is made anew gets the right ones.
+- A panel has no element for screen readers: put the `AutomationId` on a control or a text inside it.
 - The window tells the core what changed, not the whole text: a 450 KB script cost 35 ms per keystroke through
   the JSON interface, the change alone costs 13 ms. `prove.ps1` types into a 5,000-line script and fails when half
   of the keystrokes take more than 50 ms to be on screen (`DUX_EDITOR_TIMING=<file>` makes the editor write them
@@ -118,7 +131,16 @@ changing a `PackageReference`, write the file anew with
 While working on the window alone, `dotnet build Windows\DUX\DUX.csproj -p:Platform=x64 -r win-x64` and
 `swift build --product DuxCore` are quicker; copy both products into one folder with what `app` puts there.
 
+`app` also makes the sample data of Ask's start page (`demo`: the Palmer penguins as two Parquet files, from the
+sources and with the checksums that `scripts/build-demo-data.sh` pins for the Mac build) and puts it beside the
+program (`Demo\penguins`), so both installers carry it.
+
 `DUX_LOG=<file>` makes the core write a log.
+`DUX_WINDOW_STATE=<folder>` keeps what the window remembers about itself (the sidebar's width, whether it is
+shown) in that folder instead of the person's. `DUX_ASK_SCRIPT=<file>` plays answers from a file in place of a
+model (`Sources/DuxCore/ScriptedAsk.swift` says how it is written; `scripts/windows-ui/ask-script.json` is one):
+the statements run and the tables and charts are their results, only the sentences are the file's. The scenes
+use both.
 
 ## Signing
 
@@ -142,7 +164,11 @@ Set `TEST_TEMP` to a folder outside your home folder (the head of the script say
 ## What the window does not show yet
 
 The Mac's window is ahead in places. In the editor: completion, signatures, documentation on hover, Apply Fix,
-Rename, Go to Definition and the live preview are not there yet (their logic is in `Workbench`). Among the rest: a value that is a list, a struct or a map is shown in the grid as
+Rename, Go to Definition and the live preview are not there yet (their logic is in `Workbench`). In Ask: the
+Column Explorer of a result ("Columns"), the recent files on the start page, sources that open the
+documentation, the model list (choosing among several models, deleting one, importing a GGUF file), renaming
+and reordering conversations, colours in the statements. In the sidebar: dragging a name into the editor, and
+the summary's distribution of a column's values. Among the rest: a value that is a list, a struct or a map is shown in the grid as
 DuckDB writes it (`[1, 2, 3]`, `{'a': 1, 'b': [x, NULL]}`), in one cell; it does not open in place as on the Mac.
 `docs/DEVELOPING.md`, "The shared code on Windows", lists what the shared code itself does differently there.
 
@@ -162,8 +188,13 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
 
 - Through UI Automation (`click`, `set`, `mode`): quick and exact, but it goes around the mouse and the keyboard.
   It cannot show that a click gives a control the keyboard.
-- Real input (`clickat`, `type`, `key`, `paste`, `focused`): the pointer is moved and pressed and keys are struck as the
-  system sees a mouse and a keyboard do it. Use it for everything a person types into. The window must be
-  on screen whole for it (`size 780 560`).
+- Real input (`clickat`, `type`, `key`, `paste`, `focused`; also `rclickat`, `dblclickat`, `dragedge`, `wheel`):
+  the pointer is moved and pressed and keys are struck as the system sees a mouse and a keyboard do it. Use it
+  for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
+  may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
+
+The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
+`ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
+graphics card).
 
 `theme dark` and `theme light` switch the system's setting; take pictures in both.
