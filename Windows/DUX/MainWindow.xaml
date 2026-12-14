@@ -1,0 +1,142 @@
+<Window x:Class="Dux.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Window.SystemBackdrop><MicaBackdrop /></Window.SystemBackdrop>
+  <Grid x:Name="Root" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="48" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- The title bar: the database, and the three modes of the window. -->
+    <Grid x:Name="TitleBarArea">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" Spacing="10">
+        <Image x:Name="TitleIcon" Width="18" Height="18" VerticalAlignment="Center" />
+        <TextBlock x:Name="TitleText" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="SubtitleText" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <SelectorBar x:Name="Modes" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="OnModeSelected" AutomationProperties.Name="Mode">
+        <SelectorBarItem x:Name="ModeAsk" Text="Ask" AutomationProperties.AutomationId="Mode.Ask" ToolTipService.ToolTip="Ask (Ctrl+1)" />
+        <SelectorBarItem x:Name="ModeSql" Text="SQL" AutomationProperties.AutomationId="Mode.SQL" ToolTipService.ToolTip="SQL (Ctrl+2)" />
+        <SelectorBarItem x:Name="ModeTerminal" Text="Terminal" AutomationProperties.AutomationId="Mode.Terminal" ToolTipService.ToolTip="Terminal (Ctrl+3)" />
+      </SelectorBar>
+    </Grid>
+
+    <!-- SQL -->
+    <Grid x:Name="SqlView" Grid.Row="1" Visibility="Collapsed">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <TabView x:Name="Tabs" VerticalAlignment="Top" IsAddTabButtonVisible="True" AddTabButtonClick="OnAddTab" TabCloseRequested="OnCloseTab"
+               SelectionChanged="OnTabSelected" TabWidthMode="SizeToContent" CanDragTabs="False" CanReorderTabs="False" AutomationProperties.AutomationId="Sql.Tabs" />
+      <Grid Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <Grid.RowDefinitions>
+          <!-- The commands are a row at the top, under the tabs, where they cannot be pushed out of sight. -->
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="2*" MinHeight="60" />
+          <RowDefinition Height="3*" MinHeight="60" />
+        </Grid.RowDefinitions>
+        <TextBox x:Name="Editor" Grid.Row="1" AcceptsReturn="True" TextWrapping="NoWrap" IsSpellCheckEnabled="False" FontFamily="Cascadia Mono, Consolas" FontSize="14"
+                 BorderThickness="0" CornerRadius="0" Padding="16,12,16,12" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 PlaceholderText="Write SQL here" TextChanged="OnEditorChanged" PreviewKeyDown="OnEditorKey"
+                 AutomationProperties.AutomationId="Sql.Editor" AutomationProperties.Name="SQL editor" />
+        <Grid Grid.Row="0" Padding="12,6,16,6" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Button x:Name="RunButton" Style="{StaticResource AccentButtonStyle}" Click="OnRun" AccessKey="R" ToolTipService.ToolTip="Run (Ctrl+Enter)"
+                  AutomationProperties.AutomationId="Sql.Run" AutomationProperties.Name="Run">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon x:Name="RunIcon" Glyph="&#xE768;" FontSize="14" />
+              <TextBlock x:Name="RunText" Text="Run" />
+            </StackPanel>
+          </Button>
+          <ToggleButton x:Name="SqlChartToggle" Grid.Column="1" Click="OnSqlChartToggled" IsEnabled="False" AccessKey="C" ToolTipService.ToolTip="Show the result as a chart"
+                        AutomationProperties.AutomationId="Sql.ChartToggle" AutomationProperties.Name="Chart">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon Glyph="&#xE9D2;" FontSize="14" />
+              <TextBlock Text="Chart" />
+            </StackPanel>
+          </ToggleButton>
+          <TextBlock x:Name="SqlStatus" Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Sql.Status" />
+        </Grid>
+        <Grid x:Name="SqlResultArea" Grid.Row="2" SizeChanged="OnSqlResultResized" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+          <ContentControl x:Name="SqlGridHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+          <Image x:Name="SqlChart" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" AutomationProperties.AutomationId="Sql.Chart" />
+          <TextBlock x:Name="SqlMessage" Margin="16,14,16,0" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                     AutomationProperties.AutomationId="Sql.Message" />
+          <InfoBar x:Name="SqlError" Severity="Error" IsOpen="False" IsClosable="False" Margin="12,12,12,0" VerticalAlignment="Top" AutomationProperties.AutomationId="Sql.Error" />
+        </Grid>
+      </Grid>
+    </Grid>
+
+    <!-- Ask -->
+    <Grid x:Name="AskView" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <ScrollViewer x:Name="AskScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" SizeChanged="OnAskResized">
+        <StackPanel x:Name="Turns" HorizontalAlignment="Center" Width="600" Margin="24,20,24,12" Spacing="10" AutomationProperties.AutomationId="Ask.Conversation" />
+      </ScrollViewer>
+      <Grid x:Name="AskResult" Grid.Row="1" Visibility="Collapsed" Height="300" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal" Spacing="10" Padding="12,6,16,6">
+          <ToggleButton x:Name="AskChartToggle" Click="OnAskChartToggled" ToolTipService.ToolTip="Show the result as a chart" AutomationProperties.AutomationId="Ask.ChartToggle" AutomationProperties.Name="Chart">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon Glyph="&#xE9D2;" FontSize="14" />
+              <TextBlock Text="Chart" />
+            </StackPanel>
+          </ToggleButton>
+          <TextBlock x:Name="AskResultTitle" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="Ask.ResultTitle" />
+        </StackPanel>
+        <Grid x:Name="AskResultArea" Grid.Row="1" SizeChanged="OnAskResultResized">
+          <ContentControl x:Name="AskGridHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+          <Image x:Name="AskChart" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" AutomationProperties.AutomationId="Ask.Chart" />
+          <TextBlock x:Name="AskChartNote" Margin="16,14,16,0" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="Collapsed" />
+        </Grid>
+      </Grid>
+      <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="24,6,24,0" MinHeight="20">
+        <ProgressRing x:Name="AskRing" Width="16" Height="16" IsActive="False" />
+        <TextBlock x:Name="AskProgress" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" AutomationProperties.AutomationId="Ask.Progress" />
+      </StackPanel>
+      <Grid Grid.Row="3" MaxWidth="860" Margin="24,6,24,18" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox x:Name="AskInput" PlaceholderText="Ask about your data" KeyDown="OnAskKey" AutomationProperties.AutomationId="Ask.Input" AutomationProperties.Name="Question" />
+        <Button x:Name="AskButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="OnAsk" AutomationProperties.AutomationId="Ask.Send" AutomationProperties.Name="Ask">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <FontIcon x:Name="AskIcon" Glyph="&#xE724;" FontSize="14" />
+            <TextBlock x:Name="AskButtonText" Text="Ask" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Grid>
+
+    <!-- Terminal -->
+    <Grid x:Name="TerminalView" Grid.Row="1" Visibility="Collapsed">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <InfoBar x:Name="TerminalBanner" Severity="Informational" IsOpen="False" IsClosable="False" Margin="12,0,12,8" AutomationProperties.AutomationId="Terminal.Banner" />
+      <ContentControl x:Name="TerminalHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
+    </Grid>
+  </Grid>
+</Window>
