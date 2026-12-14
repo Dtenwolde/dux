@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the app's disk image: the app on the left, a link to /Applications on the right,
-# a background picture that says "Drag DuckDB to Applications".
+# a background picture that says "Drag DUX to Applications".
 #
-#   make-dmg.sh <DuckDB.app> <DuckDB-X.Y.Z.dmg>
+#   make-dmg.sh <DUX.app> <DUX-X.Y.Z.dmg>
 #
 # The result is NOT signed or notarized; release/sign-and-notarize-dmg.sh does that. The app is
 # copied as it is (already signed, notarized and stapled in a release).
@@ -33,10 +33,12 @@ fail() { echo "error: $*" >&2; exit 1; }
 
 [ -d "$APP" ] || fail "$APP is not an app bundle"
 APP="$(cd "$APP" && pwd)"
-[ "$(basename "$APP")" = "DuckDB.app" ] || fail "the bundle must be named DuckDB.app"
+# The name the app has in the image is the layout's (release/dmg/layout.json: "DUX.app"), and it is the bundle's own.
+APP_NAME="$(/usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["app"]["name"])' "$LAYOUT")"
+[ "$(basename "$APP")" = "$APP_NAME" ] || fail "the bundle must be named $APP_NAME"
 [ -x "$PYTHON" ] || fail "$PYTHON not found: create the environment of release/dmg/requirements.txt or set DMG_PYTHON"
 "$PYTHON" -c 'import ds_store, mac_alias' 2>/dev/null || fail "$PYTHON lacks ds_store / mac_alias (release/dmg/requirements.txt)"
-# The volume is named after the version it holds ("DuckDB 0.2.3"), so that two versions can be
+# The volume is named after the version it holds ("DUX 0.2.3"), so that two versions can be
 # mounted at once and told apart. The version is the bundle's own.
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist" 2>/dev/null || true)"
 VOLNAME="$("$PYTHON" "$HERE/dmg/dmg_layout.py" volume-name "$LAYOUT" "$VERSION")" || fail "cannot name the volume for version '$VERSION'"
@@ -65,7 +67,7 @@ SIZE_MB=$(( $(du -sm "$APP" | awk '{print $1}') + 24 ))
 hdiutil create -quiet -size "${SIZE_MB}m" -fs HFS+ -volname "$VOLNAME" -type UDIF "$WORK/rw.dmg"
 hdiutil attach "$WORK/rw.dmg" -readwrite -nobrowse -noverify -noautoopen -mountpoint "$MNT" >/dev/null
 ATTACHED=1
-ditto "$APP" "$MNT/DuckDB.app"
+ditto "$APP" "$MNT/$APP_NAME"
 ln -s /Applications "$MNT/Applications"
 mkdir -p "$MNT/$(dirname "$BACKGROUND")"
 cp "$WORK/art/background.tiff" "$MNT/$BACKGROUND"
@@ -87,9 +89,9 @@ ATTACHED=1
 # The app in the image must be the app we were given: the same code directory hash, and a
 # signature that still seals every file in the bundle.
 cdhash() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p'; }
-[ -n "$(cdhash "$APP")" ] && [ "$(cdhash "$APP")" = "$(cdhash "$MNT/DuckDB.app")" ] ||
+[ -n "$(cdhash "$APP")" ] && [ "$(cdhash "$APP")" = "$(cdhash "$MNT/$APP_NAME")" ] ||
   fail "the app in the image is not the app that was given"
-codesign --verify --deep --strict "$MNT/DuckDB.app" || fail "the app in the image has an invalid signature"
+codesign --verify --deep --strict "$MNT/$APP_NAME" || fail "the app in the image has an invalid signature"
 REPS="$(tiffutil -info "$MNT/$BACKGROUND" 2>/dev/null | grep -c 'Image Width')"
 [ "$REPS" = "2" ] || fail "the background TIFF has $REPS resolution(s), expected 2"
 hdiutil detach "$MNT" >/dev/null

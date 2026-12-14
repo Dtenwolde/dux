@@ -299,7 +299,7 @@ private final class EditorDemoApp: NSObject, NSApplicationDelegate, NSWindowDele
             main.addItem(item)
             return menu
         }
-        let app = menu("DuckDB")
+        let app = menu(AppIdentity.name)
         app.addItem(withTitle: "Quit Editor Demo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = menu("Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")

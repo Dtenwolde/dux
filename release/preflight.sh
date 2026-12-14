@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Checks a built, not yet release-signed DuckDB.app before any signing or notarization is spent
+# Checks a built, not yet release-signed DUX.app before any signing or notarization is spent
 # on it. A release with a wrong feed or a wrong key can never be fixed by an update.
 #
-#   preflight.sh <DuckDB.app> <app version X.Y.Z> <app build N> <DuckDB version X.Y.Z>
+#   preflight.sh <DUX.app> <app version X.Y.Z> <app build N> <DuckDB version X.Y.Z>
 #
 # The app's version and build are its own (release/set-version.sh); the DuckDB version is the
 # one that is expected inside. The feed and the public key are compared with
@@ -25,11 +25,15 @@ plist_get() { /usr/libexec/PlistBuddy -c "Print :$1" "$PLIST" 2>/dev/null || tru
 setting() { "$HERE/load-env.sh" | sed -n "s/^$1=//p"; }
 
 [ -f "$PLIST" ] || fail "$PLIST not found"
-[ "$(basename "$APP")" = "DuckDB.app" ] || fail "the bundle is not named DuckDB.app"
-[ "$(plist_get CFBundleIdentifier)" = "org.duckdb.DuckDB" ] || fail "bundle id is not org.duckdb.DuckDB"
-for key in CFBundleName CFBundleDisplayName CFBundleExecutable; do
-  [ "$(plist_get "$key")" = "DuckDB" ] || fail "$key is not DuckDB"
+[ "$(basename "$APP")" = "DUX.app" ] || fail "the bundle is not named DUX.app"
+for key in CFBundleName CFBundleDisplayName; do
+  [ "$(plist_get "$key")" = "DUX" ] || fail "$key is not DUX"
 done
+# What installed copies hang on is what it was when the app was called DuckDB (up to 0.1.13), and
+# must never change: the identifier (preferences, permissions, the Keychain, Sparkle's check that
+# an update is this app), the executable's name (and, below, the identifier of the Quick Look extension).
+[ "$(plist_get CFBundleIdentifier)" = "org.duckdb.DuckDB" ] || fail "bundle id is not org.duckdb.DuckDB"
+[ "$(plist_get CFBundleExecutable)" = "DuckDB" ] || fail "CFBundleExecutable is not DuckDB"
 [ "$(plist_get CFBundleShortVersionString)" = "$VERSION" ] || fail "CFBundleShortVersionString is not $VERSION"
 # One plain number: what Sparkle compares. (Not <version>.<build>: 0.1.0.18 would be older than
 # the 2.0.1.17 that is installed.)
@@ -152,4 +156,4 @@ else
     *) fail "version $VERSION (build $BUILD) must not be released after what is published" ;;
   esac
 fi
-echo "preflight ok: DuckDB.app $VERSION (build $BUILD), DuckDB $DUCKDB inside, feed $FEED"
+echo "preflight ok: DUX.app $VERSION (build $BUILD), DuckDB $DUCKDB inside, feed $FEED"

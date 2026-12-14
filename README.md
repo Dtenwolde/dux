@@ -1,24 +1,28 @@
-# DuckDB.app
+# DUX
 
 **Everything runs on this Mac. Your data, your questions and the answers never leave it.**
 **No telemetry, no analytics, no usage statistics, no account, no sign-in.**
 
-DuckDB.app is a Mac app for looking at and analysing your own data files with
-[DuckDB](https://duckdb.org). You can ask questions in plain language, and a model that
+DUX, the DuckDB User eXperience, is a Mac app for looking at and analysing your own data
+files with [DuckDB](https://duckdb.org). You can ask questions in plain language, and a model that
 runs on this Mac answers them with DuckDB queries; you can write SQL in an editor that shows
 results, column statistics and how a query was executed; or you can use the DuckDB command
 line client in a terminal window. The three are modes of the same window.
 
-![A DuckDB window in Ask mode: the question "Plot body mass against flipper length, by species", the query that was run for it, and the answer with a scatter chart of the Palmer penguins](docs/images/overview.png)
+![A DUX window in Ask mode: the question "Plot body mass against flipper length, by species", the query that was run for it, and the answer with a scatter chart of the Palmer penguins](docs/images/overview.png)
 
-[![Download DuckDB](docs/images/download.svg)][download]
+[![Download DUX](docs/images/download.svg)][download]
 
-The button downloads the disk image of the latest release (`DuckDB.dmg`). It needs macOS 13
+The button downloads the disk image of the latest release (`DUX.dmg`). It needs macOS 13
 or later and runs on Apple silicon and Intel Macs. All releases and their notes are on the
 [releases page](https://github.com/hannes/duckdb-app-preview/releases).
 
 This is a preview: things may change from one release to the next. Official DuckDB
 downloads are at https://duckdb.org.
+
+Up to version 0.1.13 the app was called DuckDB, and its bundle `DuckDB.app`. It is the same
+app: a copy that is installed updates itself to DUX and takes the new name, with its
+settings, its models and its saved windows where they were.
 
 ## Contents
 
@@ -30,8 +34,8 @@ downloads are at https://duckdb.org.
 
 ## Install and first start
 
-1. Open the disk image and drag DuckDB to the Applications folder.
-2. Open DuckDB from Applications. If you open it from the disk image instead, it offers to
+1. Open the disk image and drag DUX to the Applications folder.
+2. Open DUX from Applications. If you open it from the disk image instead, it offers to
    move itself to Applications.
 
 The app and the disk image are signed with the Developer ID of the Stichting DuckDB
@@ -50,7 +54,7 @@ are kept in `~/Library/Application Support/DuckDB/Models`. A model file you alre
 ![The list of models: Qwen3.5 35B-A3B, 27B, 9B and 4B, each with the size of its download and the memory it needs, one of them in use](docs/images/models.png)
 
 **Updates.** The app looks for a new version by itself, about once a day, and tells you when
-there is one. It never downloads or installs an update without your word. DuckDB > Check
+there is one. It never downloads or installs an update without your word. DUX > Check
 for Updates… looks now; the automatic check can be switched off in Settings > General.
 
 **The command line.** Settings > General has "Add to PATH": with it, typing `duckdb` in any
@@ -78,7 +82,7 @@ A window has a switch in its toolbar: **Ask**, **SQL** and **Terminal**.
 - Follow-up questions refer to what came before. A question typed while an answer is still
   being worked on is queued.
 - The model can only read. When you ask for something that changes data (a new table, a
-  file written to disk), it proposes the statement: "DuckDB proposes a change. Nothing has
+  file written to disk), it proposes the statement: "DUX proposes a change. Nothing has
   been run." It runs only when you press Run This.
 - The files of a conversation appear in the SQL editor as views in a database named `files`
   in the sidebar, so `FROM files.<name>` works in any query tab. Nothing is written into
@@ -140,7 +144,7 @@ columns with their types; the first lines of a SQL file.
 
 ### Settings
 
-DuckDB > Settings… (⌘,) has four panes: General (appearance, font, what opens at launch,
+DUX > Settings… (⌘,) has four panes: General (appearance, font, what opens at launch,
 updates, the command line), Ask (models, the query log), SQL Editor (live preview, format,
 editor) and Data (databases, results, extensions).
 
@@ -197,8 +201,8 @@ there is DuckDB's own business: it reads and writes what your statements say.
   `~/Library/Application Support/DuckDB/Logs/quit.log`. If macOS showed a crash report,
   that is useful as well.
 - **Reporting a problem.** Open an issue at
-  https://github.com/hannes/duckdb-app-preview/issues. Say which version you have (DuckDB >
-  About DuckDB), which macOS and which Mac, and what you did. Attach the last lines of the
+  https://github.com/hannes/duckdb-app-preview/issues. Say which version you have (DUX >
+  About DUX), which macOS and which Mac, and what you did. Attach the last lines of the
   quit log if the app went away. Look through what you attach first: file names and SQL may
   be in it.
 
@@ -219,8 +223,8 @@ swift test                     # the tests
 
 scripts/build-llama.sh         # optional: the helper that runs the model; without it the app has no Ask
 scripts/build-demo-data.sh     # optional: the penguins sample of the start page
-scripts/build-app.sh           # build/DuckDB.app, universal, signed for this Mac only
-open build/DuckDB.app
+scripts/build-app.sh           # build/DUX.app, universal, signed for this Mac only
+open build/DUX.app
 ```
 
 `swift build` and `swift test` need only what `scripts/fetch-duckdb.sh` leaves in `build/`.
@@ -249,4 +253,4 @@ licences and notices of third-party parts are under [`ThirdParty/`](ThirdParty/)
 name and logo are trademarks of the Stichting DuckDB Foundation
 (https://duckdb.org/trademark_guidelines).
 
-[download]: https://github.com/hannes/duckdb-app-preview/releases/latest/download/DuckDB.dmg
+[download]: https://github.com/hannes/duckdb-app-preview/releases/latest/download/DUX.dmg

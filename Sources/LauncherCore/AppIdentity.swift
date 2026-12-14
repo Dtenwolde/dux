@@ -1,14 +1,31 @@
-// What the app is called: DuckDB, in everything a person sees and in what the app writes (the
-// bundle and its executable, the marks of its lines in a shell's startup file, TERM_PROGRAM).
-// The same word is in what state hangs on: the bundle identifier org.duckdb.DuckDB and the
-// folders under Application Support and Caches.
+// What the app is called: DUX, short for "DuckDB User eXperience", in everything a person sees
+// (the bundle DUX.app, menus, alerts, settings, the disk image and the download files).
+//
+// What state hangs on kept the name the app had before, DuckDB, and must keep it: the bundle
+// identifier org.duckdb.DuckDB (preferences, the Keychain, the update feed's key), the folders
+// under Application Support, Caches and Logs, the executable Contents/MacOS/DuckDB, the marks
+// of the app's lines in a shell's startup file and TERM_PROGRAM. A copy that was installed as
+// DuckDB.app and updated itself is the same app with the same state.
+//
+// "DuckDB" without ".app" is the database: the engine and the command line client inside.
 import Foundation
 
 public enum AppIdentity {
     /// The name in menus, alerts and settings.
-    public static let name = "DuckDB"
+    public static let name = "DUX"
+    /// What the three letters stand for; the About panel says it.
+    public static let longName = "DuckDB User eXperience"
     /// The bundle's file name.
-    public static let bundleName = "DuckDB.app"
+    public static let bundleName = "DUX.app"
+    /// The bundle's file name up to version 0.1.13. A copy installed under it keeps that file
+    /// name through an update (Sparkle puts the new bundle where the old one was) until the
+    /// app renames itself (`InstallLocation.renameTarget`).
+    public static let formerBundleName = "DuckDB.app"
+    /// The bundle identifier. It did not change with the name: everything the system keeps
+    /// for the app is kept under it.
+    public static let bundleIdentifier = "org.duckdb.DuckDB"
+    /// TERM_PROGRAM in the app's terminal windows. Startup files test it; it stays what it was.
+    public static let termProgram = "DuckDB"
 
     /// "0.1.0 (18)": the app's own version and, in brackets, its build: the running number an
     /// update is recognised by (CFBundleShortVersionString and CFBundleVersion). The version
@@ -20,9 +37,9 @@ public enum AppIdentity {
         return "\(version) (\(build))"
     }
 
-    /// "DuckDB.app 0.1.0 (18), with DuckDB 2.0.1 inside": what the app says it is, wherever it
-    /// says so in full: the app by its bundle's name, since the DuckDB inside has the same
-    /// word and a version of its own. The two versions are independent; without a DuckDB
+    /// "DUX.app 0.1.0 (18), with DuckDB 2.0.1 inside": what the app says it is, wherever it
+    /// says so in full: the app by its bundle's name, next to the DuckDB inside, which has a
+    /// version of its own. The two versions are independent; without a DuckDB
     /// version (a build that does not record one) only the app's is said.
     public static func versionLine(version: String?, build: String?, duckdb: String?) -> String {
         let app = "\(bundleName) \(versionAndBuild(version: version, build: build))"

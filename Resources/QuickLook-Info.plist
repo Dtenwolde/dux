@@ -14,9 +14,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>DuckDB Quick Look</string>
+	<string>DUX Quick Look</string>
 	<key>CFBundleDisplayName</key>
-	<string>DuckDB Preview</string>
+	<string>DUX Preview</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>

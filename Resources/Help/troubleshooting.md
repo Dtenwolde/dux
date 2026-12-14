@@ -46,11 +46,11 @@ A window whose database file was moved keeps its query tabs and offers {{ui:Loca
 
 ## Where the logs are {#logs}
 
-- The app writes its messages to the system log. Open Console, and search for messages of the process DuckDB.
+- The app writes its messages to the system log. Open Console, and search for messages of the process DuckDB (the app's program inside the bundle has that name).
 - `{{log.quit}}` records when the app was opened and how it was quit. It holds no queries and no data.
 
 The model's helper keeps no log.
 
 ## Reporting a problem {#report}
 
-Report problems at [{{issues}}]({{issues}}). Say what you did, what you expected and what happened, and give the app's version, which is in {{menu:DuckDB > About DuckDB}} and in the General pane of Settings. Look at what you attach before you send it: a query or a screenshot can show your data.
+Report problems at [{{issues}}]({{issues}}). Say what you did, what you expected and what happened, and give the app's version, which is in {{menu:DUX > About DUX}} and in the General pane of Settings. Look at what you attach before you send it: a query or a screenshot can show your data.

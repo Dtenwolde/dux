@@ -4,25 +4,49 @@ import Testing
 @testable import LauncherCore
 
 @Suite struct TheAppsNameAndVersion {
-    @Test func theNameIsDuckDBWhereverTheAppSaysIt() {
-        #expect(AppIdentity.name == "DuckDB" && AppIdentity.bundleName == "DuckDB.app")
-        #expect(InstallLocation.moveAlertTitle == "Move DuckDB to the Applications folder?" && CloseQuestion.quitTitle == "Quit DuckDB?")
+    @Test func theNameIsDUXWhereverTheAppSaysIt() {
+        #expect(AppIdentity.name == "DUX" && AppIdentity.bundleName == "DUX.app" && AppIdentity.longName == "DuckDB User eXperience")
+        #expect(InstallLocation.moveAlertTitle == "Move DUX to the Applications folder?" && CloseQuestion.quitTitle == "Quit DUX?")
+        #expect(ShellPath.block(directory: "/Applications/DUX.app/Contents/Helpers/bin", for: .zsh)
+            == "# >>> DuckDB.app >>> added by DUX.app so that `duckdb` runs the DuckDB inside it; delete these three lines to undo\n"
+            + "export PATH='/Applications/DUX.app/Contents/Helpers/bin':\"$PATH\"\n# <<< DuckDB.app <<<\n")
+    }
+
+    /// What installed copies hang on is what it was when the app was called DuckDB, and no rename may touch it:
+    /// the identifier, the marks of the block in a startup file (a block written by 0.1.13 must be found by
+    /// every later version), TERM_PROGRAM, the name the bundle had.
+    @Test func whatStateHangsOnKeptTheEarlierName() {
+        #expect(AppIdentity.bundleIdentifier == "org.duckdb.DuckDB" && AppIdentity.formerBundleName == "DuckDB.app" && AppIdentity.termProgram == "DuckDB")
         #expect(ShellPath.blockBegin == "# >>> DuckDB.app >>>" && ShellPath.blockEnd == "# <<< DuckDB.app <<<")
-        #expect(ShellPath.block(directory: "/Applications/DuckDB.app/Contents/Helpers/bin", for: .zsh)
-            == "# >>> DuckDB.app >>> added by DuckDB.app so that `duckdb` runs the DuckDB inside it; delete these three lines to undo\n"
-            + "export PATH='/Applications/DuckDB.app/Contents/Helpers/bin':\"$PATH\"\n# <<< DuckDB.app <<<\n")
+    }
+
+    /// The block 0.1.13 wrote names the app as DuckDB.app after the opening mark. For the place the app is in
+    /// it is as good as the one written today (nothing to do); after the bundle was renamed it is a block for
+    /// another place, and is rewritten where it stands.
+    @Test func aBlockWrittenUnderTheEarlierNameIsTheApps() {
+        func written(by name: String, bundle: String) -> String {
+            "# >>> DuckDB.app >>> added by \(name) so that `duckdb` runs the DuckDB inside it; delete these three lines to undo\n"
+                + "export PATH='/Applications/\(bundle)/Contents/Helpers/bin':\"$PATH\"\n# <<< DuckDB.app <<<\n"
+        }
+        let old = "export EDITOR=vi\n\n" + written(by: "DuckDB.app", bundle: "DuckDB.app")
+        let stayed = ShellPath.block(directory: "/Applications/DuckDB.app/Contents/Helpers/bin", for: .zsh)
+        #expect(stayed == written(by: "DUX.app", bundle: "DuckDB.app"))
+        #expect(ShellPath.blockState(in: old, block: stayed) == .here)
+        let renamed = ShellPath.block(directory: "/Applications/DUX.app/Contents/Helpers/bin", for: .zsh)
+        #expect(ShellPath.blockState(in: old, block: renamed) == .elsewhere)
+        #expect(ShellPath.applying(block: renamed, to: old) == "export EDITOR=vi\n\n" + renamed)
     }
 
     /// The app has a version of its own (0.1.0) and a build that is one running number (18);
     /// the DuckDB inside is said beside them and is neither. Up to build 2.0.1.17 the version
     /// was DuckDB's and the build was that version and a counter. Where both are said, the
-    /// app goes by its bundle's name: the DuckDB inside has the same word.
+    /// app goes by its bundle's name.
     @Test func theAppSaysItsOwnVersionAndTheDuckDBInsideBesideIt() {
-        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: "2.0.1") == "DuckDB.app 0.1.0 (18), with DuckDB 2.0.1 inside")
-        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: "v2.1.0") == "DuckDB.app 0.1.0 (18), with DuckDB 2.1.0 inside")
+        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: "2.0.1") == "DUX.app 0.1.0 (18), with DuckDB 2.0.1 inside")
+        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: "v2.1.0") == "DUX.app 0.1.0 (18), with DuckDB 2.1.0 inside")
         // A build that does not record which DuckDB it has says nothing about it: never the app's version in its place.
-        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: nil) == "DuckDB.app 0.1.0 (18)")
-        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: "") == "DuckDB.app 0.1.0 (18)")
+        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: nil) == "DUX.app 0.1.0 (18)")
+        #expect(AppIdentity.versionLine(version: "0.1.0", build: "18", duckdb: "") == "DUX.app 0.1.0 (18)")
         #expect(AppIdentity.versionAndBuild(version: "0.1.0", build: "18") == "0.1.0 (18)")
         #expect(AppIdentity.versionAndBuild(version: "0.1.0", build: nil) == "0.1.0" && AppIdentity.versionAndBuild(version: nil, build: nil) == "?")
         // What an installed copy of the old scheme says, read by the same code.

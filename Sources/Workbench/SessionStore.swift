@@ -2,6 +2,7 @@
 // (`SessionSnapshot`) in one file, written so that a crash at any moment leaves a file that
 // reads: see ARCHITECTURE.md, "Session restoration". No views, no engine: what a window is
 // and which tabs it has is all this file knows.
+import Assistant
 import DuckDBEngine
 import Foundation
 
@@ -396,8 +397,8 @@ public final class SessionStore: WorkspaceBacking, @unchecked Sendable {
                 return "The saved session could not be read. Windows and tabs from last time could not be restored." + (damagedFile.map { " The file is kept as \($0)." } ?? "")
             case .partlyRead:
                 return "A conversation of the saved session could not be read whole; what could be read of it is back." + (damagedFile.map { " The file as it was is kept as \($0)." } ?? "")
-            case .newerVersion: return "The saved session is from a newer version of DuckDB and was left untouched. This version starts with a new window."
-            case .setAside(let file): return "Restoring the last session did not work twice in a row, so DuckDB started with a new window. The old session is kept in \(file)."
+            case .newerVersion: return "The saved session is from a newer version of \(AppName.display) and was left untouched. This version starts with a new window."
+            case .setAside(let file): return "Restoring the last session did not work twice in a row, so \(AppName.display) started with a new window. The old session is kept in \(file)."
             }
         }
     }
@@ -618,7 +619,7 @@ public final class SessionStore: WorkspaceBacking, @unchecked Sendable {
                 writeCount += 1
             }
         } catch {
-            NSLog("DuckDB: the session could not be saved to %@: %@", url(name).path, error.localizedDescription)
+            NSLog("DUX: the session could not be saved to %@: %@", url(name).path, error.localizedDescription)
             lock.withLock { dirty = true }
         }
     }

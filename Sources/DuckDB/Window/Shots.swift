@@ -261,7 +261,7 @@ enum Shots {
             instanceOptions.settings = ["home_directory": options.home.path, "secret_directory": options.home.appendingPathComponent("secrets").path,
                                         "temp_directory": options.home.appendingPathComponent("tmp").path]
         }
-        var clientEnvironment = ["HOME": options.home.path, "TERM": "xterm-256color", "LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin", "TERM_PROGRAM": AppIdentity.name]
+        var clientEnvironment = ["HOME": options.home.path, "TERM": "xterm-256color", "LANG": "en_US.UTF-8", "PATH": "/usr/bin:/bin", "TERM_PROGRAM": AppIdentity.termProgram]
         clientEnvironment["USER"] = NSUserName()
         return WorkbenchEnvironment(
             engine: engine, appSettings: appSettings, settings: WorkbenchSettings(),

@@ -224,7 +224,7 @@ public enum LoginEnvironment {
         }
         environment["TERM"] = "xterm-256color"
         environment["COLORTERM"] = "truecolor"
-        environment["TERM_PROGRAM"] = AppIdentity.name
+        environment["TERM_PROGRAM"] = AppIdentity.termProgram
         environment["TERM_PROGRAM_VERSION"] = appVersion
         let hasLocale = ["LC_ALL", "LC_CTYPE", "LANG"].contains { !(environment[$0] ?? "").isEmpty }
         if !hasLocale {
