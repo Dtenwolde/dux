@@ -33,7 +33,8 @@ let testSettings: [SwiftSetting] =
 // module over the headers and carries the link flags, so that whatever depends on it links the
 // same engine and nothing else has to know where it is. (On the Mac the archives are linked
 // once, into a dynamic library: see below.)
-let engineDir = Context.packageDirectory + "/build/engine"
+// (DUCKDB_ENGINE_DIR names another folder: the Windows build sets it when it builds for the other architecture.)
+let engineDir = Context.environment["DUCKDB_ENGINE_DIR"].flatMap { $0.isEmpty ? nil : $0 } ?? Context.packageDirectory + "/build/engine"
 // The engine, the extensions the official CLI links as well, and what INSTALL and LOAD need.
 // httpfs_extension, ssl and crypto are not DuckDB's download: scripts/build-httpfs.sh builds
 // them (httpfs from the sources of DuckDB's own extension, with OpenSSL) into the same directory.
@@ -41,13 +42,25 @@ let engineDir = Context.packageDirectory + "/build/engine"
 let engineLibraries = ["duckdb_static", "core_functions_extension", "autocomplete_extension", "icu_extension",
                        "json_extension", "parquet_extension", "duckdb_loadable_extensions", "duckdb_httplib",
                        "httpfs_extension", "ssl", "crypto", "fts_extension"]
-let engineMissing = engineLibraries.filter { !FileManager.default.fileExists(atPath: engineDir + "/lib/lib" + $0 + ".a") }
-    + ["duckdb.h", "duckdb_v2.h", "duckdb_static_extension.h"].filter { !FileManager.default.fileExists(atPath: engineDir + "/include/" + $0) }
+// On Windows the engine is not these archives but DuckDB's own shared library: duckdb.dll and
+// its import library duckdb.lib, with the same headers (scripts/build-windows.ps1 puts them
+// into build/engine). DuckDB's static libraries for Windows are built against the static C
+// runtime, which a Swift program does not use; the shared library brings its own.
+#if os(Windows)
+let engineFiles = ["lib/duckdb.lib", "lib/duckdb.dll"]
+let engineScript = "scripts/build-windows.ps1 engine"
+#else
+let engineFiles = engineLibraries.map { "lib/lib" + $0 + ".a" }
+let engineScript = "scripts/fetch-duckdb.sh"
+#endif
+let engineMissing = (engineFiles + ["duckdb.h", "duckdb_v2.h", "duckdb_static_extension.h"].map { "include/" + $0 })
+    .filter { !FileManager.default.fileExists(atPath: engineDir + "/" + $0) }
+    .map { $0.split(separator: "/").last.map(String.init) ?? $0 }
 if !engineMissing.isEmpty {
     // (Shown when SwiftPM evaluates this file, which it does not do on every build. What always
     // shows is where the build stops: "'run-scripts-fetch-duckdb-first.h' file not found", the
     // first include of Sources/CDuckDB/include/shim.h.)
-    FileHandle.standardError.write(Data("DUX.app: the DuckDB engine is missing (\(engineMissing.joined(separator: ", ")) not in build/engine). Run scripts/fetch-duckdb.sh first.\n".utf8))
+    FileHandle.standardError.write(Data("DUX.app: the DuckDB engine is missing (\(engineMissing.joined(separator: ", ")) not in build/engine). Run \(engineScript) first.\n".utf8))
 }
 let engineInclude = ["-I", engineDir + "/include"]
 #if os(macOS)
@@ -66,6 +79,15 @@ let engineLink: [LinkerSetting] = [
     .unsafeFlags(["-L" + engineDir + "/lib", "-Xlinker", "-rpath", "-Xlinker", engineDir + "/lib"]),
     .linkedLibrary("duckdb-app"),
 ]
+#elseif os(Windows)
+// Windows: the import library of duckdb.dll and nothing else (the C++ library, httplib and
+// the extensions DuckDB builds in are inside the DLL). The DLL has to be found when the
+// program first calls into it: beside the program, or on the PATH (scripts/build-windows.ps1
+// does both). It is loaded at that first call and not when the program starts (/DELAYLOAD, with
+// the linker's helper for it, delayimp): a program whose DLL is missing at its start is ended by
+// Windows before a line of it runs and without a word where there is no desktop, and this way
+// `duckdb-ask` looks for the DLL itself first and says what is missing (Sources/DuckDBAsk/EngineLibrary.swift).
+let engineLink: [LinkerSetting] = [.unsafeFlags(["-L" + engineDir + "/lib", "-Xlinker", "/DELAYLOAD:duckdb.dll"]), .linkedLibrary("duckdb"), .linkedLibrary("delayimp")]
 #else
 // Linux (scripts/build-linux.sh puts the same libraries into build/engine): the archives as one
 // group, because the linker there reads each archive once, in the order given; libcurl is the
@@ -84,8 +106,8 @@ let engineLink: [LinkerSetting] = [.unsafeFlags(
 // that depends on one (the compiler looks at the modules behind a module, too).
 let engineSwift: [SwiftSetting] = [.unsafeFlags(engineInclude.flatMap { ["-Xcc", $0] })]
 
-// Only Linux uses the fallback (the Mac has CryptoKit).
-let sha256Fallback: Target.Dependency = .target(name: "SHA256Fallback", condition: .when(platforms: [.linux]))
+// Only Linux and Windows use the fallback (the Mac has CryptoKit).
+let sha256Fallback: Target.Dependency = .target(name: "SHA256Fallback", condition: .when(platforms: [.linux, .windows]))
 
 // What is the same everywhere: the engine, the contract with the model and its runtime, the
 // models of the windows, and the command-line version of asking. Foundation only.
@@ -116,7 +138,7 @@ let portableTargets: [Target] = [
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
     .target(name: "AssistantLlama", dependencies: ["Assistant", sha256Fallback], path: "Sources/AssistantLlama"),
-    // SHA-256 where there is no CryptoKit (Linux): the three places that hash import it
+    // SHA-256 where there is no CryptoKit (Linux, Windows): the three places that hash import it
     // there under CryptoKit's names. Our own few lines, no package; on the Mac it is only
     // built for its test, which holds it against CryptoKit.
     .target(name: "SHA256Fallback", path: "Sources/SHA256Fallback"),
@@ -125,15 +147,20 @@ let portableTargets: [Target] = [
     .target(name: "AskCommandLine", dependencies: ["DuckDBEngine", "Assistant", "Workbench", "AssistantLlama"], path: "Sources/AskCommandLine",
             swiftSettings: engineSwift),
     // The command-line version of the Ask agent: the portable targets only (no AppKit), so
-    // that it builds on Linux too (scripts/build-linux.sh; docs/DEVELOPING.md, "duckdb-ask on Linux").
+    // that it builds on Linux too (scripts/build-linux.sh; docs/DEVELOPING.md, "duckdb-ask on Linux"),
+    // and is prepared for Windows (scripts/build-windows.ps1; "The shared code on Windows").
     .executableTarget(name: "duckdb-ask", dependencies: ["AskCommandLine"], path: "Sources/DuckDBAsk", swiftSettings: engineSwift),
     .testTarget(name: "AssistantTests", dependencies: ["Assistant"], path: "Tests/AssistantTests", swiftSettings: testSettings),
     .testTarget(name: "SHA256FallbackTests", dependencies: ["SHA256Fallback"], path: "Tests/SHA256FallbackTests", swiftSettings: testSettings),
-    // The runtime against a stand-in for the helper (Fixtures/fake-llama-server.py), and, when
+    // For tests only: a small web server on 127.0.0.1 with the system's own sockets, and the stand-in for the model's
+    // helper that is made of it: a program of its own, as the helper is, which the tests of AssistantLlama start.
+    .target(name: "TestServer", path: "Tests/TestServer"),
+    .executableTarget(name: "fake-llama-server", dependencies: ["TestServer"], path: "Tests/FakeLlamaServer"),
+    // The runtime against the stand-in for the helper (fake-llama-server), and, when
     // DUCKDB_APP_MODEL_PATH names a model file, against the real helper, a model and DuckDB.
-    .testTarget(name: "AssistantLlamaTests", dependencies: ["AssistantLlama", "Assistant", "Workbench", "DuckDBEngine", sha256Fallback], path: "Tests/AssistantLlamaTests",
-                exclude: ["Fixtures"], swiftSettings: testSettings + engineSwift),
-    .testTarget(name: "DuckDBEngineTests", dependencies: ["DuckDBEngine", "DuckDBEngineMock"], path: "Tests/DuckDBEngineTests",
+    .testTarget(name: "AssistantLlamaTests", dependencies: ["AssistantLlama", "Assistant", "Workbench", "DuckDBEngine", sha256Fallback, "TestServer", "fake-llama-server"], path: "Tests/AssistantLlamaTests",
+                swiftSettings: testSettings + engineSwift),
+    .testTarget(name: "DuckDBEngineTests", dependencies: ["DuckDBEngine", "DuckDBEngineMock", "TestServer"], path: "Tests/DuckDBEngineTests",
                 swiftSettings: testSettings + engineSwift),
     // Workbench without a screen: the editor's logic and live querying (Editor*, LiveQuery*),
     // and the window's models.
@@ -141,8 +168,8 @@ let portableTargets: [Target] = [
                 swiftSettings: testSettings + engineSwift),
 ]
 
-// The Mac app, and what only it needs. On Linux none of it is in the package (and nothing is
-// fetched for it): there the package is `duckdb-ask` and the tests of the portable targets.
+// The Mac app, and what only it needs. On Linux none of it is in the package (and nothing is fetched for it):
+// there the package is `duckdb-ask` and the tests of the portable targets, and on Windows the same.
 #if os(macOS)
 let appDependencies: [Package.Dependency] = [
     // Two dependencies, both pinned exactly; bump deliberately.
@@ -247,7 +274,6 @@ let appTargets: [Target] = [
 let appDependencies: [Package.Dependency] = []
 let appTargets: [Target] = []
 #endif
-
 let package = Package(
     name: "DuckDB",
     // macOS 13: the lowest this toolchain (Command Line Tools, Swift 6.4) links for both arm64 and

@@ -5,6 +5,15 @@ import Foundation
 
 func monotonicSeconds() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
 
+/// A short wait of the calling thread. (Windows has no usleep; Foundation's sleep is the same wait there.)
+func pause(microseconds: UInt32) {
+    #if os(Windows)
+    Thread.sleep(forTimeInterval: Double(microseconds) / 1e6)
+    #else
+    usleep(microseconds)
+    #endif
+}
+
 /// "'it''s'": a SQL string literal.
 func sqlLiteral(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "''", options: .literal) + "'" }
 /// "\"my \"\"table\"\"\"": a SQL identifier, always quoted.
@@ -12,7 +21,14 @@ func sqlIdentifier(_ name: String) -> String { "\"" + name.replacingOccurrences(
 
 enum Native {
     /// Statically linked extensions are registered once, before the first database is opened.
+    /// On Windows the engine is DuckDB's own duckdb.dll (scripts/build-windows.ps1), which has
+    /// core_functions, autocomplete, icu, json and parquet in it and registers them itself, as
+    /// it does what INSTALL and LOAD need: there is nothing to register. httpfs and fts are not
+    /// in it; they are installed beside the program when it is built and loaded from there.
     static let registered: Bool = {
+        #if os(Windows)
+        return true
+        #else
         var ok = true
         ok = duckdb_register_static_extension(duckdb_extension_core_functions_describe) == 0 && ok
         ok = duckdb_register_static_extension(duckdb_extension_autocomplete_describe) == 0 && ok
@@ -24,6 +40,7 @@ enum Native {
         ok = duckdb_register_static_extension(duckdb_extension_loadable_extensions_describe) == 0 && ok
         ok = duckdb_register_static_extension(duckdb_extension_httplib_describe) == 0 && ok
         return ok
+        #endif
     }()
 
     /// "v2.0.1" as the library says it.
@@ -192,7 +209,7 @@ final class NativeConnection: @unchecked Sendable {
             // An interrupt that arrives before execution has properly started can be lost: ask again.
             if interrupted { duckdb_interrupt(handle) }
             // Nothing for this thread to do right now (the worker threads are busy): do not spin.
-            if state == DUCKDB_PENDING_NO_TASKS_AVAILABLE { usleep(500) }
+            if state == DUCKDB_PENDING_NO_TASKS_AVAILABLE { pause(microseconds: 500) }
         }
         var result = duckdb_result()
         defer { duckdb_destroy_result(&result) }

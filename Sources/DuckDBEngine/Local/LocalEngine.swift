@@ -139,9 +139,24 @@ public final class LocalEngine: Engine, @unchecked Sendable {
     }
 
     /// One spelling per file: symbolic links resolved, also for a file that does not exist yet.
+    /// On Windows with the drive's letter as a capital: "c:" and "C:" are one drive.
     static func key(_ file: URL) -> String {
         let directory = file.deletingLastPathComponent().resolvingSymlinksInPath()
-        return directory.appendingPathComponent(file.lastPathComponent).resolvingSymlinksInPath().standardizedFileURL.path
+        return withCapitalDrive(directory.appendingPathComponent(file.lastPathComponent).resolvingSymlinksInPath().standardizedFileURL.path)
+    }
+
+    /// A path that begins with a drive ("c:/data", "c:\data"), with that letter as a capital. On Windows; elsewhere the path as it is.
+    static func withCapitalDrive(_ path: String, windows: Bool = isWindows) -> String {
+        let start = Array(path.unicodeScalars.prefix(2))
+        guard windows, start.count == 2, start[1] == ":", ("a"..."z").contains(start[0]) else { return path }
+        return String(start[0]).uppercased() + path.dropFirst()
+    }
+    static var isWindows: Bool {
+        #if os(Windows)
+        return true
+        #else
+        return false
+        #endif
     }
 
     /// The names of the databases of the instances that are open, lower case.
@@ -162,10 +177,14 @@ public final class LocalEngine: Engine, @unchecked Sendable {
 
     /// Which file a path is on its volume, whatever it is called: a file has one of these and may have several
     /// names (hard links). `nil` for a file that is not there.
-    static func identity(of path: String) -> String? {
+    public static func identity(of path: String) -> String? {
+        #if os(Windows)
+        return FileFacts.identity(path)
+        #else
         var status = stat()
         guard stat(path, &status) == 0 else { return nil }
         return "\(status.st_dev):\(status.st_ino)"
+        #endif
     }
 
     /// The instances that have the file, as their own database or attached: under this path, or under another
@@ -599,9 +618,9 @@ final class LocalInstance: Instance, @unchecked Sendable {
     var sourceFingerprint: String? {
         guard let path else { return nil }
         return [path, path + ".wal"].map { file -> String in
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: file) else { return "-" }
-            let size = (attributes[.size] as? Int) ?? 0
-            let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            guard let attributes = FileFacts.attributes(file) else { return "-" }
+            let size = attributes.size ?? 0
+            let modified = attributes.modified?.timeIntervalSince1970 ?? 0
             return "\(size)@\(String(format: "%.3f", modified))"
         }.joined(separator: "/")
     }
@@ -712,7 +731,7 @@ final class LocalInstance: Instance, @unchecked Sendable {
 
     /// The size of the store's file and its write-ahead log right now.
     var storeFileBytes: Int {
-        ["", ".wal"].reduce(0) { $0 + (((try? FileManager.default.attributesOfItem(atPath: storeFile.path + $1))?[.size] as? Int) ?? 0) }
+        ["", ".wal"].reduce(0) { $0 + (FileFacts.size(storeFile.path + $1) ?? 0) }
     }
     /// Free bytes on the volume of the result store.
     var freeDiskSpace: Int {
@@ -722,7 +741,7 @@ final class LocalInstance: Instance, @unchecked Sendable {
     var resultStoreByteSize: Int {
         var total = 0
         for suffix in ["", ".wal"] {
-            if let size = (try? FileManager.default.attributesOfItem(atPath: storeFile.path + suffix))?[.size] as? Int { total += size }
+            if let size = FileFacts.size(storeFile.path + suffix) { total += size }
         }
         return total
     }
@@ -1097,7 +1116,7 @@ final class ExitGuard: @unchecked Sendable {
         let depth = thread.threadDictionary[ExitGuard.depthKey] as? Int ?? 0
         if depth == 0, !begin() {
             // The process is on its way out; this thread has nothing left to do in it.
-            while true { sleep(1_000) }
+            while true { Thread.sleep(forTimeInterval: 1_000) }
         }
         thread.threadDictionary[ExitGuard.depthKey] = depth + 1
         defer {

@@ -88,7 +88,7 @@ public extension AskSQL {
         guard depth == 0, let first = names.first else { return nil }
         var rewritten = sql
         for range in names.reversed() {
-            rewritten = (rewritten as NSString).replacingCharacters(in: NSRange(range), with: text.substring(with: NSRange(range)).lowercased())
+            rewritten = (rewritten as NSString).replacingUnits(in: NSRange(range), with: text.substring(with: NSRange(range)).lowercased())
         }
         // DuckDB's parser has the last word: it parses as before, is the same kind of statement, and its query has the same tree.
         let kind = syntax.kind(of: span.text)

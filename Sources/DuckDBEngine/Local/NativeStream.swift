@@ -205,7 +205,7 @@ extension NativeConnection {
                 }
                 if duckdb_pending_execution_is_finished(state) { break }
                 // Nothing for this thread to do right now (the worker threads are busy): do not spin.
-                if state == DUCKDB_PENDING_NO_TASKS_AVAILABLE { usleep(500) }
+                if state == DUCKDB_PENDING_NO_TASKS_AVAILABLE { pause(microseconds: 500) }
             }
             var result = duckdb_result()
             defer { duckdb_destroy_result(&result) }
