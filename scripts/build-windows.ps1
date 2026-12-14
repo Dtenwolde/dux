@@ -1230,7 +1230,9 @@ function Step-VerifySigned {
   # The feed: with a key in the apps, a release has a feed that is signed with it and describes these installers.
   $key = UpdatePublicKey
   $feedFile = Join-Path $Dist 'dux-update-windows.json'
-  if ($key) { Invoke-FeedTool "checking the feed's signature" @('verify', '--public-key', $key, $feedFile, $Dist) }
+  # (Before the installers are made there is no feed to check: the app's folder alone was asked about.)
+  if ((Installers).Count -eq 0) { }
+  elseif ($key) { Invoke-FeedTool "checking the feed's signature" @('verify', '--public-key', $key, $feedFile, $Dist) }
   else { Say "build-windows: **** no update key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env): the feed is not signed, and these apps do not update themselves ****" }
   $ours = (Get-AuthenticodeSignature -LiteralPath (Join-Path $AppDir 'DUX.exe')).SignerCertificate.Subject
   Say "build-windows: everything in $AppDir and every installer in $Dist is signed and time-stamped; DUX.exe by $ours"
