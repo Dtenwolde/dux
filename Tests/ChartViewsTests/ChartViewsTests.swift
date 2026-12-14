@@ -223,7 +223,9 @@ func mixedScene() -> Scene {
         #expect(d.r > 200 && d.g > 200 && d.b > 200)
         #expect(l.r < 60 && l.g < 60 && l.b < 60)
         #expect(ChartColor(dark.axis) != nil && ChartColor(dark.grid) != nil && ChartColor(light.grid) != nil)
-        #expect(dark.mark == "#4c78a8" && dark.background == nil)
+        // The data's colours are DuckDB's: Maya Blue as it is on dark, darkened to 3:1 on light.
+        #expect(dark.mark == "#2eafff" && light.mark == "#0996e1" && dark.background == nil)
+        #expect(dark.category == ChartTheme.duckdbDarkCategories && light.category == ChartTheme.duckdbLightCategories)
         // Drawn on a dark background, the labels' pixels are light.
         let p = Pixels(try #require(ChartExport.image(barScene(theme: dark), scale: 2, background: "#1e1e1e")), scale: 2)
         var lightest = 0
@@ -344,12 +346,13 @@ func mixedScene() -> Scene {
         let options = try #require(view.lastOptions)
         let text = try #require(ChartColor(options.theme.text))
         #expect(text.r > 200)
-        // It draws: the bar's colour where the bar is (the scene is centred across the view).
+        // It draws: the bar's colour where the bar is (the scene is centred across the view),
+        // and that is the dark appearance's Maya Blue.
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: rep)
         let p = Pixels(try #require(rep.cgImage), scale: Double(rep.pixelsWide) / 500)
         #expect(view.sceneOrigin == NSPoint(x: 160, y: 0))
-        #expect(near(p.at(160 + 100, 60), 0x4c, 0x78, 0xa8, tolerance: 12))
+        #expect(near(p.at(160 + 100, 60), 0x2e, 0xaf, 0xff, tolerance: 12))
     }
 
     @Test func aFailureIsShownInWordsNotAsABlank() throws {

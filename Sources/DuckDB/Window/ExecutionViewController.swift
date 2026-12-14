@@ -715,7 +715,7 @@ final class ProfileTreeView: NSView {
                     drawText(Words.percent(box.fraction), Self.percentFont, box.heat == .none ? .secondaryLabelColor : ProfilePalette.heatText(box.heat),
                              NSRect(x: track.maxX, y: y - 1, width: percentWidth, height: 13), .right)
                 case .note(let note):
-                    drawText(note, Self.smallFont, .systemOrange, NSRect(x: left, y: y, width: inner, height: CGFloat(part.height)))
+                    drawText(note, Self.smallFont, WorkbenchTheme.warningText, NSRect(x: left, y: y, width: inner, height: CGFloat(part.height)))
                 case .separator:
                     break
                 case .summary(let key, let value):

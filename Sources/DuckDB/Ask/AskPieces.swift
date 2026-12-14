@@ -170,10 +170,19 @@ final class CodeBoxView: NSView {
     private var isSQL = false
     private var asWritten = false
     private let syntax: SQLSyntax?
+    private let font: NSFont
 
-    init(syntax: SQLSyntax?) {
+    /// - Parameters:
+    ///   - font: the code's font (a step's statement is smaller than an answer's).
+    ///   - maximumLines: more lines than this are cut; 0 shows all.
+    init(syntax: SQLSyntax?, font: NSFont = AskTheme.codeFont, maximumLines: Int = 0) {
         self.syntax = syntax
+        self.font = font
         super.init(frame: .zero)
+        if maximumLines > 0 {
+            label.maximumNumberOfLines = maximumLines
+            label.lineBreakMode = .byCharWrapping
+        }
         wantsLayer = true
         layer?.cornerRadius = 6
         translatesAutoresizingMaskIntoConstraints = false
@@ -196,9 +205,9 @@ final class CodeBoxView: NSView {
         layer?.backgroundColor = theme.background.cgColor
         if isSQL, let syntax {
             // Laid out as the SQL editor lays it out; `text` stays the statement as written (Copy, Open in SQL Editor).
-            label.attributedStringValue = AskTheme.sql(asWritten ? text : AskSQLDisplay.shared.text(text, syntax: syntax), syntax: syntax, appearance: effectiveAppearance)
+            label.attributedStringValue = AskTheme.sql(asWritten ? text : AskSQLDisplay.shared.text(text, syntax: syntax), syntax: syntax, appearance: effectiveAppearance, font: font)
         } else {
-            label.attributedStringValue = NSAttributedString(string: text, attributes: [.font: AskTheme.codeFont, .foregroundColor: theme.foreground])
+            label.attributedStringValue = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: theme.foreground])
         }
     }
 

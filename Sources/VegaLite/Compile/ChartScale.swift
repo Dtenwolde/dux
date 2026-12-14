@@ -312,7 +312,7 @@ struct ScaleBuilder {
             } else if type == .ordinal {
                 colors = ColorScheme.quantize(ColorScheme.continuous("blues")!, n)
             } else {
-                colors = ColorScheme.discrete("tableau10")!
+                colors = theme.category
             }
             if reversed { colors.reverse() }
             scale.outputs = colors

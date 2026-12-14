@@ -43,9 +43,17 @@ public final class VegaReference {
         }
         context.evaluateScript("""
         var __out = null;
-        function __render(specText) {
+        function __render(specText, configText) {
           __out = null;
-          const vg = vegaLite.compile(JSON.parse(specText)).spec;
+          const spec = JSON.parse(specText);
+          if (configText) {
+            // The colours the app gives a chart that names none, as Vega-Lite is told them: a
+            // config under the spec's own (which wins, key by key).
+            const ours = JSON.parse(configText), own = spec.config || {};
+            spec.config = Object.assign({}, ours, own);
+            for (const k of Object.keys(ours)) if (own[k] && typeof own[k] === 'object') spec.config[k] = Object.assign({}, ours[k], own[k]);
+          }
+          const vg = vegaLite.compile(spec).spec;
           const view = new vega.View(vega.parse(vg), {renderer: 'none'});
           return view.runAsync().then(() => view.toSVG()).then(svg => {
             __out = {vg: JSON.stringify(vg, null, 1), scene: vega.sceneToJSON(view.scenegraph().root, 1), svg: svg,
@@ -60,10 +68,12 @@ public final class VegaReference {
         context.evaluateScript("'vega ' + vega.version + ', vega-lite ' + vegaLite.version")!.toString()
     }
 
-    public func render(spec: String) throws -> Output {
+    /// `config`: a Vega-Lite config (JSON) laid under the spec's own, for the colours of a theme.
+    public func render(spec: String, config: String? = nil) throws -> Output {
         lastException = nil
         context.setObject(spec, forKeyedSubscript: "__spec" as NSString)
-        context.evaluateScript("var __err = null; try { __render(__spec).catch(e => { __err = String(e) + ' ' + e.stack; }); } catch (e) { __err = String(e) + ' ' + e.stack; }")
+        context.setObject(config ?? "", forKeyedSubscript: "__config" as NSString)
+        context.evaluateScript("var __err = null; try { __render(__spec, __config).catch(e => { __err = String(e) + ' ' + e.stack; }); } catch (e) { __err = String(e) + ' ' + e.stack; }")
         let out = context.evaluateScript("__out")!
         if out.isNull || out.isUndefined {
             throw Failure(description: context.evaluateScript("__err")?.toString() ?? lastException ?? "no result")

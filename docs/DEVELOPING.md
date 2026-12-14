@@ -46,7 +46,7 @@ DUX.app/Contents/
                                   executable and the Quick Look extension load it
   PlugIns/QuickLook.appex         the Quick Look previews of Parquet, SQL and database files:
                                   an app extension, sandboxed, with entitlements of its own
-  Resources/AppIcon.icns          the DuckDB mark on a charcoal macOS icon tile (drawing: AppIcon.svg)
+  Resources/AppIcon.icns          the official DuckDB icon on a plain charcoal macOS icon tile (scripts/make-icon.sh)
   Resources/duckdb-source.json    which DuckDB this is: version, download URL, SHA-256
   Resources/Licenses/             DuckDB's, Sparkle's and SwiftTerm's licences (all MIT)
 ```
@@ -1372,7 +1372,7 @@ Sources/QuickLookCheck/                    `quicklook-check`: the previews' read
 Tests/QuickLookTests/                      tests of the previews, without Quick Look
 Sources/duckdb-path/duckdb-path.c          `duckdb` on the shell PATH (Contents/Helpers/bin/duckdb)
 Tests/LauncherCoreTests/                   unit tests of that logic and of the real CLI on a pseudo-terminal (swift test)
-Resources/                                 Info.plist, QuickLook-Info.plist (the extension's), AppIcon.icns, AppIcon.svg
+Resources/                                 Info.plist, QuickLook-Info.plist (the extension's), AppIcon.icns
 scripts/fetch-duckdb.sh                    get and check the DuckDB CLI and the engine
 scripts/build-duckdb-dylib.sh              the engine's archives as one dynamic library (the Mac)
 scripts/build-app.sh                       build/DUX.app

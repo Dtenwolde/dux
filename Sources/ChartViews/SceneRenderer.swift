@@ -24,9 +24,10 @@ public struct AppKitTextMeasurer: TextMeasurer {
 }
 
 extension ChartTheme {
-    /// The system's colours for a chart's furniture in a window of the given appearance.
+    /// The system's colours for a chart's furniture in a window of the given appearance, and
+    /// DuckDB's colours for its data (`ChartTheme.duckdb`).
     public static func system(for appearance: NSAppearance) -> ChartTheme {
-        var theme = ChartTheme()
+        var theme = ChartTheme.duckdb(dark: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         appearance.performAsCurrentDrawingAppearance {
             theme.text = css(.labelColor)
             theme.axis = css(.tertiaryLabelColor)
