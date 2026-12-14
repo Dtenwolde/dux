@@ -277,32 +277,41 @@ struct CoreTests {
             _ = core.call(["cmd": "editorSet", "autoFormat": "asYouType", "formatOnPaste": true])
             _ = core.call(["cmd": "closeTab"])
         }
-        // The window's text box: its text (line breaks as line feeds here) and the cursor at its end.
-        var text = ""
+        // The window's text box: its text (line breaks as line feeds here) and its cursor. What the core answers
+        // with is made in it, as the window does.
+        var text = "", cursor = 0
         var length: Int { text.utf16.count }
         func put(_ answer: [String: Any], origin: String) {
             guard let edit = answer["edit"] as? [String: Any], let start = edit["start"] as? Int, let count = edit["length"] as? Int, let new = edit["text"] as? String else { return }
             text = (text as NSString).replacingCharacters(in: NSRange(location: start, length: count), with: new)
-            _ = core.call(["cmd": "edit", "at": start, "removed": count, "inserted": new, "size": length, "start": edit["selStart"] as? Int ?? length, "length": 0, "origin": origin])
+            cursor = edit["selStart"] as? Int ?? start + new.utf16.count
+            _ = core.call(["cmd": "edit", "at": start, "removed": count, "inserted": new, "size": length, "start": cursor, "length": 0, "origin": origin])
         }
-        func type(_ typed: String) {
-            for character in typed {
-                let at = length
-                text += String(character)
-                _ = core.call(["cmd": "edit", "at": at, "removed": 0, "inserted": String(character), "size": length, "start": length, "length": 0])
-                _ = core.call(["cmd": "caret", "start": length, "length": 0])
-            }
+        /// One character where the cursor is. (A bracket or a quote brings its partner, a chosen suggestion is taken by
+        /// a comma: the core says so in its answer, and the change is made as a typed one.)
+        func strike(_ character: String) -> [String: Any] {
+            // (The window says what changed by comparing the texts: a bracket typed before a bracket is, to it, one after it.)
+            var at = cursor
+            while at < length, (text as NSString).substring(with: NSRange(location: at, length: 1)) == character { at += 1 }
+            text = (text as NSString).replacingCharacters(in: NSRange(location: cursor, length: 0), with: character)
+            cursor += character.utf16.count
+            let answer = core.call(["cmd": "edit", "at": at, "removed": 0, "inserted": character, "size": length, "start": cursor, "length": 0])
+            if answer["as"] as? String == "typed" { put(answer, origin: "typed") }
+            _ = core.call(["cmd": "caret", "start": cursor, "length": 0])
+            return answer
         }
-        func set(_ whole: String, caret: Int) {
+        func type(_ typed: String) { for character in typed { _ = strike(String(character)) } }
+        func set(_ whole: String, caret: Int? = nil) {
             text = whole
-            _ = core.call(["cmd": "edit", "text": whole, "start": caret, "length": 0])
-            _ = core.call(["cmd": "caret", "start": caret, "length": 0])
+            cursor = caret ?? length
+            _ = core.call(["cmd": "edit", "text": whole, "start": cursor, "length": 0])
+            _ = core.call(["cmd": "caret", "start": cursor, "length": 0])
         }
         func assist() -> [String: Any] { core.call(["cmd": "editorAssist"]) }
         func labels() -> [String] { ((assist()["completion"] as? [String: Any])?["items"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String } }
         func view() -> [String: Any] { core.call(["cmd": "editorView", "from": 0, "count": length, "start": length, "length": 0]) }
 
-        set("create or replace table ships (name varchar, tonnage integer);", caret: 0)
+        set("create or replace table ships (name varchar, tonnage integer);")
         #expect(core.call(["cmd": "runScope", "scope": "all", "start": 0, "length": 0])["count"] as? Int == 1)
         try await Fixture.wait("the table") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1, 0] }
 
@@ -312,15 +321,25 @@ struct CoreTests {
         try await Fixture.wait("the list") { labels().contains("ships") }
         #expect(events.contains { $0["event"] as? String == "editor" })
         let completion = try #require(assist()["completion"] as? [String: Any])
-        #expect(completion["anchor"] as? Int == length - 2)
+        #expect(completion["anchor"] as? Int == cursor - 2)
         #expect(((completion["items"] as? [[String: Any]])?.first { $0["label"] as? String == "ships" })?["kind"] as? String == "table")
         // (Without a list the arrows are the text's.)
-        #expect(core.call(["cmd": "completionKey", "key": "down", "start": length, "length": 0])["handled"] as? Bool == true)
+        #expect(core.call(["cmd": "completionKey", "key": "down", "start": cursor, "length": 0])["handled"] as? Bool == true)
         _ = core.call(["cmd": "completionSelect", "index": labels().firstIndex(of: "ships") ?? 0])
-        put(core.call(["cmd": "completionKey", "key": "accept", "start": length, "length": 0]), origin: "command")
+        put(core.call(["cmd": "completionKey", "key": "accept", "start": cursor, "length": 0]), origin: "command")
         #expect(text.hasSuffix("from ships") || text.hasSuffix("from ships "))
         #expect(assist()["completion"] == nil)
-        #expect(core.call(["cmd": "completionKey", "key": "down", "start": length, "length": 0])["handled"] as? Bool == false)
+        #expect(core.call(["cmd": "completionKey", "key": "down", "start": cursor, "length": 0])["handled"] as? Bool == false)
+
+        // A row that was chosen with the arrows is taken by the character that ends the word.
+        type(" s select s.")
+        try await Fixture.wait("the columns") { labels().first == "name" }
+        _ = core.call(["cmd": "completionKey", "key": "down", "start": cursor, "length": 0])
+        // (The window's text box has the comma already when it says so.)
+        let taken = strike(",")
+        #expect((taken["edit"] as? [String: Any])?["text"] as? String == "tonnage," && taken["as"] as? String == "typed")
+        #expect(text.hasSuffix("select s.tonnage,") && cursor == length)
+        set("create or replace table ships (name varchar, tonnage integer);\nfrom ships")
 
         // What is typed is previewed by itself: the result is the pane's, and the state does not carry the text again.
         try await Fixture.wait("the preview") { ((Fixture.sql(core)["result"] as? [String: Any])?["columns"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["name", "tonnage"] }
@@ -366,6 +385,27 @@ struct CoreTests {
         put(core.call(["cmd": "drop", "paths": ["C:\\data\\ships.parquet"], "at": 0]), origin: "command")
         #expect(text == "FROM 'C:/data/ships.parquet'")
 
+        // Inside a quoted path: the files of the folder (a path as Windows writes it, with a drive, and with forward slashes).
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("dux-paths-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try "city\nLyon\n".write(to: folder.appendingPathComponent("cities.csv"), atomically: true, encoding: .utf8)
+        let slashed = folder.path.replacingOccurrences(of: "\\", with: "/")
+        set("")
+        type("from '\(slashed)/ci")
+        try await Fixture.wait("the files") { labels().contains { $0.hasPrefix("cities.csv") } }
+
+        // A bracket that reaches the text box as text (not as a key the window can ask about first) still brings its partner.
+        set("select ")
+        type("(")
+        #expect(text == "select ()" && cursor == 8)
+        // ... and the closing one that is typed where it stands steps over it.
+        type(")")
+        #expect(text == "select ()" && cursor == 9)
+
+        // A statement outside the editor (in an answer) gets the editor's colours: the keyword and the number here.
+        #expect(core.call(["cmd": "sqlColours", "text": "select 42"])["runs"] as? [Int] == [0, 6, Int(SyntaxRole.keyword.rawValue), 7, 2, Int(SyntaxRole.number.rawValue)])
+
         // A query on a table that a statement above makes, which was not run: not an error, but said, and marked.
         let script = "create table boats as select 'Aurora' as name;\nfrom boats"
         set(script, caret: script.utf16.count)
@@ -377,9 +417,6 @@ struct CoreTests {
         #expect(core.call(["cmd": "runPending"])["count"] as? Int == 1)
         try await Fixture.wait("the statement above") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1, 0] }
         try await Fixture.wait("the preview of the query") { (Fixture.sql(core)["result"] as? [String: Any])?["rowCount"] as? Int == 1 && Fixture.sql(core)["pendingRun"] == nil }
-        _ = core.call(["cmd": "edit", "text": "drop table boats; drop table ships;", "start": 0, "length": 0])
-        _ = core.call(["cmd": "runScope", "scope": "all", "start": 0, "length": 0])
-        try await Fixture.wait("the tables to go") { (Fixture.sql(core)["running"] as? Bool) == false && (Fixture.sql(core)["status"] as? String ?? "").hasPrefix("Run") }
     }
 }
 #endif

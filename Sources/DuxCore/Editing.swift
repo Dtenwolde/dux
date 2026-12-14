@@ -199,6 +199,14 @@ extension Core {
         func flag(_ key: String) -> Bool { (command[key] as? NSNumber)?.boolValue ?? false }
         func text(_ key: String) -> String { command[key] as? String ?? "" }
         if name == "editorPalette" { return Core.palette(dark: flag("dark")) }
+        if name == "sqlColours" {
+            // A statement that is shown outside the editor (in an answer), coloured as the editor colours it.
+            let shown = Core.lines(text("text"))
+            let view = EditorSession(text: shown, syntax: engine.syntax).view(of: NSRange(location: 0, length: (shown as NSString).length), selection: NSRange(location: 0, length: 0))
+            var runs: [Int] = []
+            for run in view.runs { runs.append(run.range.location); runs.append(run.range.length); runs.append(Int(run.role.rawValue)) }
+            return ["runs": runs]
+        }
         if name == "editorSet" {
             editing.set(command)
             changed()
@@ -238,7 +246,33 @@ extension Core {
             if part {
                 let range = NSRange(location: max(0, min(number("at"), session.length)), length: max(0, number("removed")))
                 guard range.location + range.length <= session.length else { return ["resend": true] }
-                after = assistant.edited(replacing: range, with: Core.lines(text("inserted")), selection: chosen, origin: origin)
+                // A character that ends a word, typed while a row of the list is chosen: the row is taken first. (The
+                // window says so before the character is in the text when it can, with `commit`; a character that
+                // reaches the text box as text is there already, and the row is written in before it.) The same for
+                // a bracket or a quote that brings its partner or steps over the one that is there.
+                let typed = Core.lines(text("inserted"))
+                if text("origin").isEmpty, range.length == 0, (typed as NSString).length == 1 {
+                    // (Where it was typed: before the cursor. What changed says less: a bracket typed before a
+                    // bracket is, to a comparison of the texts, a bracket after it.)
+                    var at = range.location
+                    let before = chosen.location - 1
+                    if chosen.length == 0, before >= 0, before < at, (session.text as NSString).substring(with: NSRange(location: before, length: at - before)) == String(repeating: typed, count: at - before) { at = before }
+                    var instead: (start: Int, length: Int, text: String, selection: NSRange)?
+                    if let taken = assistant.commit(before: typed, selection: NSRange(location: at, length: 0)) {
+                        let written = taken.edit.replacement + (taken.skip ? "" : typed)
+                        instead = (taken.edit.range.location, taken.edit.range.length + 1, written, NSRange(location: taken.edit.range.location + (written as NSString).length, length: 0))
+                    } else if let pair = session.pair(typed: typed, selection: NSRange(location: at, length: 0)), pair.range.location == at {
+                        instead = (at, pair.range.length + 1, pair.replacement, pair.selection)
+                    }
+                    if let instead {
+                        _ = assistant.edited(replacing: range, with: typed, selection: chosen, origin: origin)
+                        tab.text = session.text
+                        return ["edit": ["start": instead.start, "length": instead.length, "text": instead.text,
+                                         "selStart": instead.selection.location, "selLength": instead.selection.length] as [String: Any],
+                                "as": "typed", "typed": typed]
+                    }
+                }
+                after = assistant.edited(replacing: range, with: typed, selection: chosen, origin: origin)
             } else {
                 after = assistant.edited(replacing: nil, with: Core.lines(text("text")), selection: chosen, origin: origin)
             }
@@ -356,7 +390,8 @@ extension Core {
             return Core.json(session.drop(files: paths, at: max(0, min(number("at"), session.length))))
         case "runPending":
             guard !tab.isRunning, let pending = assistant.pendingRun else { return ["count": 0] }
-            tab.run(pending.statements)
+            // (Not shown: the pane keeps what it has, and then shows the preview these statements were needed for.)
+            tab.run(pending.statements, showing: false)
             changed()
             return ["count": pending.statements.count]
         default:

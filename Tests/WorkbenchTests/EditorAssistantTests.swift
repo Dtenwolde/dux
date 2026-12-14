@@ -278,6 +278,16 @@ import DuckDBEngine
         await desk.close()
     }
 
+    /// What is said about statements that arrived in one piece is over once one of them was run.
+    @Test func theNoteOfAPasteEndsWithARun() async throws {
+        let desk = try await AssistedDesk()
+        await desk.paste("CREATE TABLE boats AS SELECT 'Aurora' AS name;\nCREATE TABLE ships AS SELECT 1 AS n")
+        #expect(desk.assistant.note == "2 statements have not been run yet. ⇧⌘↩ runs all")
+        await desk.run(0)
+        #expect(desk.assistant.note?.contains("not been run yet. ⇧⌘↩") != true)
+        await desk.close()
+    }
+
     @Test func aStatementThatWaitsForOthersMarksThem() async throws {
         let desk = try await AssistedDesk()
         await desk.paste("CREATE TABLE boats AS SELECT 'Aurora' AS name;\nFROM boats")
@@ -305,6 +315,23 @@ import DuckDBEngine
 /// The cursor's ways through the text, renaming, and what a dropped file writes: the session alone.
 @Suite struct EditorSessionNavigationTests {
     private func session(_ text: String) -> EditorSession { EditorSession(text: text, syntax: editorSyntax) }
+
+    /// A closing bracket typed where the partner stands that the editor brought steps over it, also when the
+    /// text came a character at a time (as a text box tells it).
+    @Test func aBracketThatWasBroughtIsSteppedOver() {
+        let session = EditorSession(syntax: editorSyntax)
+        session.autoFormat = .never
+        var length = 0
+        for character in "SELECT (" {
+            _ = session.edited(replacing: NSRange(location: length, length: 0), with: String(character), selection: NSRange(location: length + 1, length: 0), origin: .person)
+            length += 1
+        }
+        _ = session.edited(replacing: NSRange(location: 8, length: 0), with: ")", selection: NSRange(location: 8, length: 0), origin: .typed("("))
+        _ = session.edited(replacing: NSRange(location: 8, length: 0), with: "1", selection: NSRange(location: 9, length: 0), origin: .person)
+        #expect(session.text == "SELECT (1)")
+        let step = session.pair(typed: ")", selection: NSRange(location: 9, length: 0))
+        #expect(step?.replacement == "" && step?.selection.location == 10)
+    }
 
     @Test func aBracketLeadsToItsPartner() {
         let session = session("SELECT sum(a + (b * 2)) FROM t")

@@ -163,6 +163,7 @@ public final class EditorAssistant {
 
     public func noteExecuted(_ statements: [StatementSpan], succeeded: Bool) {
         session.noteExecuted(statements, succeeded: succeeded)
+        pasteNote = nil                                   // (what ran has its own line)
         guard succeeded else { return }
         if session.snapshot.statements.count <= 200 { pendingCount = session.pending().count }
         // What ran may be what the statement under the cursor was waiting for: look again, unless that statement

@@ -62,7 +62,7 @@ public enum AskOutline {
             case .paragraph(let inline): return ["kind": "p", "runs": runs(inline)]
             case .heading(let level, let inline): return ["kind": "h", "level": level, "runs": runs(inline)]
             case .list(let ordered, let items, let start): return ["kind": "list", "ordered": ordered, "start": start, "items": items.map(runs)]
-            case .code(_, let text): return ["kind": "code", "text": text]
+            case .code(let language, let text): return ["kind": "code", "text": text, "sql": AskSQL.isSQL(language: language)]
             case .table(let table):
                 var described: [String: Any] = ["kind": "table", "rows": table.rows.map { $0.map(plain) }, "numeric": table.isNumeric]
                 if let header = table.header { described["header"] = header.map(plain) }
