@@ -291,7 +291,7 @@ internal sealed class SidebarPane : UserControl
     }
 
     /// <summary>"Attach Database…": a database file is chosen, and whether it is attached read-only.</summary>
-    private async void Attach(JsonElement words)
+    internal async void Attach(JsonElement words)
     {
         var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, CommitButtonText = words.Text("prompt") };
         WinRT.Interop.InitializeWithWindow.Initialize(picker, window);

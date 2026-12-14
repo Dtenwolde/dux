@@ -13,7 +13,22 @@ internal static class Ui
 {
     public static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
 
-    public static Brush Brush(string name) => (Brush)Application.Current.Resources[name];
+    /// <summary>The appearance the person chose in Settings; Default follows the system.</summary>
+    public static ElementTheme Theme = ElementTheme.Default;
+
+    /// <summary>A brush of the system's by its name, in the appearance the window has (the app's resources know only the system's).</summary>
+    public static Brush Brush(string name)
+    {
+        if (Theme != ElementTheme.Default && Find(Application.Current.Resources, Theme == ElementTheme.Dark ? "Default" : "Light", name) is Brush chosen) return chosen;
+        return (Brush)Application.Current.Resources[name];
+    }
+
+    private static object? Find(ResourceDictionary dictionary, string theme, string name)
+    {
+        if (dictionary.ThemeDictionaries.TryGetValue(theme, out var found) && found is ResourceDictionary themed && themed.TryGetValue(name, out var value)) return value;
+        foreach (var merged in dictionary.MergedDictionaries) { if (Find(merged, theme, name) is object inner) return inner; }
+        return null;
+    }
     public static Style Style(string name) => (Style)Application.Current.Resources[name];
     public static Brush Secondary => Brush("TextFillColorSecondaryBrush");
     public static Brush Tertiary => Brush("TextFillColorTertiaryBrush");

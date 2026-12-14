@@ -1056,6 +1056,14 @@ function Step-App {
   Step-Demo
   New-Item -ItemType Directory -Force -Path (Join-Path $AppDir 'Demo') | Out-Null
   Copy-Item -Recurse -LiteralPath (Join-Path $Root 'build\demo\penguins') -Destination (Join-Path $AppDir 'Demo\penguins')
+  # The built-in help's pages for Windows (Help), and the licences of what others made (Licenses), which About
+  # shows: the names are the ones Workbench's AboutOutline gives.
+  New-Item -ItemType Directory -Force -Path (Join-Path $AppDir 'Help'), (Join-Path $AppDir 'Licenses') | Out-Null
+  Copy-Item -Path (Join-Path $Root 'Resources\Help\windows\*.md') -Destination (Join-Path $AppDir 'Help')
+  $licences = @{ 'duckdb\LICENSE.txt' = 'duckdb-LICENSE.txt'; 'llama.cpp\LICENSE' = 'llama.cpp-LICENSE.txt'; 'swiftterm\LICENSE' = 'swiftterm-LICENSE.txt'
+                 'vega\vega-LICENSE.txt' = 'vega-LICENSE.txt'; 'vega\vega-lite-LICENSE.txt' = 'vega-lite-LICENSE.txt'; 'vega\d3-LICENSES.txt' = 'd3-LICENSES.txt'
+                 'duckdb-docs\NOTICE.md' = 'duckdb-docs-NOTICE.md'; 'palmerpenguins\NOTICE.md' = 'palmerpenguins-NOTICE.md' }
+  foreach ($from in $licences.Keys) { Copy-Item -LiteralPath (Join-Path $Root "ThirdParty\$from") -Destination (Join-Path $AppDir "Licenses\$($licences[$from])") }
   $helper = LlamaOut $arch
   if (Test-Path -LiteralPath (Join-Path $helper 'llama-server.exe')) {
     Get-ChildItem -LiteralPath $helper -File | Where-Object { $_.Extension -in @('.exe', '.dll') } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $AppDir }

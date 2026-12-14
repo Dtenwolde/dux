@@ -42,6 +42,11 @@
         <SelectorBarItem x:Name="ModeSql" Text="SQL" AutomationProperties.AutomationId="Mode.SQL" ToolTipService.ToolTip="SQL (Ctrl+2)" />
         <SelectorBarItem x:Name="ModeTerminal" Text="Terminal" AutomationProperties.AutomationId="Mode.Terminal" ToolTipService.ToolTip="Terminal (Ctrl+3)" />
       </SelectorBar>
+      <!-- The window's menu (MainWindow.Around.cs): every command, with its keys. Left of the buttons of the window's corner. -->
+      <Button x:Name="MoreButton" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,148,0" Width="36" Height="32" Padding="0" BorderThickness="0" Background="Transparent"
+              AutomationProperties.AutomationId="Menu.Button" AutomationProperties.Name="Menu" ToolTipService.ToolTip="Menu (F10)">
+        <FontIcon Glyph="&#xE712;" FontSize="16" />
+      </Button>
     </Grid>
 
     <!-- SQL -->
@@ -152,5 +157,9 @@
       <InfoBar x:Name="TerminalBanner" Severity="Informational" IsOpen="False" IsClosable="False" Margin="12,0,12,8" AutomationProperties.AutomationId="Terminal.Banner" />
       <ContentControl x:Name="TerminalHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
     </Grid>
+
+    <!-- Settings and Help (SettingsPage.cs, HelpPage.cs): a page over the mode's view, with a way back. -->
+    <Grid x:Name="PageHost" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" TabFocusNavigation="Cycle" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" />
   </Grid>
 </Window>

@@ -66,6 +66,7 @@ public sealed partial class MainWindow : Window
         var picture = Path.Combine(AppContext.BaseDirectory, "Assets", "DUX.png");
         if (File.Exists(picture)) TitleIcon.Source = new BitmapImage(new Uri(picture)); else TitleIcon.Visibility = Visibility.Collapsed;
         AddKeys();
+        AddAround();
         Root.Loaded += (_, _) => { PassModesThrough(); CaptionButtons(); Render(); };
         Root.SizeChanged += (_, _) => PassModesThrough();
         Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); Render(); };
@@ -123,6 +124,7 @@ public sealed partial class MainWindow : Window
             RenderSql(state.Part("sql")!.Value);
             askPane.Show(state.Part("ask")!.Value);
             RenderSidebar(state);
+            RenderAround(state);
             var banner = state.Part("terminal")!.Value.Text("banner");
             TerminalBanner.Message = banner;
             TerminalBanner.IsOpen = banner.Length > 0;
@@ -349,7 +351,7 @@ public sealed partial class MainWindow : Window
         Key(VirtualKey.Number1, VirtualKeyModifiers.Control, () => SwitchTo("ask"), false);
         Key(VirtualKey.Number2, VirtualKeyModifiers.Control, () => SwitchTo("sql"), false);
         Key(VirtualKey.Number3, VirtualKeyModifiers.Control, () => SwitchTo("terminal"), false);
-        Key(VirtualKey.T, VirtualKeyModifiers.Control, () => { if (mode != "sql") SwitchTo("sql"); Core.Call("newTab"); });
+        Key(VirtualKey.T, VirtualKeyModifiers.Control, () => Do("file.newTab"), false);
         Key(VirtualKey.W, VirtualKeyModifiers.Control, () => { if (mode == "sql") Core.Call(summaryShown ? "summaryClose" : "closeTab"); });
         Key(VirtualKey.B, VirtualKeyModifiers.Control, () => Core.Call("sidebarToggle"));
         Key(VirtualKey.O, VirtualKeyModifiers.Control, ChooseFile);
@@ -413,12 +415,14 @@ public sealed partial class MainWindow : Window
             return new Windows.Graphics.RectInt32((int)(origin.X * scale), (int)(origin.Y * scale), (int)(element.ActualWidth * scale), (int)(element.ActualHeight * scale));
         }
         // (And the sidebar's button, which sits there as well.)
-        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, new[] { Rect(Modes), Rect(SidebarToggle) });
+        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, new[] { Rect(Modes), Rect(SidebarToggle), Rect(MoreButton) });
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (reallyClosing || closed) return;
+        // (While DuckDB runs in the terminal, the person is asked first: MainWindow.Around.cs.)
+        if (AsksBeforeClosing()) { args.Cancel = true; return; }
         // The database is closed and the model's helper stopped first; the core says when that is done.
         args.Cancel = true;
         closed = true;
