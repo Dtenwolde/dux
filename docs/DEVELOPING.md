@@ -1107,22 +1107,20 @@ Result, in `dist/` (not in git):
 | --- | --- |
 | `DUX-<version>.dmg` | the disk image people download: signed, notarized, stapled |
 | `DUX.dmg` | the same disk image, byte for byte (a copy made when the image is final), under a name that is the same in every release: `.../releases/latest/download/DUX.dmg`, where the README's download button points |
-| `DuckDB.dmg` | the same disk image once more, under the fixed name the downloads had while the app was called DuckDB (up to 0.1.13): links to `.../releases/latest/download/DuckDB.dmg` that are out in the world keep working |
 | `DUX-<version>-macos.zip` | the app, notarized and stapled, as Sparkle downloads it |
 | `appcast-macos.xml` | the feed, with the archive's EdDSA signature |
 | `manifest-macos.json` | the archive's facts, and which DuckDB is inside and from where |
 | `release-macos.json` | summary: tag, files with SHA-256, notarization submission ids |
 
 **Nothing is uploaded.** Publishing is a separate step by hand: create the release named by
-`tag` in `release-macos.json` (the app's version: `v0.1.0`) and attach six files: the disk
-image under its three names, `DUX-<version>.dmg`, `DUX.dmg` and `DuckDB.dmg`, then the
+`tag` in `release-macos.json` (the app's version: `v0.1.0`) and attach five files: the disk
+image under its two names, `DUX-<version>.dmg` and `DUX.dmg`, then the
 `-macos.zip`, `appcast-macos.xml` and `manifest-macos.json`. Without `DUX.dmg` the download
-button of the README leads nowhere; without `DuckDB.dmg` the links from before the app was
-renamed do. (`gh release create <tag> dist/DUX-<version>.dmg dist/DUX.dmg dist/DuckDB.dmg
+button of the README leads nowhere. (`gh release create <tag> dist/DUX-<version>.dmg dist/DUX.dmg
 dist/DUX-<version>-macos.zip dist/appcast-macos.xml dist/manifest-macos.json`.) The feed names
-the versioned zip only; `DUX.dmg` and `DuckDB.dmg` are in no feed. Before publishing,
-`shasum -a 256 dist/DUX.dmg dist/DuckDB.dmg dist/DUX-<version>.dmg` must print the same hash
-three times, the one `release-macos.json` lists for each. The file names are chosen so that a
+the versioned zip only; `DUX.dmg` is in no feed. Before publishing,
+`shasum -a 256 dist/DUX.dmg dist/DUX-<version>.dmg` must print the same hash
+twice, the one `release-macos.json` lists for each. The file names are chosen so that a
 Windows installer can live in the same release.
 
 Keys and settings:
