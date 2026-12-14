@@ -58,7 +58,7 @@ done
 #   - "Amazon S3", the name of the storage service DuckDB reads.
 if ! (cd "$TARGET" && SELF="$SELF" perl -e '
   use strict; use warnings;
-  my @words = ("duck" . "chat", "key" . "note", "riv" . "-data", "/Users/", ".claude", "hannes", "amazon",
+  my @words = ("duck" . "chat", "key" . "note", "riv" . "-data", "/Users/", ".claude", "han" . "nes", "amazon",
                "computer-ask", "ComputerAsk", "COMPUTER_", "Computer.app", "computer-eval", "computer-gpu",
                "the owner", "held-out", "held out", "eval/ask",
                "enter" . "prise", "pic" . "ard", "ri" . "ker", "star" . "fleet");
@@ -76,7 +76,6 @@ if ! (cd "$TARGET" && SELF="$SELF" perl -e '
     while (my $line = <$in>) {
       chomp $line;
       my $rest = $line;
-      $rest =~ s{hannes/duckdb-app-preview}{}g;
       $rest =~ s{/Users/(?:$people)(?![A-Za-z0-9_-])}{}g;
       $rest =~ s{Amazon S3}{}g;
       if ($rest =~ /($words)/i) {

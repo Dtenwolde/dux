@@ -1,6 +1,6 @@
 # DUX
 
-**Everything runs on this Mac. Your data, your questions and the answers never leave it.**
+**Everything runs locally. Your data, your questions and the answers never leave your Mac.**
 **No telemetry, no analytics, no usage statistics, no account, no sign-in.**
 
 DUX, the DuckDB User eXperience, is a Mac app for looking at and analysing your own data
@@ -15,7 +15,7 @@ line client in a terminal window. The three are modes of the same window.
 
 The button downloads the disk image of the latest release (`DUX.dmg`). It needs macOS 13
 or later and runs on Apple silicon and Intel Macs. All releases and their notes are on the
-[releases page](https://github.com/hannes/duckdb-app-preview/releases).
+[releases page](https://github.com/duckdb/dux/releases).
 
 This is a preview: things may change from one release to the next. Official DuckDB
 downloads are at https://duckdb.org.
@@ -170,7 +170,7 @@ What does go over the network, and when:
 | What | When | Where to |
 | --- | --- | --- |
 | The model file | When you press Download in the models list (and when a paused download continues) | `huggingface.co` and the storage host it redirects to. The request carries the app's name and version and nothing about you or your Mac; the file is checked against a known SHA-256 |
-| Update checks | About once a day while the app is open, and when you choose Check for Updates…. If you added `duckdb` to your PATH, using it at a terminal asks the app to look as well, at most once in 24 hours | A request for the update feed on `github.com` (`hannes/duckdb-app-preview`), which redirects to GitHub's file host. It carries the app's name and version. Sending a system profile is switched off |
+| Update checks | About once a day while the app is open, and when you choose Check for Updates…. If you added `duckdb` to your PATH, using it at a terminal asks the app to look as well, at most once in 24 hours | A request for the update feed on `github.com` (`duckdb/dux`), which redirects to GitHub's file host. It carries the app's name and version. Sending a system profile is switched off |
 | An update | When you agree to install one | The same place. An update is installed only if it is signed with the key inside the app |
 | DuckDB extensions | When you install one, or when a query needs a core extension that is not installed yet (reading an Excel file, for instance). Settings > Data switches the automatic install off | DuckDB's extension repository, by DuckDB itself |
 | Remote data | When a query names a remote file or database (`https://`, `s3://`, …): your own SQL, a live preview of it, or a query the model writes because the question is about such a file | Wherever the query says. Settings > SQL Editor > "Preview remote files while typing" can be set to "Ask first" or "Off"; this holds for the model's queries too |
@@ -201,7 +201,7 @@ there is DuckDB's own business: it reads and writes what your statements say.
   `~/Library/Application Support/DuckDB/Logs/quit.log`. If macOS showed a crash report,
   that is useful as well.
 - **Reporting a problem.** Open an issue at
-  https://github.com/hannes/duckdb-app-preview/issues. Say which version you have (DUX >
+  https://github.com/duckdb/dux/issues. Say which version you have (DUX >
   About DUX), which macOS and which Mac, and what you did. Attach the last lines of the
   quit log if the app went away. Look through what you attach first: file names and SQL may
   be in it.
@@ -253,4 +253,4 @@ licences and notices of third-party parts are under [`ThirdParty/`](ThirdParty/)
 name and logo are trademarks of the Stichting DuckDB Foundation
 (https://duckdb.org/trademark_guidelines).
 
-[download]: https://github.com/hannes/duckdb-app-preview/releases/latest/download/DUX.dmg
+[download]: https://github.com/duckdb/dux/releases/latest/download/DUX.dmg

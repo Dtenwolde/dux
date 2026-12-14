@@ -1321,7 +1321,7 @@ Two settings in `release/release.env`, independent of each other:
 - `PUBLIC_FEED_URL`: stamped into every app as `SUFeedURL`.
 - `PUBLIC_DOWNLOAD_URL_TEMPLATE`: the address of each archive written into the feed.
 
-**Now (prototype):** GitHub Releases of `https://github.com/hannes/duckdb-app-preview`. Feed:
+**Now (prototype):** GitHub Releases of `https://github.com/duckdb/dux`. Feed:
 `.../releases/latest/download/appcast-macos.xml` (GitHub serves the newest release's asset of
 that fixed name); archives: `.../releases/download/v<app version>/<file>` (up to build 17:
 `v<duckdb version>-<build>`). Both addresses

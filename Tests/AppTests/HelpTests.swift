@@ -23,7 +23,7 @@ import Workbench
 private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
 /// Web addresses the help's files may lead to. Everything else in them is a place in the help.
-private let allowedWebAddresses: Set<String> = ["https://github.com/hannes/duckdb-app-preview/issues"]
+private let allowedWebAddresses: Set<String> = ["https://github.com/duckdb/dux/issues"]
 
 /// The app's code as text, without the help's own: what a button is called is looked up here.
 private let sources: String = {
@@ -265,8 +265,8 @@ private enum TheApp {
         #expect(view.topic == .privacy && view.page.enclosingScrollView?.contentView.bounds.minY ?? 0 > 200)
         view.page.onLink("help:files#archives")
         #expect(view.topic == .files && opened.isEmpty)
-        view.page.onLink("https://github.com/hannes/duckdb-app-preview/issues")
-        #expect(opened.map(\.absoluteString) == ["https://github.com/hannes/duckdb-app-preview/issues"] && view.topic == .files)
+        view.page.onLink("https://github.com/duckdb/dux/issues")
+        #expect(opened.map(\.absoluteString) == ["https://github.com/duckdb/dux/issues"] && view.topic == .files)
         view.page.onLink("file:///etc/passwd")
         view.page.onLink("http://plain.example/")
         #expect(opened.count == 1 && view.topic == .files)
