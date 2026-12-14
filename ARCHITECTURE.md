@@ -29,6 +29,9 @@ macOS 13, arm64 and x86_64. No web views, no third-party editor or grid componen
 | `DuckDBEngineMock` | `Sources/DuckDBEngineMock` | The same contract with canned data, delays, progress; for building and testing the interface | `DuckDBEngine` |
 | `Assistant` | `Sources/Assistant` | Asking in plain language: the contract with a local model, and a scripted stand-in (see "Asking DuckDB") | Foundation |
 | `Workbench` | `Sources/Workbench` | Models and controllers of the windows: query tabs, live querying, result paging, statistics scheduling. No views; tested without a screen | `DuckDBEngine`, `Assistant`, Foundation |
+| `Geometry` | `Sources/Geometry` | Geometry values without a screen: reading WKB and WKT, which columns hold geometries, the sketch of a value, its label, the map's projection and viewport, the map file (see "Geometries and the map") | Foundation |
+| `GeometryViews` | `Sources/GeometryViews` | The sketch drawn, and the map panel: a view that shows geometries on the world's outlines | `Geometry`, `VegaLite` (the palette), AppKit |
+| `geometry-check` | `Sources/GeometryCheck` | The geometry parts as a program: pictures, measurements, a window on a statement's geometries, and the builder of the map file. Not in the bundle | `Geometry`, `GeometryViews`, `DuckDBEngine` |
 | `AppViews` | `Sources/AppViews` | Views that are tested without the app (the executable cannot be imported by tests): the line that says the app is working | AppKit, QuartzCore |
 | `AssistantLlama` | `Sources/AssistantLlama` | The runtime behind `Assistant`: a local model run by llama.cpp's `llama-server` on 127.0.0.1 | `Assistant`, Foundation |
 | `AskCommandLine` | `Sources/AskCommandLine` | `--ask`: a conversation without a window, printed and written as JSON. One implementation for the app and for `duckdb-ask` | `Workbench`, `AssistantLlama`, `DuckDBEngine`, `Assistant` |
@@ -1036,6 +1039,77 @@ Not built: facets, box plots, arcs, transforms beyond the encoding's, selections
 the SQL editor; click on a mark; charts of more rows than the cap (a statement the model
 plots is cut at the row limit of the settings like any other, 1,000 by default, so that is
 the most a plotted chart is drawn from).
+
+## Geometries and the map
+
+A GEOMETRY value is drawn in two places: small, as a sketch beside a short label (made for a
+grid cell), and large, on a map of the world in a panel. Both exist as parts that stand
+alone; the result grid does not use them yet (below: "Not built").
+
+**What DuckDB gives.** GEOMETRY is a type of DuckDB itself since 2.0 (`DUCKDB_TYPE_GEOMETRY`
+in `duckdb.h`: "GEOMETRY type, WKB blob"); the spatial extension is not needed to hold, cast
+or print one. Through the C API a value is a string of ISO WKB, little-endian; `ST_AsWKB`
+gives the same bytes and the cast to VARCHAR gives WKT. A coordinate system is a parameter
+of the type, `GEOMETRY('OGC:CRS84')`: `typeof` and `duckdb_geometry_type_get_crs` give it,
+`ST_CRS(value)` too. DuckDB alone knows `OGC:CRS84` and `OGC:CRS83` by name; another system
+is given in full (PROJJSON, WKT2) and comes back in full; a bare `EPSG:` code is taken only
+with the spatial extension loaded. (`Tests/DuckDBEngineTests/GeometryValueTests.swift` holds
+DuckDB to this.) The engine's result columns say `GEOMETRY` without the parameter today, and
+the grid's pages hold DuckDB's text of the value.
+
+**Reading** (`WKBReader`, `WKTReader`). Both give one `Geometry`: its kind, its points, lines
+and polygons with holes flattened out of multi-parts and collections, the box, the number of
+points. ISO and extended WKB, both byte orders, Z and M (read over, not kept). Every count is
+checked against the bytes that remain, nesting has a limit, and a value that is damaged
+throws `GeometryError`; nothing traps (the tests feed both readers every prefix of good
+values and twenty thousand random ones).
+
+**Which columns** (`GeometryColumn.detect`). A column of type GEOMETRY is one. A BLOB column
+is one only when every value that is not NULL of a sample (32 at most) starts like WKB and
+reads to its end as one geometry; a VARCHAR column only when every such value is WKT, or all
+are WKB in hexadecimal. One value that is anything else and the column is what it was.
+
+**Where to draw** (`GeometryPlacement`). On the world when the coordinate system is
+geographic or not said and every coordinate is within ±180 and ±90; otherwise on a plane of
+its own with a grid, and a line that says why. EPSG:4326 is taken as longitude first, which
+is how files have it in practice.
+
+**The sketch** (`GeometrySketch`): the outline in the coordinates of a picture of a given
+size, aspect kept (and a degree of longitude as narrow as it is at that latitude). One pass
+snaps every coordinate to a quarter of a point and drops repeats, then Douglas-Peucker; an
+area below a point becomes a dot. A polygon of a million points costs a millisecond.
+Geometries on both sides of the antimeridian are drawn as one shape (`GeoExtent`).
+`GeometryLabel` is the text beside it: "POLYGON · 214 points", "MULTIPOLYGON · 3 parts",
+"POINT 4.90, 52.37".
+
+**The map** is drawn by the app from one file of its own, `world.duxmap`: no map service, no
+tiles from anywhere, no network. The file is made at build time by
+`scripts/build-map-data.sh` from Natural Earth's 1:10m data (public domain;
+`ThirdParty/natural-earth/NOTICE.md`): countries, state and province lines, the counties of
+the United States, lakes, rivers, names. It is a pyramid of squares of longitude and
+latitude at four levels (90°, 22.5°, 5.6° and 1.4° wide), each level reduced from the same
+source to what its squares can show, clipped to the square with a margin, and written as
+small whole numbers (`MapFile.swift` has the format). A view reads the squares it shows at
+the level its zoom asks for, so a drawing deep inside a country costs what is in sight and
+not the world. Since every level comes from the same outlines, changing level while zooming
+moves no line by more than a fraction of a point. The projection is Web Mercator: shapes are
+right at every latitude and zoom (in a plate carrée Amsterdam is 1.6 times too wide), at the
+price of the poles and of areas far north looking large.
+
+**The panel** (`MapPanelView`, `MapPanelViewController`): the geometries in the charts'
+colours over the map, fitted with a margin; drag or scroll moves, pinch, scroll with a
+modifier, + and −, and a double click zoom; 0 and a button go back to the fit. A graticule,
+a scale and the coordinate under the pointer. For VoiceOver the view is an image whose label
+says what is shown and where, with the zoom steps as actions.
+
+`geometry-check` is all of this as a program: `sheet` and `shots` write pictures, `map` one
+picture of a statement's geometries, `show` opens the panel in a window, `measure` prints
+what a cell and a drawing cost, `build-map` writes the map file.
+
+Not built: the sketch in the result grid's cells and the panel behind a click on one; the
+engine handing WKB and the coordinate system of a column to the grid; reprojection (a
+geometry in a projected system is shown on a plane, not moved onto the map); a more detailed
+map as a download; counties outside the United States (Natural Earth has none).
 
 ## Runs that change nothing
 

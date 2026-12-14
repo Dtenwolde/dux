@@ -163,6 +163,16 @@ if [ -f "$DEMO/penguins.parquet" ] && [ -f "$DEMO/penguins_raw.parquet" ]; then
 else
   echo "note: no sample data in $DEMO (scripts/build-demo-data.sh): the start page of this app offers no sample"
 fi
+# The world map of the geometry panel, when scripts/build-map-data.sh has made it. Without it
+# the panel shows geometries on a graticule alone.
+MAP="build/map"
+if [ -f "$MAP/world.duxmap" ]; then
+  mkdir -p "$APP/Contents/Resources/Map"
+  cp "$MAP/world.duxmap" "$MAP/source.json" "$APP/Contents/Resources/Map/"
+  cp ThirdParty/natural-earth/NOTICE.md "$APP/Contents/Resources/Licenses/natural-earth-NOTICE.md"
+else
+  echo "note: no world map in $MAP (scripts/build-map-data.sh): the geometry panel of this app draws no map"
+fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 PLIST="$APP/Contents/Info.plist"
