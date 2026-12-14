@@ -25,16 +25,16 @@ final class Core {
     let model: DatabaseWindowModel
     /// The SQL editor's side (Editing.swift).
     let editing = Editing()
-    private let home: String
-    private let environment: [String: String]
-    private let options: InstanceOptions
-    private let scratch: URL
-    private var runtime: LlamaRuntime?
-    private var unavailable: String? = "Looking for a model…"
-    private var setup: ModelSetupModel?
+    let home: String
+    let environment: [String: String]
+    let options: InstanceOptions
+    let scratch: URL
+    var runtime: LlamaRuntime?
+    var unavailable: String? = "Looking for a model…"
+    var setup: ModelSetupModel?
     /// The id of the model that answers.
-    private var answering: String?
-    private var mode = "sql"
+    var answering: String?
+    var mode = "sql"
     private var machine = ModeMachine(.editor)
     private var terminal: TerminalSession?
     private var terminalBanner = ""
@@ -43,6 +43,11 @@ final class Core {
     private var terminalChanged = false
     private var chartNumber = 0
     private var closing = false
+    /// (For the files beside this one: AskCore.swift, SidebarCore.swift.)
+    let chips = AskChipDetails()
+    var sample: AskSample?
+    var scripted: ScriptedAsk?
+    var sidebar = SidebarCore()
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -74,7 +79,11 @@ final class Core {
             self.changed()
         }
         model.onPhaseChange = { [weak self] in self?.changed() }
-        model.ask.onChange = { [weak self] _ in self?.changed() }
+        model.forEveryConversation { [weak self] conversation in conversation.onChange = { _ in self?.changed() } }
+        model.onConversationsChange = { [weak self] in self?.changed() }
+        model.onCatalogChange = { [weak self] in self?.catalogChanged() }
+        model.summary.onChange = { [weak self] in self?.changed() }
+        sample = AskSample.penguins(resources: Bundle.main.executableURL?.deletingLastPathComponent(), environment: environment)
         Task { @MainActor in
             do { try await model.open() } catch { Log.line("open failed: \(error)") }
             await prepareAsking()
@@ -86,7 +95,7 @@ final class Core {
 
     // MARK: telling the window
 
-    private func emit(_ event: [String: Any]) {
+    func emit(_ event: [String: Any]) {
         guard let callback, let data = try? JSONSerialization.data(withJSONObject: event), let text = String(data: data, encoding: .utf8) else { return }
         text.withCString { callback($0) }
     }
@@ -95,6 +104,7 @@ final class Core {
 
     /// What changed since the last time is told once (called after the main queue's work has run).
     func flush() {
+        sidebarTick()
         if stateChanged {
             stateChanged = false
             emit(["event": "state"])
@@ -108,6 +118,19 @@ final class Core {
     // MARK: asking
 
     private func prepareAsking() async {
+        // (For pictures and checks: the answers are played from a file, the statements in them are run. ScriptedAsk.swift.)
+        if let scripted = ScriptedAsk(environment: environment) {
+            self.scripted = scripted
+            let entry = scripted.entry
+            model.forEveryConversation { [home] conversation in
+                conversation.assistant = scripted.assistant
+                conversation.usesToolSession = true
+                conversation.model = { entry }
+                conversation.homeDirectory = home
+            }
+            unavailable = nil
+            return
+        }
         guard let runtime = LlamaRuntime.make(home: home, environment: environment) else {
             unavailable = "Asking is not part of this build: the model's helper (\(LlamaRuntime.helperName)) is not beside the program.\n\nSQL and Terminal work without it."
             return
@@ -128,10 +151,13 @@ final class Core {
                 answering = entry.id
                 var packOptions = InstanceOptions()
                 packOptions.extensionDirectory = options.extensionDirectory
-                model.ask.assistant = runtime.assistant
-                model.ask.model = { entry }
-                model.ask.homeDirectory = home
-                if let pack = LlamaRuntime.docsPack(environment: environment) { model.ask.knowledge = KnowledgePack(engine: engine, file: pack, options: packOptions) }
+                let knowledge = LlamaRuntime.docsPack(environment: environment).map { KnowledgePack(engine: engine, file: $0, options: packOptions) }
+                model.forEveryConversation { [home] conversation in
+                    conversation.assistant = runtime.assistant
+                    conversation.model = { entry }
+                    conversation.homeDirectory = home
+                    if let knowledge { conversation.knowledge = knowledge }
+                }
                 Log.line("model: \(entry.name)")
             }
             unavailable = nil
@@ -141,10 +167,10 @@ final class Core {
         changed()
     }
 
-    private static func here(_ text: String) -> String { text.replacingOccurrences(of: "this Mac", with: "this computer").replacingOccurrences(of: "This Mac", with: "This computer") }
+    static func here(_ text: String) -> String { text.replacingOccurrences(of: "this Mac’s", with: "this computer’s").replacingOccurrences(of: "this Mac", with: "this computer").replacingOccurrences(of: "for a Mac ", with: "for a computer ").replacingOccurrences(of: "This Mac", with: "This computer") }
 
     /// The models as the window lists them while none answers, or while one downloads.
-    private func modelsState() -> [[String: Any]]? {
+    func modelsState() -> [[String: Any]]? {
         guard let setup, setup.isLoaded, setup.activeModel == nil || setup.downloading != nil else { return nil }
         return setup.rows.filter { !$0.entry.isImported }.map { row in
             var kind = "none"
@@ -155,24 +181,16 @@ final class Core {
             case .ready: kind = "ready"
             case .failed: kind = "failed"
             }
-            return ["id": row.id, "name": row.entry.name, "summary": row.entry.summary, "facts": row.facts, "origin": row.origin ?? "",
+            return ["id": row.id, "name": row.entry.name, "summary": Core.here(row.entry.summary), "facts": row.facts, "origin": row.origin ?? "",
                     "status": Core.here(row.status), "state": kind, "fraction": row.state.fraction ?? 0, "recommended": row.isRecommended, "fits": row.fits]
         }
     }
 
-    /// The result the conversation's lower part shows: the last one.
-    private var latestBlock: AskDataBlock? {
-        for turn in model.ask.turns.reversed() {
-            if let block = turn.dataBlocks.last { return block }
-        }
-        return nil
-    }
-
     // MARK: the state
 
-    private func key(_ handle: ResultHandle) -> String { String(UInt(bitPattern: ObjectIdentifier(handle).hashValue), radix: 36) }
+    func key(_ handle: ResultHandle) -> String { String(UInt(bitPattern: ObjectIdentifier(handle).hashValue), radix: 36) }
 
-    private func describe(_ slot: ResultSlot) -> [String: Any] {
+    func describe(_ slot: ResultSlot) -> [String: Any] {
         let handle = slot.current
         let columns: [[String: Any]] = handle.columns.enumerated().map { index, column in
             let indicator = slot.sort.indicator(for: index)
@@ -213,43 +231,6 @@ final class Core {
         return state
     }
 
-    private func askState() -> [String: Any] {
-        let conversation = model.ask
-        var state: [String: Any] = ["running": conversation.isRunning, "progress": conversation.isRunning ? (conversation.progressText ?? "Working…") : "",
-                                    "placeholder": "Ask about your data"]
-        if let unavailable { state["unavailable"] = unavailable }
-        if let models = modelsState() { state["models"] = models; state["memory"] = setup.map { Core.here($0.memoryLine) } ?? "" }
-        state["turns"] = conversation.turns.map { turn -> [String: Any] in
-            var blocks: [[String: Any]] = []
-            for block in turn.blocks {
-                switch block {
-                case .prose(let text): blocks.append(["kind": "prose", "text": TypedTables.withAlignedTables(text)])
-                case .data(let data): blocks.append(["kind": "data", "id": data.id, "text": "\(data.id) · \(Words.rows(data.rowCount))\(data.isComplete ? "" : " (the first)")"])
-                case .proposal(let proposal): blocks.append(["kind": "proposal", "text": proposal.sql])
-                }
-            }
-            var footer = ""
-            switch turn.state {
-            case .running: break
-            case .finished: if let seconds = turn.seconds { footer = [turn.model, Words.elapsed(seconds)].compactMap { $0 }.joined(separator: " · ") }
-            case .cancelled: footer = "Stopped."
-            case .failed: footer = turn.failure ?? "This did not work."
-            case .interrupted: footer = "The app ended before the answer was complete."
-            }
-            let steps: [[String: Any]] = turn.steps.filter { $0.kind != .thought }.map { ["title": $0.title, "state": $0.isRunning ? "running" : $0.isError ? "failed" : "done", "sql": $0.sql ?? ""] }
-            return ["id": turn.id.uuidString, "question": turn.question, "state": turn.state.rawValue, "steps": steps, "blocks": blocks, "footer": footer]
-        }
-        if let block = latestBlock, let slot = conversation.slot(for: block.id) {
-            var result = describe(slot)
-            result["id"] = block.id
-            result["title"] = "\(block.id) · \(Words.rows(slot.current.rowCount)) · \(Words.columns(slot.current.columns.count))"
-            result["chart"] = block.chart?.isShown == true
-            result["sql"] = block.sql
-            state["result"] = result
-        }
-        return state
-    }
-
     func state() -> [String: Any] {
         var phase = "closed"
         switch model.phase {
@@ -265,14 +246,16 @@ final class Core {
                 "mode": mode, "switching": machine.isSwitching, "phase": phase, "engine": engine.libraryVersion,
                 "tabs": model.tabs.map { ["id": $0.id.uuidString, "title": $0.title] }, "selected": model.selectedIndex,
                 "tabId": model.selectedTab?.id.uuidString ?? "", "text": model.selectedTab?.text ?? "",
-                "sql": sqlState(), "ask": askState(), "editor": editing.state(hasFormatter: true),
+                "sql": sqlState(), "ask": askState(), "sidebar": sidebarState(), "summary": summaryState(),
+                "editor": editing.state(hasFormatter: true),
                 "terminal": ["running": terminal?.isRunning ?? false, "banner": terminalBanner]]
     }
 
     // MARK: commands
 
     private func slot(of target: String) -> ResultSlot? {
-        if target == "ask" { return latestBlock.flatMap { model.ask.slot(for: $0.id) } }
+        if target.hasPrefix("ask:") { return model.ask.slot(for: String(target.dropFirst(4))) }
+        if target == "summary" { return model.summary.rows }
         return model.selectedTab?.visibleSlot
     }
 
@@ -314,15 +297,18 @@ final class Core {
         case "chart":
             chart(target: text("target"), width: Double(number("width")), height: Double(number("height")),
                   scale: (command["scale"] as? NSNumber)?.doubleValue ?? 1, dark: flag("dark"))
-        case "askChart":
-            if let block = latestBlock { model.ask.setChart(AskChart(spec: block.chart?.spec ?? "auto", isShown: flag("on")), for: block.id) }
-            changed()
         case "ask":
+            // (While a question is being worked on, what is sent waits its turn; Return in the empty field sends what was held.)
             let question = text("text").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !question.isEmpty, unavailable == nil, model.ask.canAsk else { return ["asked": false] }
-            let asked = model.ask.ask(question) != nil
+            guard unavailable == nil, model.ask.assistant != nil else { return ["asked": false] }
+            if question.isEmpty {
+                guard model.ask.queueWaitsForThePerson else { return ["asked": false] }
+                model.ask.sendQueued()
+            } else {
+                model.ask.ask(question)
+            }
             changed()
-            return ["asked": asked]
+            return ["asked": true]
         case "modelDownload": setup?.download(text("id"))
         case "modelPause": setup?.pause(text("id"))
         case "askCancel":
@@ -350,12 +336,13 @@ final class Core {
         case "close":
             close()
         default:
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]
     }
 
-    private func newTab(text: String, title: String?, run: Bool) {
+    func newTab(text: String, title: String?, run: Bool) {
         let tab = model.newTab(text: text, title: title)
         if run {
             let statements = engine.syntax.statements(in: tab.text)
@@ -371,13 +358,17 @@ final class Core {
         guard key(handle) == wanted else { return }
         Task { @MainActor in
             guard let page = try? await handle.page(offset: offset, count: count) else { return }
+            // (In an answer a floating-point number is shown without what binary arithmetic left over; the editor's
+            // grid shows what the engine writes, as DuckDB's own client does.)
+            let rounded: Set<Int> = target.hasPrefix("ask:")
+                ? Set(handle.columns.enumerated().filter { ["DOUBLE", "FLOAT"].contains($0.element.typeName.uppercased()) }.map(\.offset)) : []
             var rows: [[Any]] = []
             for row in 0..<page.rowCount {
                 rows.append((0..<page.columnCount).map { column -> Any in
                     guard var text = page.text(row: row, column: column) else { return NSNull() }
                     // (One line a cell: a value with line breaks is shown on one.)
                     if text.contains("\n") || text.contains("\r") { text = text.replacingOccurrences(of: "\r\n", with: " ⏎ ").replacingOccurrences(of: "\n", with: " ⏎ ").replacingOccurrences(of: "\r", with: " ") }
-                    return text
+                    return rounded.contains(column) ? AskCharts.shownDouble(text) : text
                 })
             }
             emit(["event": "rows", "target": target, "key": wanted, "offset": page.offset, "rows": rows])
@@ -389,9 +380,10 @@ final class Core {
         guard let slot = slot(of: target), width > 40, height > 40 else { return }
         let handle = slot.current
         let wanted = key(handle)
-        let block = target == "ask" ? latestBlock : nil
+        let asked = askBlock(of: target)
+        let block = asked?.block
         let sql = block?.sql ?? model.selectedTab?.text
-        let question = target == "ask" ? model.ask.turns.last?.question : nil
+        let question = asked?.question
         chartNumber += 1
         let file = scratch.appendingPathComponent("chart-\(chartNumber).png")
         Task { @MainActor in
@@ -439,7 +431,7 @@ final class Core {
     // MARK: opening
 
     /// Another window: another one of this program, with the files it is to open.
-    private func launch(with arguments: [String]) {
+    func launch(with arguments: [String]) {
         guard let program = Bundle.main.executableURL else { return }
         let process = Process()
         process.executableURL = program
@@ -448,7 +440,7 @@ final class Core {
     }
 
     /// Files that were opened with the app: dropped on the window, chosen in Open, or named when it was started.
-    private func open(_ urls: [URL]) -> [String: Any] {
+    func open(_ urls: [URL]) -> [String: Any] {
         let plan = OpenPlan(urls)
         for database in plan.databases {
             // A database has a window of its own; a window that has nothing yet becomes that one.
@@ -508,7 +500,7 @@ final class Core {
         return "\"" + argument.replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 
-    private func switchMode(to target: String) {
+    func switchMode(to target: String) {
         guard target != mode, ["ask", "sql", "terminal"].contains(target), !machine.isSwitching else { return }
         let from: WindowMode = mode == "terminal" ? .terminal : .editor
         let to: WindowMode = target == "terminal" ? .terminal : .editor

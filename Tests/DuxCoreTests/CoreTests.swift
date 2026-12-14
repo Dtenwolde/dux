@@ -4,6 +4,7 @@
 import Foundation
 import Testing
 @testable import DuxCore
+import Workbench
 
 nonisolated(unsafe) private var events: [[String: Any]] = []
 
@@ -15,7 +16,8 @@ private enum Fixture {
     static func started() throws -> Core {
         if let core { return core }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let made = try Core(arguments: [], callback: { text in
+        // (As the window does: the app's version among the arguments, for DuckDB's user agent.)
+        let made = try Core(arguments: ["--dux-version=9.8.7"], callback: { text in
             guard let text, let object = try? JSONSerialization.jsonObject(with: Data(String(cString: text).utf8)) as? [String: Any] else { return }
             events.append(object)
         })
@@ -88,6 +90,78 @@ struct CoreTests {
         let page = try #require(events.first { $0["event"] as? String == "rows" })
         #expect(page["offset"] as? Int == 400)
         #expect((page["rows"] as? [[Any]])?.map { $0.map { "\($0)" } } == [["400", "row 400"], ["401", "row 401"], ["402", "row 402"]])
+    }
+
+    /// The window says the app's version when it starts the core, and every database is opened with it: DuckDB's
+    /// user agent ends in the app's name and that version.
+    @Test func theUserAgentCarriesTheAppsVersion() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        try await Fixture.run(core, "PRAGMA user_agent;")
+        let result = try #require(Fixture.sql(core)["result"] as? [String: Any])
+        let key = try #require(result["key"] as? String)
+        events.removeAll()
+        _ = core.call(["cmd": "rows", "target": "sql", "key": key, "offset": 0, "count": 1])
+        try await Fixture.wait("the rows") { events.contains { $0["event"] as? String == "rows" } }
+        let page = try #require(events.first { $0["event"] as? String == "rows" })
+        let agent = (page["rows"] as? [[Any]])?.first?.first.map { "\($0)" } ?? ""
+        #expect(agent.hasPrefix("duckdb/") && agent.hasSuffix(" dux/9.8.7"), "\(agent)")
+    }
+
+    /// The sidebar's tree is the catalog as the core has it: a table that a statement makes appears with its
+    /// columns and their types, the filter narrows it, and a click on the table (the command of it) shows its summary.
+    @Test func theSidebarListsWhatIsThereAndSummarizesATable() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        try await Fixture.run(core, "CREATE OR REPLACE TABLE sidebar_birds AS SELECT i AS id, 'bird ' || i AS name, i * 1.5 AS weight FROM range(40) t(i);")
+        func nodes(_ list: Any?) -> [[String: Any]] {
+            (list as? [[String: Any]] ?? []).flatMap { [$0] + nodes($0["children"]) }
+        }
+        func sidebar() -> [String: Any] { core.state()["sidebar"] as? [String: Any] ?? [:] }
+        func table() -> [String: Any]? { nodes(sidebar()["nodes"]).first { $0["kind"] as? String == "table" && $0["name"] as? String == "sidebar_birds" } }
+        try await Fixture.wait("the table in the sidebar") { table() != nil }
+        let found = try #require(table())
+        let path = try #require(found["path"] as? [String])
+        #expect(path.last == "sidebar_birds" && found["detail"] as? String == "40")
+        #expect(sidebar()["shown"] as? Bool == true && sidebar()["allowed"] as? Bool == true)
+
+        // Opened, it lists its columns with their types.
+        _ = core.call(["cmd": "sidebarExpand", "path": path, "open": true])
+        let columns = (table()?["children"] as? [[String: Any]] ?? []).map { "\($0["name"] as? String ?? "") \($0["detail"] as? String ?? "")" }
+        #expect(columns == ["id BIGINT", "name VARCHAR", "weight DECIMAL(21,1)"] || columns == ["id BIGINT", "name VARCHAR", "weight DOUBLE"], "\(columns)")
+
+        // The filter leaves what matches, and what leads to it.
+        _ = core.call(["cmd": "sidebarFilter", "text": "weigh"])
+        let matched = nodes(sidebar()["nodes"]).filter { $0["kind"] as? String == "column" }.compactMap { $0["name"] as? String }
+        #expect(matched == ["weight"], "\(matched)")
+        _ = core.call(["cmd": "sidebarFilter", "text": ""])
+
+        // A click: the summary of the table, with its columns and, once counted, its rows.
+        _ = core.call(["cmd": "sidebarSelect", "path": path])
+        func summary() -> [String: Any] { core.state()["summary"] as? [String: Any] ?? [:] }
+        try await Fixture.wait("the summary") { (summary()["facts"] as? String ?? "").contains("40 rows") }
+        #expect(summary()["title"] as? String == "main.sidebar_birds" && summary()["selected"] as? Bool == true)
+        #expect((summary()["columns"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["id", "name", "weight"])
+        #expect((summary()["facts"] as? String ?? "").hasPrefix("Table") && (summary()["facts"] as? String ?? "").contains("3 columns"), "\(summary()["facts"] ?? "")")
+        _ = core.call(["cmd": "summaryClose"])
+        #expect(core.state()["summary"] is NSNull)
+
+        // The person hides the sidebar: it stays hidden, and says that it was decided.
+        _ = core.call(["cmd": "sidebarToggle"])
+        #expect(sidebar()["shown"] as? Bool == false && sidebar()["decided"] as? Bool == true)
+        _ = core.call(["cmd": "sidebarToggle"])
+        #expect(sidebar()["shown"] as? Bool == true)
+    }
+
+    /// Before a model is there, Ask says what is missing; the start page's words are the shared ones.
+    @Test func askSaysItsStateAndTheStartPageIsTheSharedOne() async throws {
+        let core = try Fixture.started()
+        let ask = core.state()["ask"] as? [String: Any] ?? [:]
+        #expect(ask["turns"] as? [Any] != nil && ask["running"] as? Bool == false)
+        #expect((ask["conversations"] as? [[String: Any]])?.count == 1)
+        let page = AskOutline.start(hasData: false, sample: nil)
+        #expect(page["heading"] as? String == "Tell me about my data" && page["open"] as? String == "Open…")
+        #expect((page["questions"] as? [String])?.first == "How do I read a CSV file that uses semicolons?")
     }
 
     @Test func aMistakeIsSaidWithItsKind() async throws {
