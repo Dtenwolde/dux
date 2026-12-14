@@ -8,7 +8,7 @@
 # Those parts are marked "NOT RUN" below. docs\WINDOWS.md describes the app, and
 # docs\DEVELOPING.md, "The shared code on Windows", what the shared code does there.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [check|toolchain|engine|llama|docs|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [check|toolchain|engine|llama|docs|demo|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...
 #                                                                      (default: all)
 #
 #   check       says what is on the machine and what is missing; changes nothing
@@ -43,6 +43,10 @@
 #               the documentation's sources at the commit pinned in scripts/build-docs-pack.sh, cut
 #               into passages and indexed by DuckDB's own client, as the Mac build does it. `app`
 #               runs it; `build` uses the pack when it is there
+#   demo        the sample data of Ask's start page ("Try it with the Palmer penguins"), build\demo\penguins: the
+#               two CSV files of the palmerpenguins package at the commit and with the SHA-256 that
+#               scripts/build-demo-data.sh pins (the one place), written as Parquet by DuckDB's own client,
+#               statement for statement as the Mac build writes them. `app` runs it and puts the folder into the app
 #   test        the tests of the targets the program is made of (swift test; set TEST_FILTER
 #               to run fewer)
 #   app         DUX for Windows, the app: the core (`swift build -c release --product DuxCore`),
@@ -946,6 +950,75 @@ CHECKPOINT;
   Say "  -> $pack ($([int]((Get-Item -LiteralPath $pack).Length / 1MB)) MB, DuckDB $version)"
 }
 
+# ---- the sample data of the start page
+# build\demo\penguins: penguins.parquet, penguins_raw.parquet, NOTICE.md and source.json (the URLs, the sums of what
+# they served and of what was made, the DuckDB version), as scripts/build-demo-data.sh makes them on a Mac. What is
+# fetched and what it must be is read from that script (COMMIT=, SUM_PENGUINS=, SUM_RAW=); scripts/build-inputs.lock
+# lists the same two files. The folder is the same for both architectures.
+function Step-Demo {
+  $commit = (PinnedIn 'build-demo-data.sh' 'COMMIT').Trim('"')
+  $sums = [ordered]@{ 'penguins.csv' = (PinnedIn 'build-demo-data.sh' 'SUM_PENGUINS').Trim('"'); 'penguins_raw.csv' = (PinnedIn 'build-demo-data.sh' 'SUM_RAW').Trim('"') }
+  if ($commit -notmatch '^[0-9a-f]{40}$') { Fail "scripts/build-demo-data.sh pins no commit" }
+  $base = "https://raw.githubusercontent.com/allisonhorst/palmerpenguins/$commit/inst/extdata"
+  $out = Join-Path $Root 'build\demo\penguins'
+  $record = Join-Path $out 'source.json'
+  if (Test-Path -LiteralPath $record) {
+    $made = Get-Content -Raw -LiteralPath $record | ConvertFrom-Json
+    $whole = @($made.files | Where-Object { (Test-Path -LiteralPath (Join-Path $out $_.name)) -and (Sha256 (Join-Path $out $_.name)) -eq $_.sha256 }).Count -eq 2
+    if ($made.commit -eq $commit -and $made.duckdb -eq "v$Ver" -and $whole) { Say "build-windows: the sample data of $($commit.Substring(0, 12)), written by DuckDB $Ver, is there"; return }
+  }
+  $work = Join-Path $W 'demo'
+  if (Test-Path -LiteralPath $work) { Remove-Item -Recurse -Force -LiteralPath $work }
+  New-Item -ItemType Directory -Force -Path (Join-Path $work 'out') | Out-Null
+  foreach ($name in $sums.Keys) {
+    $file = Join-Path $Downloads "palmerpenguins-$($commit.Substring(0, 12))-$name"
+    Fetch "$base/$name" $file
+    Check $file $sums[$name] $name
+    Copy-Item -LiteralPath $file -Destination (Join-Path $work $name)
+  }
+  $client = Get-Client (Get-HostArch)
+  # (The client reads no startup file of the account's.)
+  $noInit = Join-Path $work 'no-init.sql'
+  WriteText $noInit ''
+  $in = $work.Replace('\', '/')
+  $sql = @"
+COPY (
+  SELECT * FROM read_csv($(SqlText "$in/penguins.csv"), header = true, nullstr = 'NA',
+    columns = {'species': 'VARCHAR', 'island': 'VARCHAR', 'bill_length_mm': 'DOUBLE', 'bill_depth_mm': 'DOUBLE',
+               'flipper_length_mm': 'INTEGER', 'body_mass_g': 'INTEGER', 'sex': 'VARCHAR', 'year': 'INTEGER'})
+) TO $(SqlText "$in/out/penguins.parquet") (FORMAT parquet, COMPRESSION zstd);
+COPY (
+  SELECT * FROM read_csv($(SqlText "$in/penguins_raw.csv"), header = true, nullstr = 'NA',
+    columns = {'study_name': 'VARCHAR', 'sample_number': 'INTEGER', 'species': 'VARCHAR', 'region': 'VARCHAR', 'island': 'VARCHAR',
+               'stage': 'VARCHAR', 'individual_id': 'VARCHAR', 'clutch_completion': 'VARCHAR', 'date_egg': 'DATE',
+               'culmen_length_mm': 'DOUBLE', 'culmen_depth_mm': 'DOUBLE', 'flipper_length_mm': 'INTEGER', 'body_mass_g': 'INTEGER',
+               'sex': 'VARCHAR', 'delta_15_n': 'DOUBLE', 'delta_13_c': 'DOUBLE', 'comments': 'VARCHAR'})
+) TO $(SqlText "$in/out/penguins_raw.parquet") (FORMAT parquet, COMPRESSION zstd);
+"@
+  $script = Join-Path $work 'demo.sql'
+  WriteText $script $sql
+  Run "writing the sample data" $client @(':memory:', '-init', $noInit, '-bail', '-c', ".read $($script.Replace('\', '/'))")
+  $files = @()
+  foreach ($name in @('penguins.parquet', 'penguins_raw.parquet')) {
+    $made = Join-Path $work "out\$name"
+    $rows = Ask-Client $client @('-noheader', '-list', '-init', $noInit, ':memory:', '-c', "SELECT count(*) FROM $(SqlText $made.Replace('\', '/'))")
+    if ($rows -ne '344') { Fail "$name does not have 344 rows (it has '$rows')" }
+    $files += [ordered]@{ name = $name; rows = 344; bytes = (Get-Item -LiteralPath $made).Length; sha256 = (Sha256 $made) }
+  }
+  Copy-Item -LiteralPath (Join-Path $Root 'ThirdParty\palmerpenguins\NOTICE.md') -Destination (Join-Path $work 'out')
+  $version = Ask-Client $client @('-noheader', '-list', '-init', $noInit, ':memory:', '-c', 'SELECT version()')
+  $source = [ordered]@{
+    name = 'palmerpenguins'; version = '0.1.0'; commit = $commit; licence = 'CC0-1.0'; duckdb = $version
+    sources = @($sums.Keys | ForEach-Object { [ordered]@{ url = "$base/$_"; sha256 = $sums[$_] } })
+    files = $files
+  }
+  WriteText (Join-Path $work 'out\source.json') (($source | ConvertTo-Json -Depth 5) + "`n")
+  if (Test-Path -LiteralPath $out) { Remove-Item -Recurse -Force -LiteralPath $out }
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
+  Move-Item -LiteralPath (Join-Path $work 'out') -Destination $out
+  Say "  -> $out"
+}
+
 function Step-App {
   $arch = Get-Arch
   $dotnet = Find-Dotnet
@@ -979,6 +1052,10 @@ function Step-App {
   Copy-Item -LiteralPath (Join-Path $Root 'Resources\Assistant\duckdb-cheatsheet.md') -Destination (Join-Path $AppDir 'Assistant')
   Step-Docs
   Copy-Item -LiteralPath (Join-Path $Root 'build\knowledge\docs.duckdb') -Destination (Join-Path $AppDir 'Assistant')
+  # The sample data of Ask's start page: where the core looks for it (Demo\penguins beside the program).
+  Step-Demo
+  New-Item -ItemType Directory -Force -Path (Join-Path $AppDir 'Demo') | Out-Null
+  Copy-Item -Recurse -LiteralPath (Join-Path $Root 'build\demo\penguins') -Destination (Join-Path $AppDir 'Demo\penguins')
   $helper = LlamaOut $arch
   if (Test-Path -LiteralPath (Join-Path $helper 'llama-server.exe')) {
     Get-ChildItem -LiteralPath $helper -File | Where-Object { $_.Extension -in @('.exe', '.dll') } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $AppDir }
@@ -1133,6 +1210,7 @@ foreach ($step in $steps) {
     'engine' { Step-Engine }
     'llama' { Step-Llama }
     'docs' { Step-Docs }
+    'demo' { Step-Demo }
     'build' { Step-Build }
     'test' { Step-Test }
     'app' { Step-App }
@@ -1143,6 +1221,6 @@ foreach ($step in $steps) {
     'sign-installer' { Step-SignInstaller }
     'verify-signed' { Step-VerifySigned }
     'all' { Step-Toolchain; Step-Engine; Step-Llama; Step-Build }
-    default { [Console]::Error.WriteLine('usage: build-windows.ps1 [check|toolchain|engine|llama|docs|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...'); exit 2 }
+    default { [Console]::Error.WriteLine('usage: build-windows.ps1 [check|toolchain|engine|llama|docs|demo|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...'); exit 2 }
   }
 }
