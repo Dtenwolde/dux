@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 
 namespace Dux.Updates;
@@ -17,16 +18,18 @@ public enum UpdateChoice { Nothing, Later, Skip, Install }
 public sealed class UpdateDialog
 {
     private enum Stage { Looking, Told, Offer, Fetching, Ready, Failed }
+    private const string Markup = "<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'";
 
     private readonly ContentDialog dialog = new();
     private readonly Updater updater;
     private readonly TextBlock text = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock notesTitle = new() { Text = "Release notes", Margin = new Thickness(0, 14, 0, 6) };
     private readonly TextBlock notes = new() { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-    private readonly Border notesBox = new() { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Padding = new Thickness(0) };
+    // (The two whose colours are the theme's are made from markup: a brush looked up in code stays what it was when the theme changes.)
+    private readonly Border notesBox = (Border)XamlReader.Load(Markup + " CornerRadius='6' BorderThickness='1' Background='{ThemeResource CardBackgroundFillColorDefaultBrush}' BorderBrush='{ThemeResource CardStrokeColorDefaultBrush}' />");
     private readonly ProgressBar bar = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 16, 0, 6), Visibility = Visibility.Collapsed };
     private readonly ProgressRing ring = new() { Width = 20, Height = 20, IsActive = false, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 12, 0) };
-    private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly TextBlock status = (TextBlock)XamlReader.Load(Markup.Replace("<Border", "<TextBlock") + " TextWrapping='Wrap' Visibility='Collapsed' Style='{ThemeResource CaptionTextBlockStyle}' Foreground='{ThemeResource TextFillColorSecondaryBrush}' />");
     private readonly InfoBar problem = new() { Severity = InfoBarSeverity.Error, IsOpen = false, IsClosable = false, Margin = new Thickness(0, 14, 0, 0) };
     private CancellationTokenSource cancel = new();
     private Stage stage;
@@ -37,7 +40,6 @@ public sealed class UpdateDialog
     public string? File { get; private set; }
     public UpdateAnswer? Answer => answer;
 
-    private static Brush Brush(string name) => (Brush)Application.Current.Resources[name];
     private static Style Style(string name) => (Style)Application.Current.Resources[name];
 
     public UpdateDialog(Updater updater, XamlRoot root)
@@ -53,10 +55,6 @@ public sealed class UpdateDialog
         AutomationProperties.SetAutomationId(bar, "Update.Progress");
         AutomationProperties.SetName(bar, "Download");
         notesTitle.Style = Style("BodyStrongTextBlockStyle");
-        status.Style = Style("CaptionTextBlockStyle");
-        status.Foreground = Brush("TextFillColorSecondaryBrush");
-        notesBox.Background = Brush("CardBackgroundFillColorDefaultBrush");
-        notesBox.BorderBrush = Brush("CardStrokeColorDefaultBrush");
         notesBox.Child = new ScrollViewer { MaxHeight = 220, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Disabled, Padding = new Thickness(14, 10, 14, 10), Content = notes };
         var first = new Grid();
         first.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
