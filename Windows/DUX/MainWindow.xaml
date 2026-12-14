@@ -15,11 +15,17 @@
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" Spacing="10">
-        <Image x:Name="TitleIcon" Width="18" Height="18" VerticalAlignment="Center" />
-        <TextBlock x:Name="TitleText" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-        <TextBlock x:Name="SubtitleText" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-      </StackPanel>
+      <!-- Who the window is: the database's name, and where it is (the whole path is the tool tip). 16 from the edge, as everything under it. -->
+      <Grid VerticalAlignment="Center" Margin="16,0,16,0" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Image x:Name="TitleIcon" Width="16" Height="16" VerticalAlignment="Center" />
+        <TextBlock x:Name="TitleText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+        <TextBlock x:Name="SubtitleText" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+      </Grid>
       <SelectorBar x:Name="Modes" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="OnModeSelected" AutomationProperties.Name="Mode">
         <SelectorBarItem x:Name="ModeAsk" Text="Ask" AutomationProperties.AutomationId="Mode.Ask" ToolTipService.ToolTip="Ask (Ctrl+1)" />
         <SelectorBarItem x:Name="ModeSql" Text="SQL" AutomationProperties.AutomationId="Mode.SQL" ToolTipService.ToolTip="SQL (Ctrl+2)" />
@@ -39,42 +45,84 @@
         <Grid.RowDefinitions>
           <!-- The commands are a row at the top, under the tabs, where they cannot be pushed out of sight. -->
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="2*" MinHeight="60" />
-          <RowDefinition Height="3*" MinHeight="60" />
+          <RowDefinition x:Name="EditorRow" Height="240" MinHeight="60" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" MinHeight="60" />
         </Grid.RowDefinitions>
-        <TextBox x:Name="Editor" Grid.Row="1" AcceptsReturn="True" TextWrapping="NoWrap" IsSpellCheckEnabled="False" FontFamily="Cascadia Mono, Consolas" FontSize="14"
-                 BorderThickness="0" CornerRadius="0" Padding="16,12,16,12" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                 PlaceholderText="Write SQL here" TextChanged="OnEditorChanged" PreviewKeyDown="OnEditorKey"
-                 AutomationProperties.AutomationId="Sql.Editor" AutomationProperties.Name="SQL editor" />
-        <Grid Grid.Row="0" Padding="12,6,16,6" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+        <!-- The editor (SqlEditor.cs): the system's text box, with the colours of SQL, line numbers and marks around it. -->
+        <ContentControl x:Name="EditorHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
+        <Grid Grid.Row="0" Padding="16,6,16,6" ColumnSpacing="8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
-          <Button x:Name="RunButton" Style="{StaticResource AccentButtonStyle}" Click="OnRun" AccessKey="R" ToolTipService.ToolTip="Run (Ctrl+Enter)"
+          <!-- Run: the statement the cursor is in, or those the selection touches. While something runs, the same button stops it. -->
+          <Button x:Name="RunButton" Style="{StaticResource AccentButtonStyle}" Click="OnRun" AccessKey="R" ToolTipService.ToolTip="Run the statement the cursor is in, or the selected ones (Ctrl+Enter)"
                   AutomationProperties.AutomationId="Sql.Run" AutomationProperties.Name="Run">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon x:Name="RunIcon" Glyph="&#xE768;" FontSize="14" />
               <TextBlock x:Name="RunText" Text="Run" />
             </StackPanel>
           </Button>
-          <ToggleButton x:Name="SqlChartToggle" Grid.Column="1" Click="OnSqlChartToggled" IsEnabled="False" AccessKey="C" ToolTipService.ToolTip="Show the result as a chart"
+          <Button x:Name="RunAllButton" Grid.Column="1" Click="OnRunAll" AccessKey="A" ToolTipService.ToolTip="Run every statement of the tab, from the top (Ctrl+Shift+Enter)"
+                  AutomationProperties.AutomationId="Sql.RunAll" AutomationProperties.Name="Run All">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon Glyph="&#xEC58;" FontSize="14" />
+              <TextBlock Text="Run All" />
+            </StackPanel>
+          </Button>
+          <DropDownButton x:Name="FormatButton" Grid.Column="2" ToolTipService.ToolTip="Format SQL" AutomationProperties.AutomationId="Sql.Format" AutomationProperties.Name="Format">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon Glyph="&#xE8E4;" FontSize="14" />
+              <TextBlock Text="Format" />
+            </StackPanel>
+            <DropDownButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnFormatMenuOpening">
+                <MenuFlyoutItem Text="Format SQL" Click="OnFormat" KeyboardAcceleratorTextOverride="Ctrl+Shift+F" AutomationProperties.AutomationId="Sql.FormatStatement" />
+                <MenuFlyoutItem Text="Format All SQL" Click="OnFormatAll" KeyboardAcceleratorTextOverride="Shift+Alt+F" AutomationProperties.AutomationId="Sql.FormatAll" />
+                <MenuFlyoutSeparator />
+                <RadioMenuFlyoutItem x:Name="FormatTyping" Text="Format while typing" GroupName="AutoFormat" Tag="asYouType" Click="OnAutoFormat" AutomationProperties.AutomationId="Sql.FormatWhileTyping" />
+                <RadioMenuFlyoutItem x:Name="FormatEnd" Text="Format when a statement ends (;)" GroupName="AutoFormat" Tag="onStatementEnd" Click="OnAutoFormat" AutomationProperties.AutomationId="Sql.FormatAtEnd" />
+                <RadioMenuFlyoutItem x:Name="FormatRun" Text="Format when a statement is run" GroupName="AutoFormat" Tag="onRun" Click="OnAutoFormat" AutomationProperties.AutomationId="Sql.FormatOnRun" />
+                <RadioMenuFlyoutItem x:Name="FormatNever" Text="Format only with Format SQL" GroupName="AutoFormat" Tag="never" Click="OnAutoFormat" AutomationProperties.AutomationId="Sql.FormatNever" />
+                <MenuFlyoutSeparator />
+                <ToggleMenuFlyoutItem x:Name="FormatPasted" Text="Format pasted statements" Click="OnFormatPasted" AutomationProperties.AutomationId="Sql.FormatPasted" />
+                <ToggleMenuFlyoutItem x:Name="ClosePairs" Text="Close brackets and quotes" Click="OnClosePairs" AutomationProperties.AutomationId="Sql.ClosePairs" />
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <ToggleButton x:Name="SqlChartToggle" Grid.Column="3" Click="OnSqlChartToggled" IsEnabled="False" AccessKey="C" ToolTipService.ToolTip="Show the result as a chart"
                         AutomationProperties.AutomationId="Sql.ChartToggle" AutomationProperties.Name="Chart">
+            <ToggleButton.Resources>
+              <!-- (Chosen, it is a pressed button, not an accent one: the accent is Run's.) -->
+              <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorTertiaryBrush" />
+              <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+              <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+              <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+              <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+              <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+              <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="AccentFillColorDefaultBrush" />
+              <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentFillColorDefaultBrush" />
+            </ToggleButton.Resources>
             <StackPanel Orientation="Horizontal" Spacing="8">
               <FontIcon Glyph="&#xE9D2;" FontSize="14" />
               <TextBlock Text="Chart" />
             </StackPanel>
           </ToggleButton>
-          <TextBlock x:Name="SqlStatus" Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          <TextBlock x:Name="SqlStatus" Grid.Column="4" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                      TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Sql.Status" />
         </Grid>
-        <Grid x:Name="SqlResultArea" Grid.Row="2" SizeChanged="OnSqlResultResized" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <!-- Between the editor and its result: a bar that is dragged (Splitter.cs); where it was left is kept. -->
+        <ContentControl x:Name="SplitterHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
+        <Grid x:Name="SqlResultArea" Grid.Row="3" SizeChanged="OnSqlResultResized">
           <ContentControl x:Name="SqlGridHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
           <Image x:Name="SqlChart" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" AutomationProperties.AutomationId="Sql.Chart" />
-          <TextBlock x:Name="SqlMessage" Margin="16,14,16,0" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          <TextBlock x:Name="SqlMessage" Margin="16,12,16,0" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                      AutomationProperties.AutomationId="Sql.Message" />
-          <InfoBar x:Name="SqlError" Severity="Error" IsOpen="False" IsClosable="False" Margin="12,12,12,0" VerticalAlignment="Top" AutomationProperties.AutomationId="Sql.Error" />
+          <InfoBar x:Name="SqlError" Severity="Error" IsOpen="False" IsClosable="False" Margin="16,12,16,0" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="760" AutomationProperties.AutomationId="Sql.Error" />
         </Grid>
       </Grid>
     </Grid>

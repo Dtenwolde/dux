@@ -69,7 +69,10 @@ internal sealed class ResultGrid : UserControl
 {
     private readonly string target;
     private readonly ScrollViewer scroller = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollMode = ScrollMode.Disabled };
-    private readonly Grid header = new() { Height = 32 };
+    // (Brushes come from styles and templates, which follow the theme; one looked up in code is the theme's of that moment.)
+    private readonly Grid header = (Grid)XamlReader.Load("<Grid xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Height='44' BorderThickness='0,0,0,1' BorderBrush='{ThemeResource DividerStrokeColorDefaultBrush}'/>");
+    private static readonly Style Missing = (Style)XamlReader.Load("<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='TextBlock'>" +
+        "<Setter Property='Foreground' Value='{ThemeResource TextFillColorTertiaryBrush}'/></Style>");
     private readonly ListView list = new() { SelectionMode = ListViewSelectionMode.Extended, IsItemClickEnabled = false };
     private RowSource? source;
     private string key = "";
@@ -85,8 +88,6 @@ internal sealed class ResultGrid : UserControl
         var panel = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        header.BorderThickness = new Thickness(0, 0, 0, 1);
-        header.BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
         panel.Children.Add(header);
         Grid.SetRow(list, 1);
         panel.Children.Add(list);
@@ -130,10 +131,10 @@ internal sealed class ResultGrid : UserControl
         key = newKey;
         signature = newSignature;
         fitted = false;
-        widths = columns.Select(c => Math.Min(360, Math.Max(72, c.Text("name").Length * 8.0 + 44))).ToArray();
+        widths = columns.Select(c => Math.Min(360, Math.Max(80, Math.Max(c.Text("name").Length * 8.0, c.Text("type").Length * 6.5) + 52))).ToArray();
         right = columns.Select(c => c.Flag("right")).ToArray();
         BuildHeader(columns);
-        list.ItemTemplate = Template();
+        list.ItemTemplate = RowTemplate();
         var count = described.Number("rowCount");
         source = new RowSource(count, offset => Core.Call("rows", ("target", target), ("key", key), ("offset", offset), ("count", RowSource.PageSize)));
         list.ItemsSource = source;
@@ -155,9 +156,9 @@ internal sealed class ResultGrid : UserControl
             var name = columns[i].Text("name");
             var button = new Button
             {
-                Content = new TextBlock { Text = name + (sort == "ascending" ? "  ↑" : sort == "descending" ? "  ↓" : ""), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                Content = HeaderText(name + (sort == "ascending" ? "  ↑" : sort == "descending" ? "  ↓" : ""), columns[i].Text("type"), right[i]),
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = right[i] ? HorizontalAlignment.Right : HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(8, 0, 8, 0), BorderThickness = new Thickness(0),
+                VerticalAlignment = VerticalAlignment.Stretch, Padding = new Thickness(12, 0, 12, 0), BorderThickness = new Thickness(0),
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), CornerRadius = new CornerRadius(4),
             };
             ToolTipService.SetToolTip(button, name + "  " + columns[i].Text("type") + "\nClick to sort");
@@ -169,15 +170,29 @@ internal sealed class ResultGrid : UserControl
         }
     }
 
-    private DataTemplate Template()
+    /// <summary>A column's name, and under it its type, as the Mac's grid has them.</summary>
+    private static UIElement HeaderText(string name, string type, bool right)
+    {
+        var panel = (StackPanel)XamlReader.Load("<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
+            "<TextBlock FontWeight='SemiBold' TextTrimming='CharacterEllipsis'/>" +
+            "<TextBlock Style='{ThemeResource CaptionTextBlockStyle}' FontSize='11' Foreground='{ThemeResource TextFillColorSecondaryBrush}' TextTrimming='CharacterEllipsis'/></StackPanel>");
+        ((TextBlock)panel.Children[0]).Text = name;
+        ((TextBlock)panel.Children[1]).Text = type;
+        foreach (var child in panel.Children) ((TextBlock)child).HorizontalAlignment = right ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        return panel;
+    }
+
+    private DataTemplate RowTemplate()
     {
         var xaml = new StringBuilder("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Grid Height='28'><Grid.ColumnDefinitions>");
         xaml.Append($"<ColumnDefinition Width='{NumberWidth}'/>");
         foreach (var width in widths) xaml.Append(FormattableString.Invariant($"<ColumnDefinition Width='{width}'/>"));
         xaml.Append("</Grid.ColumnDefinitions>");
-        xaml.Append("<TextBlock Grid.Column='0' VerticalAlignment='Center' HorizontalAlignment='Right' Margin='0,0,10,0' Foreground='{ThemeResource TextFillColorTertiaryBrush}' Style='{ThemeResource CaptionTextBlockStyle}'/>");
+        // (Every other row has a faint band behind it, to follow a row across.)
+        xaml.Append($"<Border Grid.ColumnSpan='{widths.Length + 1}' Background='{{ThemeResource SubtleFillColorTertiaryBrush}}' Visibility='Collapsed'/>");
+        xaml.Append("<TextBlock Grid.Column='0' VerticalAlignment='Center' HorizontalAlignment='Right' Margin='0,0,12,0' Foreground='{ThemeResource TextFillColorSecondaryBrush}' Style='{ThemeResource CaptionTextBlockStyle}'/>");
         for (var i = 0; i < widths.Length; i++)
-            xaml.Append($"<TextBlock Grid.Column='{i + 1}' VerticalAlignment='Center' Margin='8,0,8,0' TextTrimming='CharacterEllipsis' HorizontalAlignment='{(right[i] ? "Right" : "Left")}'/>");
+            xaml.Append($"<TextBlock Grid.Column='{i + 1}' VerticalAlignment='Center' Margin='12,0,12,0' TextTrimming='CharacterEllipsis' HorizontalAlignment='{(right[i] ? "Right" : "Left")}'/>");
         xaml.Append("</Grid></DataTemplate>");
         return (DataTemplate)XamlReader.Load(xaml.ToString());
     }
@@ -185,17 +200,17 @@ internal sealed class ResultGrid : UserControl
     private void Paint(DependencyObject? container, GridRow row)
     {
         if (container is not ListViewItem item || item.ContentTemplateRoot is not Grid grid) return;
-        var dim = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"];
-        var normal = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
-        for (var i = 0; i < grid.Children.Count; i++)
+        if (grid.Children[0] is Border band) band.Visibility = row.Index % 2 == 1 ? Visibility.Visible : Visibility.Collapsed;
+        for (var i = 1; i < grid.Children.Count; i++)
         {
             if (grid.Children[i] is not TextBlock block) continue;
-            if (i == 0) { block.Text = (row.Index + 1).ToString(); continue; }
+            if (i == 1) { block.Text = (row.Index + 1).ToString(); continue; }
             var cells = row.Cells;
-            if (cells == null || i - 1 >= cells.Length) { block.Text = ""; continue; }
-            var value = cells[i - 1];
+            if (cells == null || i - 2 >= cells.Length) { block.Text = ""; continue; }
+            var value = cells[i - 2];
             block.Text = value ?? "NULL";
-            block.Foreground = value == null ? dim : normal;
+            // (A value's text has the list's own colour, which is the theme's; NULL is dimmer.)
+            block.Style = value == null ? Missing : null;
         }
         AutomationProperties.SetName(item, row.Cells == null ? "" : string.Join(" | ", row.Cells.Select(c => c ?? "NULL")));
     }
@@ -226,7 +241,7 @@ internal sealed class ResultGrid : UserControl
         for (var column = 0; column < widths.Length; column++)
         {
             var longest = rows.Count == 0 ? 0 : rows.Max(r => column < r.Length ? (r[column] ?? "NULL").Length : 0);
-            var width = Math.Min(360, Math.Max(widths[column], longest * 7.4 + 24));
+            var width = Math.Min(360, Math.Max(widths[column], longest * 8.4 + 32));
             if (Math.Abs(width - widths[column]) > 1) { widths[column] = width; changed = true; }
         }
         if (changed)
@@ -234,7 +249,7 @@ internal sealed class ResultGrid : UserControl
             header.Width = Total;
             list.Width = Total;
             for (var i = 0; i < widths.Length; i++) header.ColumnDefinitions[i + 1].Width = new GridLength(widths[i]);
-            list.ItemTemplate = Template();
+            list.ItemTemplate = RowTemplate();
             var keep = source;
             list.ItemsSource = null;
             list.ItemsSource = keep;

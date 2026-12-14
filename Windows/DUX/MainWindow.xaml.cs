@@ -26,9 +26,12 @@ public sealed partial class MainWindow : Window
     private readonly ResultGrid sqlGrid = new("sql", "Sql.Grid");
     private readonly ResultGrid askGrid = new("ask", "Ask.Grid");
     private readonly TerminalPane terminal = new();
+    private readonly SqlEditor editor = new();
+    private readonly Splitter splitter = new();
+    private double editorHeight = 240;
     private readonly IntPtr handle;
     private bool rendering, closed, reallyClosing;
-    private string mode = "", tabsShown = "", tabShown = "", sentText = "", turnsShown = "";
+    private string mode = "", tabsShown = "", turnsShown = "";
     private string sqlKey = "", askKey = "", sqlChartFor = "", askChartFor = "";
     private readonly List<KeyboardAccelerator> editorKeys = new();
 
@@ -40,6 +43,11 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBarArea);
         Title = "DUX";
         SqlGridHost.Content = sqlGrid;
+        EditorHost.Content = editor;
+        SplitterHost.Content = splitter;
+        splitter.Moved += by => { editorHeight = Math.Max(60, EditorRow.ActualHeight + by); FitEditor(); };
+        splitter.Settled += () => Core.Call("editorSet", ("editorHeight", (int)EditorRow.ActualHeight));
+        SqlView.SizeChanged += (_, _) => FitEditor();
         AskGridHost.Content = askGrid;
         TerminalHost.Content = terminal;
         Placement.Restore(this, handle);
@@ -48,9 +56,10 @@ public sealed partial class MainWindow : Window
         var picture = Path.Combine(AppContext.BaseDirectory, "Assets", "DUX.png");
         if (File.Exists(picture)) TitleIcon.Source = new BitmapImage(new Uri(picture)); else TitleIcon.Visibility = Visibility.Collapsed;
         AddKeys();
-        Root.Loaded += (_, _) => { PassModesThrough(); Render(); };
+        Root.Loaded += (_, _) => { PassModesThrough(); CaptionButtons(); Render(); };
         Root.SizeChanged += (_, _) => PassModesThrough();
-        Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askChartFor = ""; terminal.Changed(); Render(); };
+        Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askChartFor = ""; terminal.Changed(); CaptionButtons(); Render(); };
+        CaptionButtons();
         AppWindow.Closing += OnClosing;
 
         Core.Event += OnEvent;
@@ -93,6 +102,7 @@ public sealed partial class MainWindow : Window
             Title = state.Text("windowTitle");
             TitleText.Text = state.Text("title");
             SubtitleText.Text = state.Text("subtitle");
+            ToolTipService.SetToolTip(SubtitleText, state.Text("subtitle"));
             ShowMode(state.Text("mode"));
             RenderTabs(state);
             RenderSql(state.Part("sql")!.Value);
@@ -116,11 +126,9 @@ public sealed partial class MainWindow : Window
         // (In the terminal every key but the modes' is the client's.)
         foreach (var key in editorKeys) key.IsEnabled = now != "terminal";
         if (now == "ask") AskInput.Focus(FocusState.Programmatic);
-        else if (now == "sql") Editor.Focus(FocusState.Programmatic);
+        else if (now == "sql") editor.FocusBox();
         else { terminal.Changed(); terminal.Focus(FocusState.Programmatic); }
     }
-
-    private static string Lines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 
     private void RenderTabs(JsonElement state)
     {
@@ -142,18 +150,17 @@ public sealed partial class MainWindow : Window
         var text = state.Text("text");
         var id = state.Text("tabId");
         // The editor's text is the person's; it is replaced when another tab is shown, or when the text was changed behind it (a file opened into the tab).
-        if (id != tabShown || (text != sentText && text != Lines(Editor.Text)))
-        {
-            tabShown = id;
-            sentText = text;
-            Editor.Text = text.Replace("\n", "\r");
-        }
+        editor.Show(id, text);
+        var settings = state.Part("editor")!.Value;
+        editor.Settings(settings);
+        if (settings.Number("editorHeight") > 0 && Math.Abs(settings.Number("editorHeight") - editorHeight) >= 1) { editorHeight = settings.Number("editorHeight"); FitEditor(); }
     }
 
     private void RenderSql(JsonElement sql)
     {
         var running = sql.Flag("running");
         RunText.Text = running ? "Cancel" : "Run";
+        RunAllButton.IsEnabled = !running;
         RunIcon.Glyph = running ? "\uE71A" : "\uE768";
         AutomationProperties.SetName(RunButton, running ? "Cancel" : "Run");
         SqlStatus.Text = sql.Text("status");
@@ -381,24 +388,25 @@ public sealed partial class MainWindow : Window
 
     // MARK: what is done in the window
 
-    private void OnEditorChanged(object sender, TextChangedEventArgs e)
+    // The commands of the editor (SqlEditor.cs has their keys): Run and Run All, Cancel, Format SQL and when it formats by itself.
+    private void OnRun(object sender, RoutedEventArgs e) { if (RunText.Text == "Cancel") Core.Call("cancel"); else editor.Run(false); editor.FocusBox(); }
+    private void OnRunAll(object sender, RoutedEventArgs e) { editor.Run(true); editor.FocusBox(); }
+    private void OnFormat(object sender, RoutedEventArgs e) { editor.Format(false); editor.FocusBox(); }
+    private void OnFormatAll(object sender, RoutedEventArgs e) { editor.Format(true); editor.FocusBox(); }
+    private void OnAutoFormat(object sender, RoutedEventArgs e) { Core.Call("editorSet", ("autoFormat", (string)((FrameworkElement)sender).Tag)); editor.FocusBox(); }
+    private void OnFormatPasted(object sender, RoutedEventArgs e) { Core.Call("editorSet", ("formatOnPaste", FormatPasted.IsChecked)); editor.FocusBox(); }
+    private void OnClosePairs(object sender, RoutedEventArgs e) { Core.Call("editorSet", ("autoClose", ClosePairs.IsChecked)); editor.FocusBox(); }
+
+    private void OnFormatMenuOpening(object sender, object e)
     {
-        if (rendering) return;
-        sentText = Lines(Editor.Text);
-        Core.Call("setText", ("text", sentText));
+        var settings = Core.Call("state").Part("editor")!.Value;
+        var mode = settings.Text("autoFormat");
+        foreach (var item in new[] { FormatTyping, FormatEnd, FormatRun, FormatNever }) item.IsChecked = (string)item.Tag == mode;
+        FormatPasted.IsChecked = settings.Flag("formatOnPaste");
+        ClosePairs.IsChecked = settings.Flag("autoClose");
     }
 
-    private void OnEditorKey(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Enter && InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
-        {
-            e.Handled = true;
-            Core.Call("run");
-        }
-    }
-
-    private void OnRun(object sender, RoutedEventArgs e) => Core.Call("run");
-    private void OnAddTab(TabView sender, object args) { Core.Call("newTab"); Editor.Focus(FocusState.Programmatic); }
+    private void OnAddTab(TabView sender, object args) { Core.Call("newTab"); editor.FocusBox(); }
     private void OnCloseTab(TabView sender, TabViewTabCloseRequestedEventArgs args) => Core.Call("closeTab", ("index", sender.TabItems.IndexOf(args.Tab)));
     private void OnTabSelected(object sender, SelectionChangedEventArgs e) { if (!rendering && Tabs.SelectedIndex >= 0) Core.Call("selectTab", ("index", Tabs.SelectedIndex)); }
 
@@ -477,13 +485,37 @@ public sealed partial class MainWindow : Window
         {
             // Between the panes of the mode: the editor and its result; the question and the conversation's result.
             var focus = FocusManager.GetFocusedElement(Root.XamlRoot);
-            if (mode == "sql") { if (ReferenceEquals(focus, Editor)) sqlGrid.Focus(FocusState.Keyboard); else Editor.Focus(FocusState.Keyboard); }
+            if (mode == "sql") { if (ReferenceEquals(focus, editor.Box)) sqlGrid.Focus(FocusState.Keyboard); else editor.Box.Focus(FocusState.Keyboard); }
             else if (mode == "ask") { if (ReferenceEquals(focus, AskInput)) askGrid.Focus(FocusState.Keyboard); else AskInput.Focus(FocusState.Keyboard); }
         });
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
     }
 
     // MARK: the window itself
+
+    /// <summary>The editor as high as it was left, and never so high that its result has no room.</summary>
+    private void FitEditor()
+    {
+        var room = SqlView.ActualHeight - 150;
+        if (room <= 0) return;
+        EditorRow.Height = new GridLength(Math.Max(60, Math.Min(editorHeight, room * 0.7)));
+    }
+
+    /// <summary>The buttons of the window's corner are drawn by the system, in the colours it is given: the theme's.</summary>
+    private void CaptionButtons()
+    {
+        var dark = Root.ActualTheme == ElementTheme.Dark;
+        var bar = AppWindow.TitleBar;
+        var ink = dark ? Microsoft.UI.Colors.White : Microsoft.UI.Colors.Black;
+        bar.ButtonForegroundColor = ink;
+        bar.ButtonHoverForegroundColor = ink;
+        bar.ButtonPressedForegroundColor = ink;
+        bar.ButtonInactiveForegroundColor = dark ? Windows.UI.Color.FromArgb(255, 0x9A, 0x9A, 0x9A) : Windows.UI.Color.FromArgb(255, 0x6E, 0x6E, 0x6E);
+        bar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        bar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        bar.ButtonHoverBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x26, 255, 255, 255) : Windows.UI.Color.FromArgb(0x1A, 0, 0, 0);
+        bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x1A, 255, 255, 255) : Windows.UI.Color.FromArgb(0x10, 0, 0, 0);
+    }
 
     /// <summary>The mode switch sits in the title bar: clicks on it are its own, not the title bar's.</summary>
     private void PassModesThrough()
