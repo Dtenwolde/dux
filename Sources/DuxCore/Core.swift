@@ -114,6 +114,8 @@ final class Core {
         sidebarTick()
         if stateChanged {
             stateChanged = false
+            // (Foundation on Windows writes the preferences when it is told to, not when the program ends.)
+            Preferences.keep()
             emit(["event": "state"])
         }
         if terminalChanged {
@@ -552,6 +554,7 @@ final class Core {
     private func close() {
         guard !closing else { return }
         closing = true
+        Preferences.keep()
         terminal?.end()
         terminal = nil
         Task { @MainActor in

@@ -206,6 +206,9 @@ enum Preferences {
         if let name = ProcessInfo.processInfo.environment["DUX_SETTINGS"], !name.isEmpty, let other = UserDefaults(suiteName: name) { return other }
         return .standard
     }()
+
+    /// What was set is written to the disk now.
+    static func keep() { _ = store.synchronize() }
 }
 
 /// What fills the braces of the help's pages for Windows (Resources/Help/windows): every figure from the constant
