@@ -57,6 +57,8 @@
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
           <!-- Run: the statement the cursor is in, or those the selection touches. While something runs, the same button stops it. -->
@@ -94,7 +96,25 @@
               </MenuFlyout>
             </DropDownButton.Flyout>
           </DropDownButton>
-          <ToggleButton x:Name="SqlChartToggle" Grid.Column="3" Click="OnSqlChartToggled" IsEnabled="False" AccessKey="C" ToolTipService.ToolTip="Show the result as a chart"
+          <!-- Live Preview: queries are run by themselves while they are typed, and what is wrong is marked before anything is run. -->
+          <ToggleButton x:Name="LiveToggle" Grid.Column="3" Click="OnLivePreview" IsChecked="True" AutomationProperties.AutomationId="Sql.LivePreview" AutomationProperties.Name="Live Preview">
+            <ToggleButton.Resources>
+              <!-- (Chosen, it is a pressed button, not an accent one: the accent is Run's.) -->
+              <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorTertiaryBrush" />
+              <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+              <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+              <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+              <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+              <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+              <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="AccentFillColorDefaultBrush" />
+              <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="AccentFillColorDefaultBrush" />
+            </ToggleButton.Resources>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <FontIcon Glyph="&#xE945;" FontSize="14" />
+              <TextBlock Text="Live" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton x:Name="SqlChartToggle" Grid.Column="4" Click="OnSqlChartToggled" IsEnabled="False" AccessKey="C" ToolTipService.ToolTip="Show the result as a chart"
                         AutomationProperties.AutomationId="Sql.ChartToggle" AutomationProperties.Name="Chart">
             <ToggleButton.Resources>
               <!-- (Chosen, it is a pressed button, not an accent one: the accent is Run's.) -->
@@ -112,7 +132,8 @@
               <TextBlock Text="Chart" />
             </StackPanel>
           </ToggleButton>
-          <TextBlock x:Name="SqlStatus" Grid.Column="4" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          <Button x:Name="RunPendingButton" Grid.Column="5" Click="OnRunPending" Visibility="Collapsed" AutomationProperties.AutomationId="Sql.RunPending" />
+          <TextBlock x:Name="SqlStatus" Grid.Column="6" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                      TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Sql.Status" />
         </Grid>
         <!-- Between the editor and its result: a bar that is dragged (Splitter.cs); where it was left is kept. -->

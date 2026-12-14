@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly IntPtr handle;
     private bool rendering, closed, reallyClosing;
     private string mode = "", tabsShown = "", turnsShown = "";
-    private string sqlKey = "", askKey = "", sqlChartFor = "", askChartFor = "";
+    private string sqlKey = "", askKey = "", sqlChartFor = "", askChartFor = "", textId = "";
     private readonly List<KeyboardAccelerator> editorKeys = new();
 
     public MainWindow(string[] arguments)
@@ -85,6 +85,7 @@ public sealed partial class MainWindow : Window
         switch (e.Text("event"))
         {
             case "state": Render(); break;
+            case "editor": editor.Assist(); break;
             case "rows": (e.Text("target") == "ask" ? askGrid : sqlGrid).Rows(e); break;
             case "chart": ShowChart(e); break;
             case "terminal": terminal.Changed(); break;
@@ -95,7 +96,8 @@ public sealed partial class MainWindow : Window
     private void Render()
     {
         if (closed || Root.XamlRoot == null) return;
-        var state = Core.Call("state");
+        // (The text comes with the state only when it is not the one the editor has: another tab, a file opened into this one.)
+        var state = Core.Call("state", ("textHave", textId));
         rendering = true;
         try
         {
@@ -147,10 +149,9 @@ public sealed partial class MainWindow : Window
         }
         var selected = state.Number("selected");
         if (Tabs.SelectedIndex != selected && selected < Tabs.TabItems.Count) Tabs.SelectedIndex = selected;
-        var text = state.Text("text");
-        var id = state.Text("tabId");
         // The editor's text is the person's; it is replaced when another tab is shown, or when the text was changed behind it (a file opened into the tab).
-        editor.Show(id, text);
+        if (state.Part("text") != null) editor.Show(state.Text("tabId"), state.Text("text"));
+        textId = state.Text("textId");
         var settings = state.Part("editor")!.Value;
         editor.Settings(settings);
         if (settings.Number("editorHeight") > 0 && Math.Abs(settings.Number("editorHeight") - editorHeight) >= 1) { editorHeight = settings.Number("editorHeight"); FitEditor(); }
@@ -164,6 +165,15 @@ public sealed partial class MainWindow : Window
         RunIcon.Glyph = running ? "\uE71A" : "\uE768";
         AutomationProperties.SetName(RunButton, running ? "Cancel" : "Run");
         SqlStatus.Text = sql.Text("status");
+        // Statements above the one that is previewed have not been run: a button runs them.
+        var pending = running ? "" : sql.Text("pendingRun");
+        RunPendingButton.Content = pending;
+        RunPendingButton.Visibility = pending.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var live = Core.Call("state").Part("editor")!.Value.Flag("livePreview");
+        if (LiveToggle.IsChecked != live) LiveToggle.IsChecked = live;
+        ToolTipService.SetToolTip(LiveToggle, live ? "Live Preview is on: queries are previewed as you type" : "Live Preview is off: queries run with Ctrl+Enter only");
+        // (While a newer text is previewed, or it is wrong, the last result stays, dimmed.)
+        sqlGrid.Opacity = sql.Flag("dimmed") ? 0.55 : 1;
         var body = sql.Text("body");
         var result = body == "grid" ? sql.Part("result") : null;
         sqlGrid.Show(result);
@@ -391,6 +401,8 @@ public sealed partial class MainWindow : Window
     // The commands of the editor (SqlEditor.cs has their keys): Run and Run All, Cancel, Format SQL and when it formats by itself.
     private void OnRun(object sender, RoutedEventArgs e) { if (RunText.Text == "Cancel") Core.Call("cancel"); else editor.Run(false); editor.FocusBox(); }
     private void OnRunAll(object sender, RoutedEventArgs e) { editor.Run(true); editor.FocusBox(); }
+    private void OnRunPending(object sender, RoutedEventArgs e) { Core.Call("runPending"); editor.FocusBox(); }
+    private void OnLivePreview(object sender, RoutedEventArgs e) { Core.Call("editorSet", ("livePreview", LiveToggle.IsChecked == true)); editor.FocusBox(); }
     private void OnFormat(object sender, RoutedEventArgs e) { editor.Format(false); editor.FocusBox(); }
     private void OnFormatAll(object sender, RoutedEventArgs e) { editor.Format(true); editor.FocusBox(); }
     private void OnAutoFormat(object sender, RoutedEventArgs e) { Core.Call("editorSet", ("autoFormat", (string)((FrameworkElement)sender).Tag)); editor.FocusBox(); }

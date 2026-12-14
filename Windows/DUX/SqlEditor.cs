@@ -4,7 +4,8 @@
 // the colours of their tokens, exactly where the box has them (it is asked where each line stands); beside them
 // the line numbers, the marks of statements that were run, the line the cursor is in, and the place of an error.
 // What a key means beyond typing (the indent of a new line, a bracket's partner, formatting) is the core's
-// answer (Sources/DuxCore/Editing.swift), which has the Mac editor's rules.
+// answer (Sources/DuxCore/Editing.swift), which has the Mac editor's rules. So are the list of suggestions, the
+// signature of a call, what a name is, and the errors of the live preview (drawn by EditorPopups.cs and here).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -21,6 +22,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI;
@@ -35,9 +37,21 @@ internal sealed class SqlEditor : UserControl
     private readonly Grid area = new();
     private readonly Rectangle lineBand = new(), statementBar = new() { RadiusX = 1.25, RadiusY = 1.25, Width = 2.5 };
     private readonly Rectangle bracketA = new(), bracketB = new();
-    private readonly Polyline squiggle = new() { StrokeThickness = 1.1 };
-    private readonly Border errorNote = new() { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Visibility = Visibility.Collapsed };
-    private readonly TextBlock errorText = new() { TextTrimming = TextTrimming.CharacterEllipsis };
+    // A run's error and the live preview's: each a wavy line under its place and DuckDB's words beside the line.
+    private sealed class ErrorVisual
+    {
+        public readonly Polyline Squiggle = new() { StrokeThickness = 1.1, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        public readonly Border Note = new() { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Visibility = Visibility.Collapsed };
+        public readonly TextBlock Text = new() { TextTrimming = TextTrimming.CharacterEllipsis };
+    }
+    private readonly ErrorVisual[] errors = { new(), new() };
+    private readonly EditorPopups popups;
+    private readonly DispatcherTimer rest = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private readonly Dictionary<int, double> lineTops = new();
+    private double lineStep;
+    private int pointerAt = -1;
+    private bool cardFromPointer;
+    private (int Start, int Length)? applying;
     private readonly TextBlock paintSummary = new() { Opacity = 0, Width = 1, Height = 1, IsHitTestVisible = false };
     private readonly TextBlock markSummary = new() { Opacity = 0, Width = 1, Height = 1, IsHitTestVisible = false };
     private readonly FindBar find;
@@ -55,7 +69,7 @@ internal sealed class SqlEditor : UserControl
     private Brush[] roleBrushes = Array.Empty<Brush>();
     private Brush foreground = new SolidColorBrush(Colors.Black), errorBrush = new SolidColorBrush(Colors.Red), dimBrush = new SolidColorBrush(Colors.Gray);
     private Color keywordColor, foregroundColor, errorColor;
-    private Brush selectedBrush = new SolidColorBrush(Colors.White);
+    private Brush selectedBrush = new SolidColorBrush(Colors.White), neededBrush = new SolidColorBrush(Colors.Blue);
     private readonly Dictionary<int, LineVisual> lines = new();
     private readonly Dictionary<int, TextBlock> numbers = new();
     private readonly List<FrameworkElement> marks = new();
@@ -101,12 +115,13 @@ internal sealed class SqlEditor : UserControl
         foreach (var shape in new FrameworkElement[] { lineBand, bracketA, bracketB }) { shape.Visibility = Visibility.Collapsed; under.Children.Add(shape); }
         under.IsHitTestVisible = false;
         // (Only the error's note takes the pointer, for its tool tip; the letters painted here let it through to the box.)
-        squiggle.IsHitTestVisible = false;
-        squiggle.Visibility = Visibility.Collapsed;
-        errorNote.Child = errorText;
-        AutomationProperties.SetAutomationId(errorText, "Sql.EditorError");
-        over.Children.Add(squiggle);
-        over.Children.Add(errorNote);
+        for (var i = 0; i < errors.Length; i++)
+        {
+            errors[i].Note.Child = errors[i].Text;
+            AutomationProperties.SetAutomationId(errors[i].Text, i == 0 ? "Sql.EditorError" : "Sql.EditorError2");
+            over.Children.Add(errors[i].Squiggle);
+            over.Children.Add(errors[i].Note);
+        }
         AutomationProperties.SetAutomationId(paintSummary, "Sql.EditorPaint");
         AutomationProperties.SetAutomationId(markSummary, "Sql.RunMarks");
         gutter.Children.Add(statementBar);
@@ -117,6 +132,12 @@ internal sealed class SqlEditor : UserControl
         area.Children.Add(Box);
         area.Children.Add(over);
         area.Children.Add(find);
+        popups = new EditorPopups(area, this, Box);
+        popups.Accepted += index =>
+        {
+            if (Core.Call("completionAccept", Selection().Append(("index", (object?)index)).ToArray()).Part("edit") is JsonElement edit) Apply(edit, "command", "");
+            FocusBox();
+        };
         area.SizeChanged += (_, e) =>
         {
             area.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
@@ -144,7 +165,26 @@ internal sealed class SqlEditor : UserControl
         Box.TextCompositionEnded += (_, _) => composing = false;
         Box.Paste += OnPaste;
         Box.GotFocus += (_, _) => Queue();
-        Box.LostFocus += (_, _) => Queue();
+        Box.LostFocus += (_, _) =>
+        {
+            // The list and the card are for whoever is typing here.
+            if (popups.ListOpen || popups.CardOpen) { Core.Call("blur"); popups.CloseList(); popups.CloseCard(); }
+            Queue();
+        };
+        // The pointer at rest on a name: what the name is.
+        rest.Tick += (_, _) =>
+        {
+            rest.Stop();
+            if (pointerAt < 0 || popups.ListOpen) return;
+            if (Core.Call("hoverSubject", ("at", pointerAt)).Part("start") == null) return;
+            if (Core.Call("hover", ("at", pointerAt), ("asked", false)).Flag("shown")) cardFromPointer = true;
+        };
+        Box.PointerMoved += (_, e) => PointerAt(e.GetCurrentPoint(area).Position);
+        Box.PointerExited += (_, _) => PointerAt(null);
+        // A file dropped into the text writes its path, the way the statement there needs it.
+        Box.AllowDrop = true;
+        Box.AddHandler(UIElement.DragOverEvent, new DragEventHandler(OnDragOver), true);
+        Box.AddHandler(UIElement.DropEvent, new DragEventHandler(OnDrop), true);
         ActualThemeChanged += (_, _) => Theme();
     }
 
@@ -214,9 +254,16 @@ internal sealed class SqlEditor : UserControl
         lineBand.Fill = Tint(foregroundColor, dark ? 0.07 : 0.05);
         bracketA.Fill = bracketB.Fill = Tint(foregroundColor, dark ? 0.22 : 0.14);
         statementBar.Fill = Tint(keywordColor, dark ? 0.75 : 0.6);
-        squiggle.Stroke = errorBrush;
-        errorText.Foreground = errorBrush;
-        errorNote.Background = highContrast ? null : Tint(errorColor, dark ? 0.16 : 0.10);
+        foreach (var error in errors)
+        {
+            error.Squiggle.Stroke = errorBrush;
+            error.Text.Foreground = errorBrush;
+            error.Note.Background = highContrast ? null : Tint(errorColor, dark ? 0.16 : 0.10);
+        }
+        popups.Font = Mono;
+        popups.RoleBrushes = roleBrushes;
+        popups.Foreground = foreground;
+        neededBrush = new SolidColorBrush(keywordColor);
         ClearVisuals();
         Queue();
     }
@@ -240,7 +287,7 @@ internal sealed class SqlEditor : UserControl
         {
             if (size > 0) fontSize = size;
             Box.FontSize = fontSize;
-            errorText.FontSize = Math.Max(10, fontSize - 2);
+            foreach (var error in errors) error.Text.FontSize = Math.Max(10, fontSize - 2);
             ownAdvance = 0;
             top0 = double.NaN;
             lineHeight = 0;
@@ -286,8 +333,22 @@ internal sealed class SqlEditor : UserControl
         var now = args.NewText;
         if (now.Length != text.Length - length + 1 || start >= now.Length) return;
         var typed = now[start];
-        if ("()[]{}'\"".IndexOf(typed) < 0) return;
+        var ends = popups.ListOpen && length == 0 && ".,( ".IndexOf(typed) >= 0;
+        if ("()[]{}'\"".IndexOf(typed) < 0 && !ends) return;
         if (string.CompareOrdinal(now, 0, text, 0, start) != 0 || string.CompareOrdinal(now, start + 1, text, start + length, text.Length - start - length) != 0) return;
+        if (ends && Core.Call("commit", ("typed", typed.ToString()), ("start", start), ("length", length)) is var commit && commit.Part("edit") is JsonElement taken)
+        {
+            // A row of the list was chosen with the arrows: the character that ends the word takes it first.
+            args.Cancel = true;
+            var skip = commit.Flag("skip");
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                Apply(taken, "command", "");
+                if (!skip) Insert(typed.ToString());
+            });
+            return;
+        }
+        if ("()[]{}'\"".IndexOf(typed) < 0) return;
         var answer = Core.Call("pair", ("typed", typed.ToString()), ("start", start), ("length", length));
         if (answer.Part("edit") is not JsonElement edit) return;
         args.Cancel = true;
@@ -321,9 +382,11 @@ internal sealed class SqlEditor : UserControl
         var how = origin.Length > 0 ? origin : composing ? "formatter" : undoKey || Box.CanRedo ? "undone" : "";
         undoKey = false;
         var called = Stopwatch.GetTimestamp();
-        var answer = Core.Call("edit", ("at", same), ("removed", removed), ("inserted", inserted), ("size", now.Length), ("start", Box.SelectionStart), ("length", Box.SelectionLength), ("origin", how), ("typed", typedNow));
+        // (Where the cursor is after it: a change of the editor's own says so itself, the box's moves only afterwards.)
+        int selStart = applying?.Start ?? Box.SelectionStart, selLength = applying?.Length ?? Box.SelectionLength;
+        var answer = Core.Call("edit", ("at", same), ("removed", removed), ("inserted", inserted), ("size", now.Length), ("start", selStart), ("length", selLength), ("origin", how), ("typed", typedNow));
         if (answer.Part("resend") != null)
-            answer = Core.Call("edit", ("text", now), ("start", Box.SelectionStart), ("length", Box.SelectionLength), ("origin", how), ("typed", typedNow));
+            answer = Core.Call("edit", ("text", now), ("start", selStart), ("length", selLength), ("origin", how), ("typed", typedNow));
         coreTook = (Stopwatch.GetTimestamp() - called) * 1000.0 / Stopwatch.Frequency;
         handlerTook = (Stopwatch.GetTimestamp() - changedAt) * 1000.0 / Stopwatch.Frequency;
         if (answer.Part("edit") is JsonElement edit) DispatcherQueue.TryEnqueue(() => { if (Box.Text == now) Apply(edit, "formatter", ""); });
@@ -339,6 +402,7 @@ internal sealed class SqlEditor : UserControl
         if (start < 0 || start + length > text.Length) return;
         origin = how;
         typedNow = typed;
+        applying = (Math.Min(edit.Number("selStart"), text.Length - length + replacement.Length), edit.Number("selLength"));
         try
         {
             if (length > 0 || replacement.Length > 0)
@@ -348,7 +412,24 @@ internal sealed class SqlEditor : UserControl
             }
             Box.Select(Math.Min(edit.Number("selStart"), Box.Text.Length), edit.Number("selLength"));
         }
-        finally { origin = ""; typedNow = ""; }
+        finally { origin = ""; typedNow = ""; applying = null; }
+        Queue();
+    }
+
+    /// <summary>A character put where the cursor is, as if it had been typed.</summary>
+    private void Insert(string typed)
+    {
+        var at = Box.SelectionStart;
+        origin = "typed";
+        typedNow = typed;
+        applying = (at + typed.Length, 0);
+        try
+        {
+            Box.Select(at, Box.SelectionLength);
+            Box.SelectedText = typed;
+            Box.Select(at + typed.Length, 0);
+        }
+        finally { origin = ""; typedNow = ""; applying = null; }
         Queue();
     }
 
@@ -381,8 +462,40 @@ internal sealed class SqlEditor : UserControl
         if (composing) return;
         bool control = Down(VirtualKey.Control), shift = Down(VirtualKey.Shift), alt = Down(VirtualKey.Menu);
         if (control && alt) return;         // AltGr: a character
+        // While the list of suggestions is open, the arrows, Tab, Return and Esc are its keys.
+        if (popups.ListOpen && !control && !alt && !shift)
+        {
+            var key = e.Key switch
+            {
+                VirtualKey.Up => "up", VirtualKey.Down => "down", VirtualKey.PageUp => "pageUp", VirtualKey.PageDown => "pageDown",
+                VirtualKey.Tab => "accept", VirtualKey.Enter => "acceptWithReturn", VirtualKey.Escape => "dismiss", _ => "",
+            };
+            if (key.Length > 0)
+            {
+                var answer = Core.Call("completionKey", Selection().Append(("key", (object?)key)).ToArray());
+                if (answer.Part("edit") is JsonElement taken) Apply(taken, "command", "");
+                if (answer.Flag("handled")) { e.Handled = true; Assist(); return; }
+                Assist();
+            }
+        }
+        if (popups.CardOpen && cardFromPointer && e.Key != VirtualKey.Control && e.Key != VirtualKey.Shift && e.Key != VirtualKey.Menu) HideCard();
         switch (e.Key)
         {
+            case VirtualKey.Space when control && !shift: e.Handled = true; Core.Call("completionToggle", Selection()); Assist(); break;
+            case VirtualKey.Enter when alt && !shift: case (VirtualKey)190 when control && !shift: e.Handled = true; ApplyFix(); break;      // Alt+Enter, Ctrl+.
+            case VirtualKey.F1 when !control && !alt: e.Handled = true; rest.Stop(); cardFromPointer = false; Core.Call("hover", ("at", Box.SelectionStart), ("asked", true)); break;
+            case VirtualKey.F2 when !control && !alt: e.Handled = true; Rename(); break;
+            case VirtualKey.F12 when !control && !alt: e.Handled = true; Go(Core.Call("definition", Selection()), select: true); break;
+            case (VirtualKey)220 when control && shift: e.Handled = true; Go(Core.Call("bracket", Selection()), select: false); break;    // Ctrl+Shift+\
+            case VirtualKey.Right when alt && shift: case VirtualKey.Left when alt && shift:
+                e.Handled = true;
+                if (Core.Call("expand", Selection().Append(("shrink", (object?)(e.Key == VirtualKey.Left))).ToArray()) is var wider && wider.Part("start") != null) Box.Select(wider.Number("start"), wider.Number("length"));
+                break;
+            case VirtualKey.Down when alt && shift: case VirtualKey.Up when alt && shift:
+                e.Handled = true;
+                Core.Call("signatureCycle", ("forward", e.Key == VirtualKey.Down));
+                break;
+            case VirtualKey.Escape when !find.IsOpen && popups.CardOpen && Core.Call("escape").Flag("handled"): e.Handled = true; Assist(); break;
             case VirtualKey.Enter when control: e.Handled = true; Run(shift); break;
             case VirtualKey.F5 when !control && !alt: e.Handled = true; Run(shift); break;
             case VirtualKey.Enter when !alt && !shift: e.Handled = KeyEdit("newline"); break;
@@ -429,6 +542,127 @@ internal sealed class SqlEditor : UserControl
     {
         var answer = Core.Call("format", ("all", all), ("start", Box.SelectionStart), ("length", Box.SelectionLength));
         if (answer.Part("edit") is JsonElement edit) { Apply(edit, "command", ""); Reveal(Box.SelectionStart); }
+    }
+
+    /// <summary>The fix DuckDB proposes for the error on the cursor's line ("Did you mean ...").</summary>
+    public void ApplyFix()
+    {
+        if (Core.Call("fix", Selection().Append(("apply", (object?)true)).ToArray()).Part("edit") is JsonElement edit) Apply(edit, "command", "");
+    }
+
+    /// <summary>To a place the core names: where a name is defined (selected), a bracket's partner.</summary>
+    private void Go(JsonElement place, bool select)
+    {
+        if (select && place.Part("start") != null) { Box.Select(place.Number("start"), place.Number("length")); Reveal(place.Number("start")); }
+        else if (!select && place.Part("at") != null) { Box.Select(place.Number("at"), 0); Reveal(place.Number("at")); }
+    }
+
+    /// <summary>Rename: asks for the new name of the CTE or alias under the cursor, and writes it everywhere in the statement.</summary>
+    public async void Rename()
+    {
+        var old = Core.Call("renameName", Selection()).Text("name");
+        if (old.Length == 0 || XamlRoot == null) return;
+        int start = Box.SelectionStart, length = Box.SelectionLength;
+        var name = new TextBox { Text = old, FontFamily = Mono };
+        AutomationProperties.SetAutomationId(name, "Sql.RenameName");
+        AutomationProperties.SetName(name, "New name");
+        name.SelectAll();
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = $"Rename \u201C{old}\u201D", Content = name, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+        };
+        var chosen = await dialog.ShowAsync();
+        FocusBox();
+        if (chosen != ContentDialogResult.Primary || name.Text.Trim().Length == 0 || name.Text == old) return;
+        if (Core.Call("rename", ("start", start), ("length", length), ("name", name.Text.Trim())).Part("edit") is JsonElement edit) Apply(edit, "command", "");
+    }
+
+    // MARK: the list of suggestions, the signature, the card
+
+    /// <summary>The core says that the list, the signature or the card changed.</summary>
+    public void Assist()
+    {
+        popups.FontSize = fontSize;
+        popups.Advance = ownAdvance > 0 ? ownAdvance : fontSize * 0.55;
+        popups.Show(Core.Call("editorAssist"));
+        if (!popups.CardOpen || popups.CardIsSignature) cardFromPointer = false;
+        PlacePopups();
+    }
+
+    private void HideCard()
+    {
+        cardFromPointer = false;
+        rest.Stop();
+        Core.Call("hoverHide");
+        Assist();
+    }
+
+    private void PlacePopups()
+    {
+        if (!popups.ListOpen && !popups.CardOpen) return;
+        popups.Place(index =>
+        {
+            if (index < 0 || index > text.Length || !lineTops.ContainsKey(LineOf(index))) return null;
+            var rect = Place(index);
+            if (rect.Y + rect.Height < 0 || rect.Y > area.ActualHeight || rect.X < -4 || rect.X > area.ActualWidth) return null;
+            return new Rect(rect.X, rect.Y, 0, lineStep > 4 ? lineStep : rect.Height);
+        }, area);
+    }
+
+    /// <summary>The character under a point of the editor's area; -1: none (beside the text, below it).</summary>
+    private int CharacterAt(Point point)
+    {
+        foreach (var (line, top) in lineTops)
+        {
+            if (point.Y < top || point.Y >= top + lineStep) continue;
+            int start = starts[line], end = LineEnd(line);
+            if (end <= start || point.X < Place(start).X || point.X > Place(end - 1, true).X) return -1;
+            int low = start, high = end - 1;
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (Place(middle, true).X < point.X) low = middle + 1; else high = middle;
+            }
+            return low;
+        }
+        return -1;
+    }
+
+    /// <summary>The pointer is over the text (or left it): a card it brought goes when it leaves the name, and one may come where it rests.</summary>
+    private void PointerAt(Point? point)
+    {
+        var at = point is Point p && text.Length > 0 ? CharacterAt(p) : -1;
+        if (at == pointerAt) return;
+        pointerAt = at;
+        rest.Stop();
+        if (popups.CardOpen && cardFromPointer && (at < popups.CardRange.Start || at >= popups.CardRange.Start + popups.CardRange.Length)) HideCard();
+        if (at >= 0 && !(popups.CardOpen && cardFromPointer)) rest.Start();
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = "Write the path here";
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.Handled = true;
+        var point = e.GetPosition(area);
+        var items = await e.DataView.GetStorageItemsAsync();
+        if (items.Count == 0) return;
+        // Where the pointer is: the character there, or the end of its line, or the end of the text.
+        var at = CharacterAt(point);
+        if (at < 0)
+        {
+            at = text.Length;
+            foreach (var (line, top) in lineTops) if (point.Y >= top && point.Y < top + lineStep) at = point.X < Place(starts[line]).X ? starts[line] : LineEnd(line);
+        }
+        if (Core.Call("drop", ("paths", items.Select(i => i.Path).ToArray()), ("at", at)).Part("edit") is JsonElement edit) Apply(edit, "command", "");
+        FocusBox();
     }
 
     public void FocusBox() => Box.Focus(FocusState.Programmatic);
@@ -537,7 +771,9 @@ internal sealed class SqlEditor : UserControl
         var caretLine = LineOf(Math.Min(selStart, text.Length));
         var focused = Box.FocusState != FocusState.Unfocused;
         var seen = new HashSet<int>();
-        var tops = new Dictionary<int, double>();
+        var tops = lineTops;
+        tops.Clear();
+        lineStep = height;
         var run = 0;
         var counts = new int[6];
         for (var line = topLine; line <= lastLine; line++)
@@ -613,40 +849,49 @@ internal sealed class SqlEditor : UserControl
         marks.Clear();
         var said = new StringBuilder();
         var list = view.Part("marks")!.Value.EnumerateArray().Select(v => v.GetInt32()).ToArray();
-        for (var i = 0; i + 1 < list.Length; i += 2)
+        for (var i = 0; i + 2 < list.Length; i += 3)
         {
             var line = LineOf(list[i]);
-            said.Append(line + 1).Append(list[i + 1] == 1 ? ":run " : ":not run ");
-            if (tops.TryGetValue(line, out var y) && seen.Contains(line)) Mark(y, height, list[i + 1] == 1);
+            said.Append(line + 1).Append(list[i + 1] == 1 ? ":run " : list[i + 2] == 1 ? ":needed " : ":not run ");
+            if (tops.TryGetValue(line, out var y) && seen.Contains(line)) Mark(y, height, list[i + 1] == 1, list[i + 2] == 1);
         }
         markSummary.Text = said.ToString().Trim();
 
-        // The error: a wavy line under its place, and what DuckDB says beside the line.
-        if (view.Part("error") is JsonElement error && tops.TryGetValue(LineOf(error.Number("start")), out var errorTop))
+        // The errors (a run's, the live preview's): a wavy line under each place, and what DuckDB says beside the line.
+        var shown = view.Part("errors")?.EnumerateArray().ToList() ?? new List<JsonElement>();
+        for (var i = 0; i < errors.Length; i++)
         {
-            int start = error.Number("start"), length = error.Number("length");
-            var line = LineOf(start);
-            if (length == 0 && start > starts[line]) { start -= 1; length = 1; }
-            double left = Place(start).X, right = length > 0 ? Place(start + length - 1, true).X : left + ownAdvance;
-            var points = new PointCollection();
-            var up = true;
-            for (var x = left; x <= right + 0.1; x += 2) { points.Add(new Point(x, errorTop + height - 1.5 + (up ? -1.5 : 1.5))); up = !up; }
-            squiggle.Points = points;
-            squiggle.Visibility = Visibility.Visible;
-            errorText.Text = error.Text("beside");
-            ToolTipService.SetToolTip(errorNote, error.Text("message"));
-            var lineRight = LineEnd(line) > starts[line] ? Place(LineEnd(line) - 1, true).X : Place(starts[line]).X;
-            var room = area.ActualWidth - lineRight - 18 - 16;
-            errorNote.Visibility = Visibility.Visible;
-            if (room >= 90) { errorNote.MaxWidth = room; Canvas.SetLeft(errorNote, lineRight + 18); Canvas.SetTop(errorNote, errorTop); }
-            else
+            var visual = errors[i];
+            if (i < shown.Count && tops.TryGetValue(LineOf(shown[i].Number("start")), out var errorTop))
             {
-                errorNote.MaxWidth = Math.Max(90, area.ActualWidth - 32);
-                errorNote.Measure(new Size(errorNote.MaxWidth, double.PositiveInfinity));
-                Canvas.SetLeft(errorNote, Math.Max(8, area.ActualWidth - 16 - errorNote.DesiredSize.Width)); Canvas.SetTop(errorNote, errorTop + height);
+                var error = shown[i];
+                int start = error.Number("start"), length = error.Number("length");
+                var line = LineOf(start);
+                if (length == 0 && start > starts[line]) { start -= 1; length = 1; }
+                double left = Place(start).X, right = length > 0 ? Place(start + length - 1, true).X : left + ownAdvance;
+                var points = new PointCollection();
+                var up = true;
+                for (var x = left; x <= right + 0.1; x += 2) { points.Add(new Point(x, errorTop + height - 1.5 + (up ? -1.5 : 1.5))); up = !up; }
+                visual.Squiggle.Points = points;
+                visual.Squiggle.Visibility = Visibility.Visible;
+                // (When DuckDB proposes another name, the key that writes it is said with it.)
+                var fix = error.Text("fix");
+                visual.Text.Text = error.Text("beside") + (fix.Length > 0 ? $"   Alt+Enter: {fix}" : "");
+                ToolTipService.SetToolTip(visual.Note, error.Text("message"));
+                var lineRight = LineEnd(line) > starts[line] ? Place(LineEnd(line) - 1, true).X : Place(starts[line]).X;
+                var room = area.ActualWidth - lineRight - 18 - 16;
+                visual.Note.Visibility = Visibility.Visible;
+                if (room >= 90) { visual.Note.MaxWidth = room; Canvas.SetLeft(visual.Note, lineRight + 18); Canvas.SetTop(visual.Note, errorTop); }
+                else
+                {
+                    visual.Note.MaxWidth = Math.Max(90, area.ActualWidth - 32);
+                    visual.Note.Measure(new Size(visual.Note.MaxWidth, double.PositiveInfinity));
+                    Canvas.SetLeft(visual.Note, Math.Max(8, area.ActualWidth - 16 - visual.Note.DesiredSize.Width)); Canvas.SetTop(visual.Note, errorTop + height);
+                }
             }
+            else { visual.Squiggle.Visibility = Visibility.Collapsed; visual.Note.Visibility = Visibility.Collapsed; visual.Text.Text = ""; }
         }
-        else { squiggle.Visibility = Visibility.Collapsed; errorNote.Visibility = Visibility.Collapsed; errorText.Text = ""; }
+        PlacePopups();
 
         var took = (Stopwatch.GetTimestamp() - clock) * 1000.0 / Stopwatch.Frequency;
         paintSummary.Text = $"lines {topLine + 1}-{lastLine + 1} keyword {counts[1]} string {counts[2]} number {counts[3]} comment {counts[4]} function {counts[5]} theme {(highContrast ? "contrast" : dark ? "dark" : "light")} size {fontSize} from {(contentRelative ? "text" : "view")} line {height:0.##} at {scroller.VerticalOffset:0} of {scroller.ExtentHeight:0}";
@@ -682,12 +927,13 @@ internal sealed class SqlEditor : UserControl
         Canvas.SetTop(block, top + (height - block.FontSize * 1.33) / 2);
     }
 
-    private void Mark(double top, double height, bool done)
+    private void Mark(double top, double height, bool done, bool needed)
     {
         FrameworkElement mark = done
             ? new FontIcon { Glyph = "\uE73E", FontSize = 10, Foreground = dimBrush }
-            : new Ellipse { Width = 7, Height = 7, StrokeThickness = 1.1, Stroke = dimBrush, Fill = new SolidColorBrush(Colors.Transparent) };
-        ToolTipService.SetToolTip(mark, done ? "This statement was run in this tab." : "This statement has not been run in this tab. Ctrl+Enter runs it.");
+            : new Ellipse { Width = 7, Height = 7, StrokeThickness = needed ? 1.6 : 1.1, Stroke = needed && !highContrast ? neededBrush : dimBrush, Fill = new SolidColorBrush(Colors.Transparent) };
+        ToolTipService.SetToolTip(mark, done ? "This statement was run in this tab."
+            : needed ? "Not run yet, and a statement below needs it. Ctrl+Enter runs it, Ctrl+Shift+Enter runs all." : "This statement has not been run in this tab. Ctrl+Enter runs it.");
         Canvas.SetLeft(mark, done ? 4 : 6);
         Canvas.SetTop(mark, top + (height - (done ? 12 : 7)) / 2);
         marks.Add(mark);

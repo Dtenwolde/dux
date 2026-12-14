@@ -187,9 +187,10 @@ internal sealed class ResultGrid : UserControl
         var xaml = new StringBuilder("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Grid Height='28'><Grid.ColumnDefinitions>");
         xaml.Append($"<ColumnDefinition Width='{NumberWidth}'/>");
         foreach (var width in widths) xaml.Append(FormattableString.Invariant($"<ColumnDefinition Width='{width}'/>"));
-        xaml.Append("</Grid.ColumnDefinitions>");
-        // (Every other row has a faint band behind it, to follow a row across.)
-        xaml.Append($"<Border Grid.ColumnSpan='{widths.Length + 1}' Background='{{ThemeResource SubtleFillColorTertiaryBrush}}' Visibility='Collapsed'/>");
+        // (The room behind the last column, which the header's line under the names has too.)
+        xaml.Append("<ColumnDefinition Width='24'/></Grid.ColumnDefinitions>");
+        // (Every other row has a faint band behind it, to follow a row across: as far as the header's line goes.)
+        xaml.Append($"<Border Grid.ColumnSpan='{widths.Length + 2}' Background='{{ThemeResource SubtleFillColorTertiaryBrush}}' Visibility='Collapsed'/>");
         xaml.Append("<TextBlock Grid.Column='0' VerticalAlignment='Center' HorizontalAlignment='Right' Margin='0,0,12,0' Foreground='{ThemeResource TextFillColorSecondaryBrush}' Style='{ThemeResource CaptionTextBlockStyle}'/>");
         for (var i = 0; i < widths.Length; i++)
             xaml.Append($"<TextBlock Grid.Column='{i + 1}' VerticalAlignment='Center' Margin='12,0,12,0' TextTrimming='CharacterEllipsis' HorizontalAlignment='{(right[i] ? "Right" : "Left")}'/>");
