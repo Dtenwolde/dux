@@ -32,7 +32,7 @@ macOS 13, arm64 and x86_64. No web views, no third-party editor or grid componen
 | `AppViews` | `Sources/AppViews` | Views that are tested without the app (the executable cannot be imported by tests): the line that says the app is working | AppKit, QuartzCore |
 | `AssistantLlama` | `Sources/AssistantLlama` | The runtime behind `Assistant`: a local model run by llama.cpp's `llama-server` on 127.0.0.1 | `Assistant`, Foundation |
 | `AskCommandLine` | `Sources/AskCommandLine` | `--ask`: a conversation without a window, printed and written as JSON. One implementation for the app and for `duckdb-ask` | `Workbench`, `AssistantLlama`, `DuckDBEngine`, `Assistant` |
-| `duckdb-ask` | `Sources/DuckDBAsk` | The Ask agent as a command-line program; builds on Linux too (`docs/DEVELOPING.md`, "duckdb-ask on Linux") | `AskCommandLine` |
+| `duckdb-ask` | `Sources/DuckDBAsk` | The Ask agent as a command-line program; builds on Linux too (`docs/DEVELOPING.md`, "duckdb-ask on Linux") and on Windows ("The shared code on Windows") | `AskCommandLine` |
 | `SHA256Fallback` | `Sources/SHA256Fallback` | SHA-256 where there is no CryptoKit; only Linux imports it | Foundation |
 | `DuckDB` (the app) | `Sources/DuckDB` | AppKit views and the existing terminal | `Workbench`, `DuckDBEngine`, AppKit |
 | `LauncherCore`, `CPty` | as before | The terminal side's logic | – |

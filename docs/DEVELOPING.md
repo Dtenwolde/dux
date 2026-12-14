@@ -1083,6 +1083,171 @@ lines, held against CryptoKit by a test on the Mac; no package was added), free 
 a file's modification time and `F_FULLFSYNC` in the engine and the session store. And the
 link (`Package.swift`): the toolchain's lld, told to keep the sections Swift reads at run time.
 
+## The shared code on Windows
+
+The targets the Mac app shares with `duckdb-ask` (`DuckDBEngine`, `Workbench`, `Assistant`,
+`AssistantLlama`, `VegaLite`, `AskCommandLine`) build and run on Windows, x64 and ARM64, with
+swift.org's toolchain (**6.4.3**, the Linux build's version) and Visual Studio's C++ tools.
+Two things are made of them there: `duckdb-ask.exe`, as on Linux, and DUX for Windows, whose
+window is its own (`Windows/DUX`) over a core built from these targets (`Sources/DuxCore`);
+`docs/WINDOWS.md` describes the app. For the Mac and for Linux nothing changes: what is
+written for Windows is behind `#if os(Windows)`, or is a rule that takes the system as an
+argument.
+
+**What Windows gets differently**
+
+| | Mac, Linux | Windows |
+| --- | --- | --- |
+| The engine | DuckDB's static libraries, linked into the program | DuckDB's shared library: `duckdb.dll` beside the program, linked through `duckdb.lib` (`duckdb-shared-libs-windows-<amd64\|arm64>.tar.gz`, the same version). DuckDB's static libraries for Windows are built against the static C runtime (`/MT`); a Swift program uses the C runtime as a DLL, and two C runtimes in one program is not a thing to begin with |
+| core_functions, autocomplete, icu, json, parquet | registered by the program (`Native.registered`) | inside the DLL, which registers them itself |
+| httpfs, fts | linked into the program | not in the DLL. `build-windows.ps1 engine` downloads DuckDB's own builds of them for the version (`extensions.duckdb.org`, what `INSTALL` fetches) and the build puts them into `extensions\` beside the program. The program opens its databases with `extension_directory` there and DuckDB loads them on first use, checking their signatures. A run installs nothing and fetches nothing, as elsewhere |
+| The helper | `llama-server`, asked to end with a signal, killed after a moment; a watcher process ends it when the program dies | `llama-server.exe`; ended outright (`TerminateProcess`: Windows has no signals); a job object ends it when the program dies |
+| The helper's port | a socket bound to port 0 | the same through Winsock |
+| Archives | `/usr/bin/bsdtar` | `%SystemRoot%\System32\tar.exe`, which is bsdtar, with the same arguments |
+| Models, what is written | `~/Library/Application Support/DuckDB`; on Linux the XDG folders | `%LOCALAPPDATA%\DuckDB\Models`, `%LOCALAPPDATA%\DuckDB\Cache`. Unpacked archives, without `--cache`: `%TEMP%\org.duckdb.DuckDB\Unpacked` (Foundation's folder for caches is the temporary folder on Windows) |
+| The home folder, `~` | `$HOME` | `%USERPROFILE%`, written with `/` between its parts |
+| SHA-256 | CryptoKit; on Linux `Sources/SHA256Fallback` | `Sources/SHA256Fallback` |
+| A statement's thread | a thread with a deep stack (`DeepStack`: Foundation's `Thread`) | the same from `CreateThread`, which only reserves the stack's address space |
+
+**Where the code differs**
+
+- `Package.swift`: on Windows `CDuckDB` links `duckdb.lib` from `build/engine/lib` and
+  nothing else, and `duckdb.dll` is loaded when it is first called (`/DELAYLOAD`);
+  `SHA256Fallback` is used there as on Linux; the Mac app's targets are left out, and
+  `DuxCore` with what it draws with (`CWinGraphics`, GDI+) is built there only.
+- `DuckDBEngine`: nothing is registered on Windows (`Native.swift`); the short waits are
+  Foundation's; a directory is listed with Foundation instead of `opendir`
+  (`LocalExploring.swift`); the home folder is written with `/`; a path with a drive is a
+  file to the check that refuses a database a second window attaches
+  (`LocalSession.hasDrive`), and a drive's letter is written as a capital in the engine's key
+  for a file. `Local/SystemFacts.swift` holds what is asked of Windows itself: whether a
+  process that left result files behind is gone, and `FileFacts`: whether a file is there,
+  how large it is, which file it is on its volume, whether a program has it open for
+  writing, and the move of a file into another's place. These do not go through Foundation,
+  which opens a file to answer and is refused for a database that DuckDB has to itself.
+- `Workbench`: `Ask/AskPath.swift` says what an absolute path is (on Windows also `C:\…` and
+  `\\server\…`) and writes a path with `/`, and the places in Ask that asked for a leading
+  `/` ask it; a question may name `C:\data\file.csv`. It also has `AskPattern`, which
+  answers what `fnmatch` and `glob` answer, for Windows, which has neither. Archives:
+  `tar.exe`, the environment a program needs on Windows (`SystemRoot`), its lines' ends, and
+  a walk of the unpacked folder (Foundation's enumerator does not see a link that points at
+  nothing there). The session store writes with Foundation's file handle and moves its file
+  into place with `MoveFileExW` (`WindowsFiles.swift`).
+- `AssistantLlama`: the helper's life as in the table (`LlamaHelper.swift`: `HelperJob`, the
+  port, the environment handed to the helper: `SystemRoot`, the temporary folder, `PATH` and
+  CUDA's variables), where things are (`LlamaRuntime.swift`), and the partial file of a model
+  download (`LlamaModelDownload.swift`, `PartialFile`): Foundation's file handle where there
+  are no descriptors, the server's validator in a named stream of the file where there are
+  no extended attributes.
+- `AskCommandLine`, `DuckDBAsk`: `extensions\` beside the program, and `%USERPROFILE%`. The
+  program loads `duckdb.dll` itself before anything else (`DuckDBAsk/EngineLibrary.swift`): a
+  DLL that is missing or is for another processor is said in words, with status 1.
+- The tests: the stand-in for the model's helper is a program of the package on every system
+  (`Tests/FakeLlamaServer`, built with the tests), and it and the tests' web servers are made
+  of one small server on 127.0.0.1 (`Tests/TestServer`: the sockets of the Mac, of Linux, and
+  Winsock). The tests of the engine and of `Workbench` link httpfs and fts into their own
+  folders (`DUCKDB_APP_EXTENSIONS_DIR`, which the script's `test` step sets).
+
+Two kinds of lines can be tested on a Mac. *Rules that take `windows:` as an argument*
+(`AskPath`, `AskTools.underHome`) are tested there (`Tests/WorkbenchTests/AskPathTests.swift`).
+*Foundation instead of the C library* (the directory listing, the session store's write, the
+download's partial file, `AskPattern`, the walk of an unpacked archive): a Mac builds these
+halves too with `swift build -Xswiftc -DDUCKDB_PORTABLE_FILES` (use a `--scratch-path` of its
+own). The calls into Windows itself (`import WinSDK`) are only compiled on Windows.
+
+**What the shared code does not do on Windows**
+
+- *Named pipes that wait for a writer* (`WaitingPipes`): there are none to release; a path
+  that begins with `\\.\` is a special file to a preview and is not read.
+- *Who has a file open* (`SavedFile.holder`): Windows says that a program has the file open
+  for writing, not which one. A save over such a file is refused with that much.
+- *The validator of a partial download* is kept in a named stream, which only NTFS has: on
+  another file system a download that was cut off begins again from the start.
+- *POSIX permissions*: a file is not made unreadable by its mode; what is refused for a
+  file without permissions on a Mac is not tested there.
+- *Names of files* are compared as they are written but for the drive's letter (`C:\Data`
+  and `C:\data` are two keys for one file).
+- *Save As over a file that is open elsewhere* relies on Windows taking a removed file's
+  name away at once (Windows 10 1809 and later, NTFS); elsewhere the move fails and says so.
+- *Keeping the machine awake* during a download or a long statement, and *leaving the
+  models out of backups*, are the Mac's.
+- *The command line client* is not fetched by the scripts the tests use
+  (`theCommandLineClientTakesItOver` is skipped); the app's build fetches DuckDB's own.
+- The window models of the Mac app that are not used by the Windows core take a leading `/`
+  for "a path" in places (`CompletionContext`, `DatabaseWindowModel.subtitle`,
+  `WorkbenchSettings`).
+- *A plan's depth*: at most 120 levels of a statement's plan are shown, 400 on a Mac
+  (`OperatorTree.deepest`): a thread has 1 MB of stack there.
+- *A GPU for the helper* (`LLAMA_GPU=vulkan` or `cuda`) is written and has not been run.
+
+**The build** (`scripts/build-windows.ps1`, Windows PowerShell 5.1; the head of the script
+has the steps, the environment variables and what must be on the machine):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 check   # what is there, what is missing
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1         # toolchain, engine, llama, build
+powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 test
+```
+
+An administrator is needed twice, before the script, and the script does neither: for
+Visual Studio 2022 (Community or the Build Tools) with the C++ tools, a Windows 11 SDK and
+cmake, and for switching Developer Mode on (`check` says which commands do it). Everything
+else is for the account: Swift installs into `%LocalAppData%\Programs\Swift`, and the rest
+stays under `build\`. Git is needed for the documentation pack (`docs`), which is cut from
+the documentation's sources at the commit pinned in `scripts/build-docs-pack.sh` and comes
+out as the Mac's does. The helper is built for the processor only unless `LLAMA_GPU` says
+otherwise.
+
+`build\windows\duckdb-ask\` then holds `duckdb-ask.exe`, `duckdb.dll`, `llama-server.exe`,
+`extensions\`, `Assistant\` and the libraries the programs need that are not Windows' own:
+the build reads off every program and library in the folder what it imports
+(`llvm-readobj --coff-imports`, which comes with Swift), copies what is named and is not
+Windows' own, and stops over a name it cannot find. The C and C++ runtime is taken from
+Visual Studio's folder of what may be handed on before Swift's own copy, which is older: a
+program must not be given an older runtime than it was built with. `runtime-source.json`
+in the folder lists each file, where it came from, its version and what needed it. The
+options of the program are those of the Linux section; `DUCKDB_APP_EXTENSIONS_DIR` names
+another folder for the extensions.
+
+**The tests on Windows** (`build-windows.ps1 test` with `TEST_TEMP` naming a folder outside
+the home folder; without it tests of Ask fail which compare a path in the temporary folder
+with a text that shows it with `~`). The step runs half as many tests at a time as there
+are processors (`TEST_WIDTH`): with all of them busy, the tests that need their time fail.
+
+Skipped on Windows, each with its reason in the run's output:
+
+- `theCommandLineClientTakesItOver`: no command line client is fetched there.
+- `ftsIsBuiltInAndNothingIsInstalledForIt`, `aRemoteFileIsReadWithNothingInstalled`: httpfs
+  and fts are beside the engine's library, not in it.
+- `aPathIsAStringWithItsQuotesDoubledAndNothingOfItAPattern`,
+  `pathsWithEveryKindOfCharacterAreReadAsTheyAre`,
+  `aDataFileIsReadAndNotAnotherThatItsPathMatchesAsAPattern`: a file's name cannot have
+  `?`, `*`, `"` or a tab in it.
+
+Left out on Windows (`#if !os(Windows)`, with a comment):
+
+- *POSIX permissions* (a file or folder made without any, which is then refused):
+  the last lines of `theHeadOfAFileIsReadAndNoMore`, `aDirectoryIsListedWithSizesAndTimes`
+  and `filesThatAreNotThereAndFilesThatMayNotBeRead`.
+- *Named pipes*: the two tests of the engine that release a statement waiting for one, and
+  the suite `WhatIsNoFileIsNeverOpened`; `whatIsNoFileIsNotRead` asks for `\\.\` paths there.
+- *Copying a database that is attached* (refused there):
+  the end of `attachmentsAndTheDatabaseInUseComeBackWithTheWindow`.
+- *The watcher process* of the helper, which Windows replaces with a job object:
+  `leavingTheProcessEndsTheHelperWithoutWaitingForIt` checks the helper's end only.
+
+Tests that expect something else on Windows: which extensions are built in
+(`hasTheExtensionsOfTheOfficialClientBuiltIn`, `theListKnowsWhatIsBuiltInAndWhatIsAvailable`;
+`installLoadUpdateAndTheNotice` leaves httpfs and fts out of what an update of all names;
+`theyAreMadeListedAndDropped` loads httpfs before it asks for the kinds of secrets); the
+folders (`theRuntimeLooksWhereItSays`, `whatTheHelperWritesGoesWhereTheRunSays`:
+`%LOCALAPPDATA%\DuckDB`); a path that DuckDB gives back with `\` (`attachAndDetach`,
+`filesThatAreNotThereAndFilesThatMayNotBeRead`) or that begins with a drive
+(`itIsCapturedAndSaysWhatItLeavesOut`); a file's name without the star (`FileViewTests`,
+`aFileThatHasItsViewOrIsInAFolderOfTheConversationGetsNoSecondOne`); a file that is open
+elsewhere (`aFileThatIsOpenElsewhereIsThere`); and the bound of
+`aPreviewOfHugeValuesIsPausedWithinItsBudgetToo`, 6 seconds instead of 1.5.
+
 ## Releasing
 
 One command, on a Mac that has the signing identity and the keys (see the head of the script):
@@ -1413,10 +1578,10 @@ archive come from, an update is only installed if it is signed with the key in t
 ## Layout of the repository
 
 ```
-Package.swift                              Sparkle and SwiftTerm, pinned; on Linux only the portable targets
+Package.swift                              Sparkle and SwiftTerm, pinned; on Linux and Windows only the portable targets
 Sources/AskCommandLine/                    `--ask`: a conversation without a window (the app's and duckdb-ask's)
-Sources/DuckDBAsk/                         `duckdb-ask`, the Ask agent as a program of its own (Linux too)
-Sources/SHA256Fallback/                    SHA-256 where there is no CryptoKit (Linux)
+Sources/DuckDBAsk/                         `duckdb-ask`, the Ask agent as a program of its own (Linux too; prepared for Windows)
+Sources/SHA256Fallback/                    SHA-256 where there is no CryptoKit (Linux, Windows)
 Sources/DuckDB/App.swift                   the app: launch, windows, menu, updater
 Sources/DuckDB/TerminalWindow.swift        one window: SwiftTerm's view, colours, the DuckDB in it
 Sources/DuckDB/Settings.swift              the Settings window: its tabs, the General and the Ask pane
@@ -1438,6 +1603,7 @@ scripts/fetch-duckdb.sh                    get and check the DuckDB CLI and the 
 scripts/build-duckdb-dylib.sh              the engine's archives as one dynamic library (the Mac)
 scripts/build-app.sh                       build/DUX.app
 scripts/build-linux.sh                     duckdb-ask on Linux: toolchain, engine, llama-server with CUDA, the program
+scripts/build-windows.ps1                  duckdb-ask on Windows, the same steps in PowerShell
 scripts/make-icon.sh, make-icon.swift      regenerate the icon
 scripts/perf/timeline.py                   reads what the app noted with DUCKDB_APP_TEST_TIMELINE
 scripts/export-public.sh                   copies the public part of the repository into a folder and checks it
