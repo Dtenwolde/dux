@@ -157,7 +157,8 @@ jobs:
         run: |
           log="$RUNNER_TEMP/swift-test.log"
           [ -s "$log" ] || { echo "No test log (the tests were not reached)."; exit 0; }
-          /usr/bin/python3 -I - "$log" <<'PY'
+          # (Also on the run's summary page.)
+          /usr/bin/python3 -I - "$log" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import re, sys
           text = re.sub(r"\x1b\[[0-9;]*m", "", open(sys.argv[1], errors="replace").read())
           started = re.findall(r"^◇ Test (\S+?\(.*?\)) started\.", text, re.M)
