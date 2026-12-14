@@ -1179,7 +1179,8 @@ Keys and settings:
 | when | what |
 | --- | --- |
 | pull request | build and test: no secret, a read-only token, nothing is written |
-| push to `main`, or "Run workflow" on `main` | build and test, then build again, sign with the Developer ID and notarize (`release/release-local.sh --snapshot`). The signed files are kept with the run for 14 days. Nothing is released. |
+| push to `main` | build and test |
+| "Run workflow" on `main` | build and test, then build again, sign with the Developer ID and notarize (`release/release-local.sh --snapshot`). The signed files are kept with the run for 14 days. Nothing is released. With the repository variable `MACOS_SIGN_ON_MAIN=true`, every push to `main` does this too. |
 | tag `vX.Y.Z` | build, sign, notarize (`release/release-local.sh`) and publish on the GitHub release of the tag (`release/publish-github.sh`). No tests: the commit is one of `main` and was tested there. |
 
 To release: raise `APP_VERSION` and `APP_BUILD` in `release/release.env` and write
@@ -1199,10 +1200,19 @@ are not touched; a workflow of another platform that makes the same release must
 it with `--latest=false`, or the feed address serves a release without a feed until this
 job is done.
 
-A run of `main` signs a *snapshot*: `release-macos.json` says `"snapshot": true`, the
+A signed run of `main` makes a *snapshot*: `release-macos.json` says `"snapshot": true`, the
 version and build are those of the last release, and `release/publish-github.sh` refuses
-it. The repository variable `MACOS_SIGN_ON_MAIN=false` turns signing on every push to
-`main` off; "Run workflow" and tags still sign.
+it.
+
+Nothing is signed until the repository variable `MACOS_SIGNING_READY` is `true`
+(Settings > Secrets and variables > Actions > Variables): without it a push to `main` is
+built and tested and that is all, "Run workflow" says in a notice that signing is not set
+up, and a tag fails with that message instead of releasing. Signing every push to `main`
+is off unless `MACOS_SIGN_ON_MAIN` is `true` as well: it costs two notarizations and, with
+required reviewers, an approval for every merge.
+
+The tests run with `DUCKDB_APP_TESTS_LOADED=1` there (the bounds of the tests that measure
+time are twenty times as wide: a hosted runner has three cores) and four at a time.
 
 Set up once, by somebody who administers the repository:
 
@@ -1219,6 +1229,8 @@ Set up once, by somebody who administers the repository:
    `OSX_NOTARIZE_PASSWORD`, `OSX_NOTARIZE_TEAM_ID`); `SPARKLE_ED_PRIVATE_KEY`.
 3. A rule that only maintainers may push tags `v*` (Settings > Rules), since a tag is what
    releases.
+4. Last, the repository variable `MACOS_SIGNING_READY=true`
+   (`gh variable set MACOS_SIGNING_READY --body true --repo <owner>/<name>`).
 
 What the workflow builds from is fixed: `scripts/prepare-build.sh` fills `build/` from
 public sources, and every archive it downloads is listed with its SHA-256 in
