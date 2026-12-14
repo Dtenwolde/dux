@@ -169,7 +169,8 @@ let portableTargets: [Target] = [
 ]
 
 // The Mac app, and what only it needs. On Linux none of it is in the package (and nothing is fetched for it):
-// there the package is `duckdb-ask` and the tests of the portable targets, and on Windows the same.
+// there the package is `duckdb-ask` and the tests of the portable targets. On Windows there is the app for
+// Windows instead (below).
 #if os(macOS)
 let appDependencies: [Package.Dependency] = [
     // Two dependencies, both pinned exactly; bump deliberately.
@@ -270,16 +271,41 @@ let appTargets: [Target] = [
     .testTarget(name: "LauncherCoreTests", dependencies: ["LauncherCore", .product(name: "SwiftTerm", package: "SwiftTerm")],
                 path: "Tests/LauncherCoreTests", swiftSettings: testSettings),
 ]
+#elseif os(Windows)
+// DUX for Windows: the window is a WinUI 3 program (Windows/DUX, C#), and everything behind it is this package,
+// as a library with a C interface (DuxCore.dll): the engine, the same models as the Mac app's (Workbench), the
+// assistant, the charts (drawn with GDI+), the terminal (the system's pseudo-console). No web view.
+// One package of the Mac app's is used here as well, at the same version: the terminal emulation (without its views).
+let appDependencies: [Package.Dependency] = [
+    .package(url: "https://github.com/migueldeicaza/SwiftTerm", exact: "1.11.2"),
+]
+let appTargets: [Target] = [
+    // GDI+'s flat C interface (the system's header for it is C++ only).
+    .target(name: "CWinGraphics", path: "Sources/CWinGraphics", linkerSettings: [.linkedLibrary("gdiplus")]),
+    .target(name: "DuxCore",
+            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama",
+                           .product(name: "SwiftTerm", package: "SwiftTerm")],
+            path: "Sources/DuxCore", swiftSettings: engineSwift),
+    // The core without its window: commands in, state and events out, against the real engine.
+    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
+]
 #else
 let appDependencies: [Package.Dependency] = []
 let appTargets: [Target] = []
 #endif
+#if os(Windows)
+let appProducts: [Product] = [.library(name: "DuxCore", type: .dynamic, targets: ["DuxCore"])]
+#else
+let appProducts: [Product] = []
+#endif
+
 let package = Package(
     name: "DuckDB",
     // macOS 13: the lowest this toolchain (Command Line Tools, Swift 6.4) links for both arm64 and
     // x86_64; below it the x86_64 Swift back-deployment library is missing. The CLI needs 11.0, Sparkle
     // 10.13). scripts/build-app.sh checks that the bundle does not promise less than its parts.
     platforms: [.macOS(.v13)],
+    products: appProducts,
     dependencies: appDependencies,
     targets: appTargets + portableTargets
 )
