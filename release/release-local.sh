@@ -31,9 +31,6 @@
 #   DUX-<version>.dmg             (<version>: the app's, 0.1.0) signed, notarized, stapled disk image: what people download
 #   DUX.dmg                       the same disk image, byte for byte, under a name that does not change: what
 #                                 .../releases/latest/download/DUX.dmg serves (the README's download button)
-#   DuckDB.dmg                    the same disk image once more, under the fixed name the app's downloads had
-#                                 while it was called DuckDB (up to 0.1.13): links to
-#                                 .../releases/latest/download/DuckDB.dmg that are out in the world keep working
 #   DUX-<version>-macos.zip       the app, signed, notarized, stapled: what Sparkle downloads
 #   appcast-macos.xml             the feed (named as the last part of PUBLIC_FEED_URL), with the
 #                                 archive's EdDSA signature
@@ -210,7 +207,6 @@ DMG="$DIST/DUX-$VERSION.dmg"
 # The same image under the name that is the same in every release. Not in the feed: Sparkle downloads the zip.
 DMG_FIXED="$DIST/DUX.dmg"
 # And under the fixed name of the time the app was called DuckDB: the old stable link must keep serving the newest image.
-DMG_FIXED_FORMER="$DIST/DuckDB.dmg"
 MANIFEST="$DIST/manifest-macos.json"
 FEED="$DIST/$FEED_NAME"
 SUMMARY="$DIST/release-macos.json"
@@ -218,7 +214,7 @@ NOTES="$DIST/.notes.txt"
 export NOTARY_LOG="$DIST/.notary.log"
 mkdir -p "$DIST"
 # Earlier output of this script goes; anything else in dist/ (the local update test) stays.
-rm -f "$DIST"/DUX-*.dmg "$DIST"/DuckDB-*.dmg "$DMG_FIXED" "$DMG_FIXED_FORMER" "$DIST"/DUX-*-macos.zip "$DIST"/DuckDB-*-macos.zip "$DIST"/appcast*.xml "$MANIFEST" "$SUMMARY" "$NOTES" "$NOTARY_LOG"
+rm -f "$DIST"/DUX-*.dmg "$DIST"/DuckDB-*.dmg "$DMG_FIXED" "$DIST"/DuckDB.dmg "$DIST"/DUX-*-macos.zip "$DIST"/DuckDB-*-macos.zip "$DIST"/appcast*.xml "$MANIFEST" "$SUMMARY" "$NOTES" "$NOTARY_LOG"
 TAG="$("$VENV/bin/python" -I -c 'import sys; print(sys.argv[1].replace("{version}", sys.argv[2]).replace("{build}", sys.argv[3]))' "$TAG_TEMPLATE" "$VERSION" "$APP_BUILD")"
 
 # ---- 5. Developer ID signature, notarization, stapling, the update archive
@@ -251,7 +247,7 @@ else
   release/sign-and-notarize-dmg.sh "$DMG"
 fi
 # Only now, when the image is final (signed, and notarized and stapled unless this is a dry run): a copy, not another image.
-for fixed in "$DMG_FIXED" "$DMG_FIXED_FORMER"; do
+for fixed in "$DMG_FIXED"; do
   cp -p "$DMG" "$fixed"
   cmp -s "$DMG" "$fixed" || { echo "error: $fixed is not a copy of $DMG" >&2; exit 1; }
 done
@@ -262,7 +258,7 @@ step "writing the feed"
   --expect-newest "$APP_BUILD" --out "$FEED" "$MANIFEST"
 
 # ---- 9. the summary
-/usr/bin/python3 -I - "$SUMMARY" "$TAG" "$VERSION" "$APP_BUILD" "$PUBLIC_FEED_URL" "$COMMIT" "$DIRTY" "$DRY_RUN" "$NOTARY_LOG" "$MANIFEST" "$DMG" "$DMG_FIXED" "$DMG_FIXED_FORMER" "$ZIP" "$FEED" <<'PY'
+/usr/bin/python3 -I - "$SUMMARY" "$TAG" "$VERSION" "$APP_BUILD" "$PUBLIC_FEED_URL" "$COMMIT" "$DIRTY" "$DRY_RUN" "$NOTARY_LOG" "$MANIFEST" "$DMG" "$DMG_FIXED" "$ZIP" "$FEED" <<'PY'
 import hashlib, json, os, sys, time
 out, tag, version, build, feed_url, commit, dirty, dry_run, notary_log, manifest_path = sys.argv[1:11]
 files = sys.argv[11:]
@@ -306,7 +302,6 @@ else
 fi
 echo "disk image:      $DMG"
 echo "  the same as:   $DMG_FIXED   (for .../releases/latest/download/DUX.dmg)"
-echo "  the same as:   $DMG_FIXED_FORMER   (for .../releases/latest/download/DuckDB.dmg, the link from before the app was renamed)"
 echo "update archive:  $ZIP"
 echo "feed:            $FEED   (to be served at $PUBLIC_FEED_URL)"
 echo "manifest:        $MANIFEST"
