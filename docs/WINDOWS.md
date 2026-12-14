@@ -39,12 +39,57 @@ To add a feature:
    (`Sql.Run`, `Ask.Input`) and a name: screen readers use them, and so do the scenes.
 4. Add a test of the command to `Tests/DuxCoreTests`, and steps to a scene in `scripts/windows-ui/steps`.
 
+### The SQL editor
+
+The text is in the system's own text box (`Windows/DUX/SqlEditor.cs`), so typing, the input methods, selection,
+the clipboard, undo, the context menu and what a screen reader reads are the system's. The box does not paint
+its letters; the editor paints them over it in the colours of their tokens, each line where the box says it
+stands (`GetRectFromCharacterIndex`), and only the lines on screen. Around it are the line numbers, the marks of
+statements that were run, the band of the cursor's line and the mark of an error. In high contrast the box paints
+its own letters in the system's colours and nothing is coloured.
+
+Everything the editor knows about SQL is the core's (`Sources/DuxCore/Editing.swift`), which keeps an
+`EditorSession` (`Sources/Workbench/Editor/EditorSession.swift`) for every tab. The session has the Mac editor's
+rules on the same code (`SyntaxSnapshot`, `SyntaxColoring`, `EditorCommands`, `EngineFormatter`,
+`ExecutionLedger`): the window says what changed (`edit`) and where the cursor is (`caret`), and gets back the
+change to make, which it makes through the box's selection so that Undo takes it back as one step. The colours
+are `EditorPalette` (the Mac's palette; a test holds the two together).
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+Enter, F5 | Run the statement the cursor is in, or every statement the selection touches |
+| Ctrl+Shift+Enter | Run All |
+| Esc while something runs, Ctrl+Break | Cancel |
+| Ctrl+Shift+F | Format SQL: the statement of the cursor, or those of the selection |
+| Shift+Alt+F | Format All SQL |
+| Ctrl+/ | Make the line a comment, or the comment a line again |
+| Tab, Shift+Tab | Move the selected lines in or out |
+| Alt+Down, Alt+Up | Go to the next or the previous statement |
+| Ctrl+F, Ctrl+H, F3, Shift+F3 | Find, replace, the next and the previous place |
+| Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Larger, smaller, the usual size of the letters |
+
+No key is Ctrl+Alt with a letter: that is AltGr, which types characters on many keyboards. The Format button's
+menu has when the editor formats by itself (while typing, as on the Mac, unless chosen otherwise).
+
 Things that were learned the hard way:
 
 - A control that takes clicks must say it handled the press (`args.Handled = true`). A press nobody handled goes
   up to the window's own scroll viewer, which takes the keyboard away. Test with real input (below).
 - Use the system's brushes and styles (`ThemeResource`), so that light, dark and high contrast follow the system.
+  A brush looked up in code (`Application.Current.Resources[...]`) is the theme's of that moment and stays so
+  when the theme changes: name it in markup instead (a style or a template made with `XamlReader`).
+- A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
+- `DUX_LOG=<file>` also gets `<file>.window`: what the window says when something in it fails.
 - Commands belong where they cannot be pushed out of sight at a small window size: in the row at the top.
+- The window tells the core what changed, not the whole text: a 450 KB script cost 35 ms per keystroke through
+  the JSON interface, the change alone costs 13 ms. `prove.ps1` types into a 5,000-line script and fails when half
+  of the keystrokes take more than 50 ms to be on screen (`DUX_EDITOR_TIMING=<file>` makes the editor write them
+  down: length, lines, then milliseconds of painting, from key to paint, in the handler, in the core).
+- `GetRectFromCharacterIndex` counts from the box's inner text view, throws for an empty text, and says nonsense
+  for a character far out of sight; and a rectangle's height is not the distance of two lines (16 against 16.27
+  at 14 pixels), which adds up over 5,000 lines.
+- A button's access key (Alt+F) also answers to Shift+Alt+F. A key of the editor with Alt in it must not share
+  its letter with an access key.
 
 ## Building
 
@@ -96,7 +141,8 @@ Set `TEST_TEMP` to a folder outside your home folder (the head of the script say
 
 ## What the window does not show yet
 
-The Mac's window is ahead in places. Among them: a value that is a list, a struct or a map is shown in the grid as
+The Mac's window is ahead in places. In the editor: completion, signatures, documentation on hover, Apply Fix,
+Rename, Go to Definition and the live preview are not there yet (their logic is in `Workbench`). Among the rest: a value that is a list, a struct or a map is shown in the grid as
 DuckDB writes it (`[1, 2, 3]`, `{'a': 1, 'b': [x, NULL]}`), in one cell; it does not open in place as on the Mac.
 `docs/DEVELOPING.md`, "The shared code on Windows", lists what the shared code itself does differently there.
 
@@ -105,7 +151,7 @@ DuckDB writes it (`[1, 2, 3]`, `{'a': 1, 'b': [x, NULL]}`), in one cell; it does
 In a desktop session (not over ssh, not as a service):
 
 ```
-powershell -ExecutionPolicy Bypass -File scripts\windows-ui\prove.ps1 [-Ask]
+powershell -ExecutionPolicy Bypass -File scripts\windows-ui\prove.ps1 [-Ask] [-Only 7,9]
 ```
 
 starts the app once for each scene in `scripts\windows-ui\steps`, works the window, and leaves pictures of it in
@@ -116,7 +162,7 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
 
 - Through UI Automation (`click`, `set`, `mode`): quick and exact, but it goes around the mouse and the keyboard.
   It cannot show that a click gives a control the keyboard.
-- Real input (`clickat`, `type`, `key`, `focused`): the pointer is moved and pressed and keys are struck as the
+- Real input (`clickat`, `type`, `key`, `paste`, `focused`): the pointer is moved and pressed and keys are struck as the
   system sees a mouse and a keyboard do it. Use it for everything a person types into. The window must be
   on screen whole for it (`size 780 560`).
 

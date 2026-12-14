@@ -23,7 +23,13 @@
 #   clickat <id>                     a real click: the pointer is moved to the element's middle and the left button
 #                                    pressed and let go, as the system sees a mouse do it (SendInput)
 #   type <text>                      real key strokes, one for each character, to whatever has the keyboard
-#   key <Enter|Tab|Up|Down|Escape|Back>   one real key stroke
+#   key <Enter|Tab|Up|Down|Left|Right|Home|End|Escape|Back|Delete|F3|F5|Slash|Plus|Minus|a letter|a digit>
+#                                    one real key stroke; with keys held: key Ctrl+Enter, key Ctrl+Shift+F, key Shift+Alt+F
+#   paste <text>                     puts the text on the clipboard and strikes Ctrl+V (\n is a line break)
+#   select <id> <start> <length>     selects a stretch of a text box's text (through its text pattern)
+#   report <id> <file name>          writes the element's text into the pictures' folder
+#   inside <id>                      fails unless the element is on screen whole, inside the window
+#   screen <name>                    a picture of the whole screen (the window's frame as the system draws it)
 #   focused <id>                     fails unless the element, or something inside it, has the keyboard
 #
 # The ids are the window's own (Windows/DUX/MainWindow.xaml): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor,
@@ -62,6 +68,26 @@ public static class Drive {
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
   public static void Char(char c) { SendInput(1, Key(0, c, 0x0004), 40); SendInput(1, Key(0, c, 0x0004 | 0x0002), 40); }
   public static void Stroke(ushort vk) { SendInput(1, Key(vk, 0, 0), 40); SendInput(1, Key(vk, 0, 0x0002), 40); }
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] public struct SPOT { public int X, Y; }
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(SPOT p);
+  // Whose window is at this place of the screen: the process's number.
+  public static uint OwnerAt(int x, int y) { uint pid; GetWindowThreadProcessId(WindowFromPoint(new SPOT { X = x, Y = y }), out pid); return pid; }
+  // The window in front again, when another program's window came before it (the system lets a program do that after a key of its own).
+  public static void Front(IntPtr window) {
+    IntPtr front = GetForegroundWindow();
+    // (A window that was shown without being made the active one can lie above the active one.)
+    if (front == window) { BringWindowToTop(window); return; }
+    // (A menu of the app is a window of its own: taking the front from it would close it.)
+    uint mine, theirs; GetWindowThreadProcessId(window, out mine); GetWindowThreadProcessId(front, out theirs);
+    if (front != IntPtr.Zero && mine == theirs) return;
+    // (Alt lets this program bring a window to the front; the key without a meaning between its going down and up
+    // keeps the window that gets it from taking the lone Alt as the call for its access keys.)
+    Hold(0x12, true); Hold(0xE8, true); Hold(0xE8, false); Hold(0x12, false);
+    SetForegroundWindow(window); System.Threading.Thread.Sleep(250);
+  }
+  public static void Hold(ushort vk, bool down) { SendInput(1, Key(vk, 0, down ? 0u : 0x0002u), 40); }
   public static IntPtr MainWindow(uint pid) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(64); GetClassName(h, c, 64);
@@ -85,6 +111,14 @@ function Element([string]$id) {
   for ($i = 0; $i -lt 40; $i++) {
     $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
     if ($found) { return $found }
+    # (A menu is a window of its own, beside the app's.)
+    if ($i -ge 2) {
+      $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$process.Id)
+      foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+        $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        if ($found) { return $found }
+      }
+    }
     Start-Sleep -Milliseconds 250
   }
   throw "there is no element $id on screen"
@@ -147,7 +181,12 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       'text' { Write-Output ("text ${rest}: " + (Said (Element $rest))) }
       'rows' {
         $id, $count = $rest -split ' '; if (-not $count) { $count = 5 }
-        $items = (Element $id).FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ControlType.ProgrammaticName -match 'ListItem|DataItem' }
+        # (The rows come a moment after the status line says how many there are.)
+        for ($try = 0; $try -lt 20; $try++) {
+          $items = @((Element $id).FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ControlType.ProgrammaticName -match 'ListItem|DataItem' })
+          if ($items.Count -gt 0) { break }
+          Start-Sleep -Milliseconds 250
+        }
         $n = 0
         foreach ($item in $items) { if ($n -ge [int]$count) { break }; Write-Output ("row: " + $item.Current.Name); $n++ }
         if ($n -eq 0) { throw "grid $id shows no rows" }
@@ -176,18 +215,71 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'sleep' { Start-Sleep -Milliseconds ([int]$rest) }
       'clickat' {
-        [Drive]::SetForegroundWindow($main) | Out-Null
+        [Drive]::Front($main)
         $box = (Element $rest).Current.BoundingRectangle
-        [Drive]::Click([int]($box.X + $box.Width / 2), [int]($box.Y + [Math]::Min($box.Height / 2, 120)))
+        $x = [int]($box.X + $box.Width / 2); $y = [int]($box.Y + [Math]::Min($box.Height / 2, 120))
+        # (A click that another program's window takes proves nothing.)
+        $owner = [Drive]::OwnerAt($x, $y)
+        if ($owner -ne [uint32]$process.Id) { $other = Get-Process -Id $owner -ErrorAction SilentlyContinue; throw "$rest is covered by a window of $($other.ProcessName)" }
+        [Drive]::Click($x, $y)
         Start-Sleep -Milliseconds 500
       }
-      'type' { foreach ($c in $rest.ToCharArray()) { [Drive]::Char($c); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 300 }
+      'type' { foreach ($c in $rest.ToCharArray()) { [Drive]::Front($main); [Drive]::Char($c); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 300 }
       'key' {
-        $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Escape = 0x1B; Back = 0x08 }
-        if (-not $codes.ContainsKey($rest)) { throw "unknown key '$rest'" }
-        [Drive]::Stroke([uint16]$codes[$rest]); Start-Sleep -Milliseconds 300
+        $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Home = 0x24; End = 0x23; Escape = 0x1B; Back = 0x08; Delete = 0x2E
+                    F3 = 0x72; F5 = 0x74; Slash = 0xBF; Plus = 0xBB; Minus = 0xBD }
+        $held = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12 }
+        $parts = $rest -split '\+'
+        $name = $parts[-1]
+        $code = if ($codes.ContainsKey($name)) { $codes[$name] } elseif ($name.Length -eq 1 -and $name -match '[A-Za-z0-9]') { [int][char]$name.ToUpper() } else { throw "unknown key '$rest'" }
+        $down = @()
+        foreach ($part in $parts[0..($parts.Count - 2)]) { if ($parts.Count -gt 1) { if (-not $held.ContainsKey($part)) { throw "unknown key '$rest'" }; $down += $held[$part] } }
+        [Drive]::Front($main)
+        foreach ($vk in $down) { [Drive]::Hold([uint16]$vk, $true); Start-Sleep -Milliseconds 30 }
+        [Drive]::Stroke([uint16]$code)
+        [array]::Reverse($down)
+        foreach ($vk in $down) { Start-Sleep -Milliseconds 30; [Drive]::Hold([uint16]$vk, $false) }
+        Start-Sleep -Milliseconds 300
+      }
+      'paste' {
+        [System.Windows.Forms.Clipboard]::SetText((Unescape $rest).Replace("`r", "`r`n"))
+        [Drive]::Front($main)
+        [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 30; [Drive]::Stroke(0x56); Start-Sleep -Milliseconds 30; [Drive]::Hold(0x11, $false)
+        Start-Sleep -Milliseconds 400
+      }
+      'select' {
+        $id, $from, $length = $rest -split ' '
+        $pattern = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+        $range = $pattern.DocumentRange.Clone()
+        $range.MoveEndpointByRange([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, $range, [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start)
+        $range.Move([System.Windows.Automation.Text.TextUnit]::Character, [int]$from) | Out-Null
+        $range.MoveEndpointByUnit([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, [System.Windows.Automation.Text.TextUnit]::Character, [int]$length) | Out-Null
+        $range.Select()
+        Start-Sleep -Milliseconds 300
+      }
+      'inside' {
+        $box = (Element $rest).Current.BoundingRectangle
+        $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+        if ($box.Width -le 0 -or $box.Height -le 0 -or $box.X -lt $r.L -or $box.Y -lt $r.T -or ($box.X + $box.Width) -gt $r.R -or ($box.Y + $box.Height) -gt $r.B) {
+          throw "$rest is not inside the window: it is at $([int]$box.X),$([int]$box.Y) $([int]$box.Width)x$([int]$box.Height), the window at $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)"
+        }
+        Write-Output "ok: $rest is inside the window"
+      }
+      'screen' {
+        Start-Sleep -Milliseconds 400
+        $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+        $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $g.Dispose()
+        $bmp.Save((Join-Path $Shots "$rest.png"), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+        Write-Output "shot: $rest.png"
+      }
+      'report' {
+        $id, $name = $rest -split ' ', 2
+        [IO.File]::WriteAllText((Join-Path $Shots $name), (Said (Element $id)), (New-Object System.Text.UTF8Encoding $false))
+        Write-Output "report: $name"
       }
       'focused' {
+        [Drive]::Front($main)
         $has = [System.Windows.Automation.AutomationElement]::FocusedElement
         $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
         $found = $false; $names = @()
