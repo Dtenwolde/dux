@@ -1402,7 +1402,7 @@ Set up once, by somebody who administers the repository:
 What the workflow builds from is fixed: `scripts/prepare-build.sh` fills `build/` from
 public sources, and every archive it downloads is listed with its SHA-256 in
 `scripts/build-inputs.lock` (DuckDB's client and libraries, the sources of httpfs, fts,
-OpenSSL and llama.cpp, the sample data); the Swift packages are pinned in
+OpenSSL and llama.cpp, the sample data, the Natural Earth archives of the world map); the Swift packages are pinned in
 `Package.resolved`, the documentation's commit in `scripts/build-docs-pack.sh`, the disk
 image's Python packages by hash in `release/dmg/requirements.txt`. A download that is not
 in the lock, or differs from it, stops the build. The same script works on a developer Mac
@@ -1503,6 +1503,47 @@ that is up, `!resize <width> <height>` gives the window that content size, `!wai
 nothing for one line's time. Give such a run a time limit from outside (a `sleep` and a
 `kill` of the app): a run whose first window is closed by a line still goes on, but one
 that waits for a sheet that never came would stay on the screen.
+
+### Geometries in the app
+
+The grid's geometry cells and maps have a scene of their own in the app's pictures, with
+checks of what the grid then says of itself (labels, heights, the keys, sorting, copying),
+one in Ask's, and a measurement:
+
+```
+DuckDB --render-shots <folder> --only y --home <scratch folder>                 # the cells, the map under a row and in a window, other systems, BLOB and text columns, the table summary
+DuckDB --render-shots <folder> --ask --only geometry --home <scratch folder>    # an answer whose rows have a geometry column
+DuckDB --render-shots <folder> --measure --only geometry --home <scratch folder> # 100,000 rows: scrolling, paging, sorting, maps in rows, a gesture on a map
+```
+
+Without `build/map/world.duxmap` the scene still passes: its pictures then carry
+`-no-map-file` in their names and show the shapes on a graticule. `DUCKDB_APP_MAP_FILE`
+names another map file (or one that is not there, to see that).
+
+### Geometries and the map, without the app
+
+`geometry-check` (`swift build --product geometry-check`) shows the geometry parts on their
+own; `ARCHITECTURE.md`, "Geometries and the map", says what they are.
+
+```
+scripts/build-map-data.sh                              # once: build/map/world.duxmap, from Natural Earth (31 MB fetched, 8 MB made)
+geometry-check shots <folder> --home <scratch folder>  # the pictures: cells in both appearances, the panel in a dozen situations
+geometry-check map <out.png> --sql "SELECT ..." [--dark] [--width n] [--height n] [--zoom f] [--center lon,lat]
+geometry-check map <out.png> --wkt "POINT (4.9 52.37)" | --country Italy | --test antimeridian
+geometry-check show --sql "SELECT ..." --home <scratch folder>   # the panel in a window, to pan and zoom by hand
+geometry-check measure --home <scratch folder>         # what a cell costs, and a drawing of the map at several depths
+```
+
+`--sql` runs the statement in a database in memory whose home, secrets and extensions are in
+the folder given with `--home` (nothing is installed by itself), and takes every GEOMETRY
+column, and every BLOB or VARCHAR column that holds geometries. The map file is found in
+`build/map`, or where `--map-file` or `DUCKDB_APP_MAP_FILE` say; without one the panel
+draws geometries on a graticule. `show` opens a window: start it with a home of its own like
+every other launch here.
+
+The archives of Natural Earth are pinned by their SHA-256. When the project publishes a new
+version under the same names the script stops and says which sum it got: look at what
+changed, then pin the new sums and the versions in `ThirdParty/natural-earth/NOTICE.md`.
 
 ### Measuring how fast the window is
 
@@ -1645,10 +1686,17 @@ Sources/CPreviewSQLite/                    the system's SQLite for the preview o
 Sources/QuickLookPreview/                  the Quick Look extension's executable (Contents/PlugIns/QuickLook.appex)
 Sources/QuickLookCheck/                    `quicklook-check`: the previews' reading as a program, for the build's checks
 Tests/QuickLookTests/                      tests of the previews, without Quick Look
+Sources/Geometry/                          geometry values without a screen: WKB, WKT, the sketch, the map's arithmetic and file
+Sources/GeometryViews/                     the sketch drawn, and the map panel
+Sources/GeometryCheck/                     `geometry-check`: pictures, measurements, the panel in a window, the map file's builder
+Sources/Workbench/GeometryCells.swift      the geometries of one result for a grid: which columns, the sketches of the cells in sight, the open maps
+Sources/DuckDB/Window/GridGeometryMaps.swift   the map under a row of the grid, and the windows that show maps large
+Tests/GeometryTests/, GeometryViewsTests/  tests of both, without a window
 Sources/duckdb-path/duckdb-path.c          `duckdb` on the shell PATH (Contents/Helpers/bin/duckdb)
 Tests/LauncherCoreTests/                   unit tests of that logic and of the real CLI on a pseudo-terminal (swift test)
 Resources/                                 Info.plist, QuickLook-Info.plist (the extension's), AppIcon.icns
 scripts/fetch-duckdb.sh                    get and check the DuckDB CLI and the engine
+scripts/build-map-data.sh                  the world map of the geometry panel, from Natural Earth (build/map/world.duxmap)
 scripts/build-duckdb-dylib.sh              the engine's archives as one dynamic library (the Mac)
 scripts/build-app.sh                       build/DUX.app
 scripts/build-linux.sh                     duckdb-ask on Linux: toolchain, engine, llama-server with CUDA, the program

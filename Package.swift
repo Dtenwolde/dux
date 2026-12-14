@@ -140,7 +140,12 @@ let portableTargets: [Target] = [
     // from Vega, Vega-Lite and d3 (ThirdParty/vega). Foundation only; drawing is ChartViews.
     .target(name: "VegaLite", path: "Sources/VegaLite"),
     .testTarget(name: "VegaLiteTests", dependencies: ["VegaLite"], path: "Tests/VegaLiteTests", exclude: ["Fixtures"], swiftSettings: testSettings),
-    .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", "AppBasics", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
+    // Geometry values for drawing: WKB and WKT read into plain shapes, their sketch for a grid
+    // cell, and the world map's file, projection and view arithmetic. Foundation only; drawing
+    // is GeometryViews. The map's data is Natural Earth's (ThirdParty/natural-earth).
+    .target(name: "Geometry", path: "Sources/Geometry"),
+    .testTarget(name: "GeometryTests", dependencies: ["Geometry"], path: "Tests/GeometryTests", swiftSettings: testSettings),
+    .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", "Geometry", "AppBasics", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
     .target(name: "AssistantLlama", dependencies: ["Assistant", sha256Fallback], path: "Sources/AssistantLlama"),
@@ -166,11 +171,12 @@ let portableTargets: [Target] = [
     // DUCKDB_APP_MODEL_PATH names a model file, against the real helper, a model and DuckDB.
     .testTarget(name: "AssistantLlamaTests", dependencies: ["AssistantLlama", "Assistant", "Workbench", "DuckDBEngine", sha256Fallback, "TestServer", "fake-llama-server"], path: "Tests/AssistantLlamaTests",
                 swiftSettings: testSettings + engineSwift),
-    .testTarget(name: "DuckDBEngineTests", dependencies: ["DuckDBEngine", "DuckDBEngineMock", "TestServer", "ClientIdentity"], path: "Tests/DuckDBEngineTests",
+    // (Geometry: that what DuckDB hands out for a GEOMETRY is what the reader reads.)
+    .testTarget(name: "DuckDBEngineTests", dependencies: ["DuckDBEngine", "DuckDBEngineMock", "TestServer", "ClientIdentity", "Geometry"], path: "Tests/DuckDBEngineTests",
                 swiftSettings: testSettings + engineSwift),
     // Workbench without a screen: the editor's logic and live querying (Editor*, LiveQuery*),
     // and the window's models.
-    .testTarget(name: "WorkbenchTests", dependencies: ["Workbench", "DuckDBEngine", "DuckDBEngineMock", "Assistant"], path: "Tests/WorkbenchTests",
+    .testTarget(name: "WorkbenchTests", dependencies: ["Workbench", "DuckDBEngine", "DuckDBEngineMock", "Assistant", "Geometry"], path: "Tests/WorkbenchTests",
                 swiftSettings: testSettings + engineSwift),
 ]
 
@@ -205,6 +211,15 @@ let appTargets: [Target] = [
     // this one) runs in the system's JavaScriptCore; the bundles are fetched into build/vega-ref
     // by scripts/fetch-vega-reference.sh and are in no product. Skipped when they are not there.
     .testTarget(name: "VegaLiteReferenceTests", dependencies: ["VegaLite"], path: "Tests/VegaLiteReferenceTests", exclude: ["Corpus"], swiftSettings: testSettings),
+    // Geometries on screen: the sketch of a value as it fits a grid cell, and the map panel (the
+    // world's outlines from the app's own map file, drawn with Core Graphics; no map service, no
+    // network, no web view), as views and as pictures.
+    .target(name: "GeometryViews", dependencies: ["Geometry", "VegaLite"], path: "Sources/GeometryViews"),
+    .testTarget(name: "GeometryViewsTests", dependencies: ["GeometryViews", "Geometry"], path: "Tests/GeometryViewsTests", swiftSettings: testSettings),
+    // The geometry views without the app: pictures of sketches and of the map panel for a query's
+    // result, timings, the panel in a window of its own, and the build of the map file from its
+    // sources. Not in the app's bundle.
+    .executableTarget(name: "geometry-check", dependencies: ["Geometry", "GeometryViews", "DuckDBEngine"], path: "Sources/GeometryCheck", swiftSettings: engineSwift),
     // What can be tested without a screen: where the app is, the move to Applications, the
     // shell PATH, a program on a pseudo-terminal and its environment. Foundation only.
     .target(name: "LauncherCore", dependencies: ["CPty", "AppBasics"], path: "Sources/LauncherCore"),
@@ -213,7 +228,7 @@ let appTargets: [Target] = [
     .executableTarget(
         name: "DuckDB",
         dependencies: ["AppViews", "ChartViews", "VegaLite", .product(name: "Sparkle", package: "Sparkle"), .product(name: "SwiftTerm", package: "SwiftTerm"), "LauncherCore",
-                       "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "AskCommandLine",
+                       "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "AskCommandLine", "Geometry", "GeometryViews",
                        // The canned engine behind `DuckDB --mock-engine` and `DuckDB --editor-demo`, for developing the interface.
                        "DuckDBEngineMock"],
         path: "Sources/DuckDB",
