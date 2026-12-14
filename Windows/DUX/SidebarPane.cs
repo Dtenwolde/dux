@@ -84,6 +84,15 @@ internal sealed class SidebarPane : UserControl
             "<TextBlock Text='{Binding Content.Detail}' Style='{ThemeResource CaptionTextBlockStyle}' Foreground='{ThemeResource TextFillColorTertiaryBrush}'/>" +
             "<TextBlock Text='{Binding Content.DetailInUse}' Style='{ThemeResource CaptionTextBlockStyle}' Foreground='{ThemeResource AccentTextFillColorPrimaryBrush}'/>" +
             "</StackPanel></Grid></TreeViewItem></DataTemplate>");
+        // A row can be dragged into the editor (or anywhere that takes text): it writes its name there.
+        tree.CanDragItems = true;
+        tree.DragItemsStarting += (_, args) =>
+        {
+            var name = args.Items.Count == 1 && args.Items[0] is TreeViewNode { Content: SidebarRow row } ? Core.Call("sidebarDragName", ("path", row.Path)).Text("text") : "";
+            if (name.Length == 0) { args.Cancel = true; return; }
+            args.Data.SetText(name);
+            args.Data.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        };
         tree.Expanding += (_, args) => Opened(args.Node, true);
         tree.Collapsed += (_, args) => Opened(args.Node, false);
         tree.ItemInvoked += (_, args) => { if (args.InvokedItem is TreeViewNode node && node.Content is SidebarRow row) Select(row, false); };

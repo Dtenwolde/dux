@@ -84,6 +84,10 @@ extension Core {
                 showSQL()
                 answer["insert"] = SidebarOutline.name(of: node, syntax: syntax, current: sidebarCurrent)
             }
+        case "sidebarDragName":
+            // What a row writes where it is dragged to: its name, as "Insert Name into Editor" writes it.
+            guard let node else { break }
+            answer["text"] = SidebarOutline.name(of: node, syntax: syntax, current: sidebarCurrent)
         case "sidebarMenu":
             return ["items": SidebarOutline.menu(of: node)]
         case "sidebarAction":

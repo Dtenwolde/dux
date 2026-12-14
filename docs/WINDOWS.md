@@ -64,6 +64,36 @@ rules on the same code (`SyntaxSnapshot`, `SyntaxColoring`, `EditorCommands`, `E
 change to make, which it makes through the box's selection so that Undo takes it back as one step. The colours
 are `EditorPalette` (the Mac's palette; a test holds the two together).
 
+Beside every session the core keeps an `EditorAssistant` (`Sources/Workbench/Editor/EditorAssistant.swift`): what
+stands beside the text. It has the Mac editor's `CompletionController`, `LiveQueryController`, `FunctionLookup`
+and `NameLookup`, and the rules the Mac's view controller has around them, so the window only draws
+(`Windows/DUX/EditorPopups.cs`) and passes keys on:
+
+- **Suggestions.** The list comes while a word is typed (tables, columns after a dot, functions, keywords, the
+  files of a folder inside a quoted path), ranked as on the Mac. It stands under the word, follows the text, and is
+  a list with items to UI Automation; the row that is chosen is also announced. Up, Down, Page Up and Page Down
+  move in it, Tab takes the row, Enter takes it once the person has looked at the list (moved in it or typed on),
+  Esc dismisses it, Ctrl+Space calls it and sends it away. A dot, a comma, a space or an opening bracket takes
+  the row that was chosen with the arrows first. A click takes a row.
+- **Signatures.** Inside the brackets of a call, a card above the line shows the function's signature with the
+  argument that is being written in bold (and said in words in its accessible name). Shift+Alt+Down and
+  Shift+Alt+Up go through the function's other signatures. Esc sends it away.
+- **What a name is.** The pointer at rest on a function, a table or a column, or F1 with the cursor in it, shows
+  the same card with what the name is.
+- **Live preview.** A query is run while it is written (as the Mac does it: limited, never a statement that
+  changes something) and its rows are in the result pane; the status line says "Preview". What DuckDB says is
+  wrong is marked where it is while typing, with the fix when DuckDB proposes one. A query on a table that a
+  statement further up would make is not an error: that statement gets a mark in the margin ("needed"), the status
+  line says what the query depends on, and a button runs the statements above. The Live button in the row at the
+  top turns it off and on.
+- **The cursor's ways.** See the keys below. Files dragged into the text write what the Mac writes (`FROM
+  'path'` in an empty statement, the quoted path elsewhere); a table or a column dragged out of the sidebar
+  writes its name.
+
+Nothing of this is on the path of a keystroke: the list and the preview are asked for after the letter is on
+screen, their answers come as an event (`editor`) and through the state, and the state carries the tab's text
+only when the window does not have it (`textHave`, `textId`).
+
 | Keys | What they do |
 | --- | --- |
 | Ctrl+Enter, F5 | Run the statement the cursor is in, or every statement the selection touches |
@@ -76,6 +106,14 @@ are `EditorPalette` (the Mac's palette; a test holds the two together).
 | Alt+Down, Alt+Up | Go to the next or the previous statement |
 | Ctrl+F, Ctrl+H, F3, Shift+F3 | Find, replace, the next and the previous place |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Larger, smaller, the usual size of the letters |
+| Ctrl+Space | The list of suggestions, or away with it |
+| Alt+Enter, Ctrl+. | Apply the fix of the error the cursor is in |
+| F1 | What the name under the cursor is |
+| F2 | Rename the alias, the CTE or the column alias under the cursor, everywhere in its statement |
+| F12 | Go to where the name under the cursor is defined in the statement |
+| Ctrl+Shift+\ | Go to the bracket's partner |
+| Shift+Alt+Right, Shift+Alt+Left | Select more by the statement's structure, and less again |
+| Shift+Alt+Down, Shift+Alt+Up | The next and the previous signature of a function |
 
 No key is Ctrl+Alt with a letter: that is AltGr, which types characters on many keyboards. The Format button's
 menu has when the editor formats by itself (while typing, as on the Mac, unless chosen otherwise).
@@ -175,6 +213,14 @@ Things that were learned the hard way:
   `ActualTheme` fixes it: it then stays light when the system goes dark.
 - Foundation on Windows writes the preferences when it is told to (`synchronize`), not when the program ends:
   the core does so whenever the state changed.
+- A key that is injected as a character (the scenes' `type`) reaches the text box as text: `BeforeTextChanging`
+  does not see it the way it sees a key of the keyboard. What must happen before a typed character (the chosen
+  suggestion taken by a comma) is therefore also done by the core when the character arrives (`edit`).
+- A popup that is a child of the editor's own grid is in the window's picture (`PrintWindow`) and in its
+  automation tree; a `Flyout` is a window of its own and in neither.
+- Rows made in code keep the brushes they were made with: when the theme changes, make them again. A
+  `StaticResource` in a control's own resources is the theme's of the moment it was loaded; put it in
+  `ThemeDictionaries`.
 - A button's access key (Alt+F) also answers to Shift+Alt+F. A key of the editor with Alt in it must not share
   its letter with an access key.
 
@@ -361,11 +407,13 @@ once by hand on `main` and look at the signed installers it keeps.
 
 ## What the window does not show yet
 
-The Mac's window is ahead in places. In the editor: completion, signatures, documentation on hover, Apply Fix,
-Rename, Go to Definition and the live preview are not there yet (their logic is in `Workbench`). In Ask: the
+The Mac's window is ahead in places. In the editor: the markers in the margin that choose which part of a
+statement is previewed (a CTE, a subquery) and the bar that says which part it is; Go to Definition goes to a
+name's definition inside the statement, not to a table in the sidebar; and whether signatures and the card of a
+name are shown can be set through the core (`editorSet`), but there is no settings page for it yet. In Ask: the
 Column Explorer of a result ("Columns"), the recent files on the start page, sources that open the
-documentation, renaming and reordering conversations, colours in the statements. In the sidebar: dragging a name into the editor, and
-the summary's distribution of a column's values. Among the rest: a value that is a list, a struct or a map is shown in the grid as
+documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
+distribution of a column's values. Among the rest: a value that is a list, a struct or a map is shown in the grid as
 DuckDB writes it (`[1, 2, 3]`, `{'a': 1, 'b': [x, NULL]}`), in one cell; it does not open in place as on the Mac.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for): New
 Database File…, Save Database… and Save Database As…, Reopen Closed Window, Reopen Windows from Last Session,

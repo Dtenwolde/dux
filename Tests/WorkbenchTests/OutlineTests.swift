@@ -137,6 +137,9 @@ private func list(_ value: Any?) -> [[String: Any]] { value as? [[String: Any]] 
         #expect(blocks.map { $0["kind"] as? String } == ["p", "list", "code"])
         #expect(list(blocks[0]["runs"]).map { $0["k"] as? String } == ["text", "bold", "text", "code", "text"])
         #expect((blocks[1]["items"] as? [[[String: Any]]])?.count == 2 && blocks[2]["text"] as? String == "SELECT 1")
+        // A block of code is coloured as SQL unless the model said it is plain text or a shell's.
+        #expect(blocks[2]["sql"] as? Bool == true)
+        #expect(AskOutline.prose("```sh\nduckdb shop.db\n```").first?["sql"] as? Bool == false)
     }
 }
 

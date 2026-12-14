@@ -12,8 +12,8 @@
 #   -Only    only these scenes, by the numbers their files begin with: -Only 7,9
 #
 # It has to run in a desktop session (not over ssh, not as a service): the window must be on a screen.
-# It makes its own small data files in a temporary folder and removes them; it switches the system's setting
-# for dark and light apps back and forth and leaves it at light.
+# It makes its own small data files in a temporary folder (or in the folder DUX_PROOF_DATA names) and removes
+# them; it switches the system's setting for dark and light apps back and forth and leaves it at light.
 param([string]$App = '', [string]$Shots = '', [switch]$Ask, [string[]]$Only = @())
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -27,7 +27,8 @@ foreach ($file in @($program, $client)) { if (-not (Test-Path -LiteralPath $file
 New-Item -ItemType Directory -Force -Path $Shots | Out-Null
 
 # The data: six towns as CSV and as Parquet, and a database with them and five thousand orders.
-$data = Join-Path ([IO.Path]::GetTempPath()) "dux-proof-$PID"
+# (DUX_PROOF_DATA names another folder for them: the pictures show its name in the editor.)
+$data = if ($env:DUX_PROOF_DATA) { $env:DUX_PROOF_DATA } else { Join-Path ([IO.Path]::GetTempPath()) "dux-proof-$PID" }
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 $slashed = $data.Replace('\', '/')
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -59,7 +60,7 @@ $scenes = @(
   @{ steps = '7-editor.txt'; arguments = @() },
   @{ steps = '8-layout.txt'; arguments = @() },
   @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) },
-  @{ steps = '7-updates-off.txt'; arguments = @() }
+  @{ steps = '29-updates-off.txt'; arguments = @() }
 )
 # Ask with answers played from a file (ask-script.json) in place of a model, and the sidebar. The window's own
 # state (the sidebar's width, whether it is shown) is kept in the temporary folder for these, not in the person's.
@@ -76,6 +77,15 @@ $scenes += @(
   @{ steps = '14-sidebar-remembered.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $played },
   # (A folder for the app's own files with nothing in it: no model has been downloaded there.)
   @{ steps = '15-ask-models.txt'; arguments = @(); environment = @{ LOCALAPPDATA = $bare; DUX_WINDOW_STATE = $state } }
+)
+# What stands beside the editor's text: suggestions, signatures, the live preview, the cursor's ways, and a name
+# dragged out of the sidebar (with a window state of its own: the sidebar is shown).
+$scenes += @(
+  @{ steps = '16-completion.txt'; arguments = @() },
+  @{ steps = '17-signature-hover.txt'; arguments = @() },
+  @{ steps = '18-live-preview.txt'; arguments = @() },
+  @{ steps = '19-navigation.txt'; arguments = @() },
+  @{ steps = '28-sidebar-drag.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-drag') } }
 )
 # What is around the modes: Settings, the menu and its keys, the help, About, and the list of models. The settings
 # these scenes set are kept under a name of their own (DUX_SETTINGS), not among the person's; the models are a
