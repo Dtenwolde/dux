@@ -80,6 +80,8 @@ public struct ResultPage: Sendable {
     /// The value of a cell as structure, when the page was fetched with `structured: true`
     /// and the column is a LIST, ARRAY, STRUCT, MAP or UNION; else `nil` (use `text`). A NULL
     /// cell is `.null`. Values are cut at `NestedBounds.page` (`NestedValue.isTruncated`).
+    /// A VARIANT column's cells are there too, as scalars of the kind `.variant` with the JSON
+    /// DuckDB makes of them; a JSON column's are not: its text is its JSON.
     public func nested(row: Int, column: Int) -> NestedValue? {
         guard let values = structured[column], values.indices.contains(row) else { return nil }
         return values[row]

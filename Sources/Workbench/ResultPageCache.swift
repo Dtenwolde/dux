@@ -57,7 +57,7 @@ public final class ResultPageCache {
         columnCount = handle.columns.count
         self.capacity = capacity ?? max(8, ResultPageCache.cellBudget / max(1, self.pageSize * max(1, handle.columns.count)))
         self.concurrency = max(1, concurrency)
-        structured = handle.columns.contains { $0.nestedKind != nil }
+        structured = handle.columns.contains { $0.nestedKind != nil || $0.isVariant }
     }
 
     public func pageIndex(ofRow row: Int) -> Int { row / pageSize }

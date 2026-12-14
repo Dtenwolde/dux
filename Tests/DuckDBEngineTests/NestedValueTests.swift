@@ -270,7 +270,10 @@ import DuckDBEngineMock
         #expect(try await sorted.inspectedCell(row: 1, column: 2) == .list([.structure([NestedField(name: "payload", value: object)])], count: 1))
         #expect(try await sorted.inspectedCell(row: 2, column: 2) == .list([.structure([NestedField(name: "payload", value: string)])], count: 1))
         let page = try await sorted.page(offset: 1, count: 1, structured: true)
-        #expect(page.structuredColumns == [2, 3])
+        // A page carries a VARIANT column's cells as the same JSON; inside a list or a struct it stays text.
+        #expect(page.structuredColumns == [1, 2, 3])
+        #expect(page.nested(row: 0, column: 1) == object)
+        #expect(try await sorted.page(offset: 0, count: 1, structured: true).nested(row: 0, column: 1) == .null)
         #expect(page.text(row: 0, column: 1) == "{'items': [1, 2]}")
         #expect(try await sorted.cell(row: 1, column: 1) == .scalar(text: "{'items': [1, 2]}", kind: .other))
         await instance.close()

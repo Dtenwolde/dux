@@ -84,6 +84,13 @@ final class StoreResult: ResultHandle, @unchecked Sendable {
         let shape = TypeShape(column.typeName)
         return shape.kind == nil ? nil : (index, shape)
     }
+    /// What a page carries as structure: those, and the columns that are a VARIANT, as the JSON DuckDB
+    /// casts one to (a grid says such a value in short and expands it without reading the cell again).
+    private lazy var pageColumns: [(index: Int, shape: TypeShape)] = columns.enumerated().compactMap { index, column in
+        if column.isVariant { return (index, TypeShape.inspectedVariant) }
+        let shape = TypeShape(column.typeName)
+        return shape.kind == nil ? nil : (index, shape)
+    }
     /// The select list that gives those columns with every leaf as text.
     private func nestedSelect(_ wanted: [(index: Int, shape: TypeShape)]) -> String {
         wanted.map { "CAST(d.\(sqlIdentifier(storeColumns[$0.index])) AS \($0.shape.castType))" }.joined(separator: ", ")
@@ -123,7 +130,7 @@ final class StoreResult: ResultHandle, @unchecked Sendable {
         if order != nil { select += ", p.r::VARCHAR" }
         let hasIDs = order != nil
         let sql = rowsSQL(select, table: table, order: order, start: start, take: take)
-        let nested = structured ? nestedColumns : []
+        let nested = structured ? pageColumns : []
         let nestedSQL = nested.isEmpty ? nil : rowsSQL(nestedSelect(nested), table: table, order: order, start: start, take: take)
         let width = columns.count
         return try await instance.reader.perform { connection in

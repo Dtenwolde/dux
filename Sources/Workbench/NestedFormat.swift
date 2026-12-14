@@ -59,6 +59,49 @@ public struct NestedFormatter: Sendable, Equatable {
     /// What the window uses.
     public static let standard = NestedFormatter()
 
+    /// How much of a value its summary says (`summary`): the line of a cell that is not expanded.
+    public struct SummaryLimits: Sendable, Equatable {
+        /// How many fields, entries or elements are written of the value itself, of a value
+        /// inside it, and so on; a value that lies deeper than this list is long is `{…}` or
+        /// `[…]`. A list of plain values at the top is the exception: it goes on as far as the
+        /// room does, since its elements are what it has to say.
+        public var counts: [Int]
+        /// A value that is written whole in this many characters is written whole, whatever its shape.
+        public var wholeLength: Int
+
+        public init(counts: [Int] = [2, 1], wholeLength: Int = 30) {
+            self.counts = counts
+            self.wholeLength = wholeLength
+        }
+        public static let standard = SummaryLimits()
+    }
+
+    /// The value in short on one line, for a cell that can be expanded: the first fields or
+    /// elements of the first levels and `…` for what is left out, then cut to about `budget`
+    /// characters as `oneLine` cuts (`{name: Canal bend, gps: {lat: 52.38, …}, …}`). A small
+    /// value is written whole. The JSON of a JSON or VARIANT value is read for its first
+    /// levels and written the same way, its texts in the quotes JSON gives them.
+    public func summary(_ value: NestedValue, budget: Int = 300, limits: SummaryLimits = .standard) -> [NestedRun] {
+        let room = max(8, budget)
+        let document = JSONOutlineValue(value: value)
+        // Whole, if that is short. (A document is taken apart whole only when it can be that short.)
+        if document.map({ $0.text.utf8.count <= limits.wholeLength * 2 }) ?? true {
+            var writer = LineWriter(remaining: min(room, limits.wholeLength), reserve: 0)
+            write(document?.summaryValue(counts: Array(repeating: limits.wholeLength, count: limits.wholeLength)) ?? value, into: &writer, isKey: false, json: document != nil)
+            if !writer.wasCut, writer.remaining >= 0 { return writer.runs }
+        }
+        let short = document?.summaryValue(counts: limits.counts) ?? value
+        var writer = LineWriter(remaining: room, reserve: 0, limits: limits)
+        write(short, into: &writer, isKey: false, json: document != nil)
+        guard writer.wasCut || writer.remaining < 0 else { return writer.runs }
+        writer = LineWriter(remaining: room, reserve: Self.reserve, limits: limits)
+        write(short, into: &writer, isKey: false, json: document != nil)
+        return writer.runs
+    }
+
+    /// The count of a list of which it is only known that there is more than was read.
+    static let unknownCount = Int.max
+
     /// The most characters of one leaf that are looked at, whatever the budget.
     public static let leafLimit = 400
 
@@ -88,6 +131,8 @@ public struct NestedFormatter: Sendable, Equatable {
         var reserve: Int
         /// Something was left out for want of room.
         var wasCut = false
+        /// Set for a summary: how many parts of each level are written.
+        var limits: SummaryLimits?
         mutating func add(_ text: String, _ role: NestedRole) {
             guard !text.isEmpty else { return }
             remaining -= text.count
@@ -114,10 +159,53 @@ public struct NestedFormatter: Sendable, Equatable {
         return room > 0 && leastLength(value, limit: room) <= room
     }
 
-    private func write(_ value: NestedValue, into writer: inout LineWriter, isKey: Bool) {
+    /// Whether a value has no parts: what a list is made of when its elements are what it has to say.
+    private static func isPlain(_ value: NestedValue) -> Bool {
+        switch value {
+        case .null, .scalar, .truncated: return true
+        case .list, .structure, .map, .union: return false
+        }
+    }
+
+    /// A value whose inside is not written: `{…}`, `[…]`.
+    private func closed(_ open: String, _ close: String, into writer: inout LineWriter) {
+        writer.add(open, .punctuation)
+        writer.add("…", .more)
+        writer.add(close, .punctuation)
+    }
+
+    /// - Parameters:
+    ///   - json: the value is inside a JSON document: `null` in small letters.
+    ///   - level: how deep inside the value that is written (for a summary's limits).
+    private func write(_ value: NestedValue, into writer: inout LineWriter, isKey: Bool, json: Bool = false, level: Int = 0) {
+        // In a summary: how many parts of this level are written; none when it lies too deep.
+        var most = Int.max
+        if let limits = writer.limits {
+            switch value {
+            case .list(let elements, let count):
+                if level >= limits.counts.count {
+                    if count > 0 { return closed("[", "]", into: &writer) }
+                } else if !(level == 0 && elements.allSatisfy(Self.isPlain)) {
+                    most = limits.counts[level]
+                }
+            case .structure(let fields):
+                if level >= limits.counts.count {
+                    if !fields.isEmpty { return closed("{", "}", into: &writer) }
+                } else {
+                    most = limits.counts[level]
+                }
+            case .map(_, let count):
+                if level >= limits.counts.count {
+                    if count > 0 { return closed("{", "}", into: &writer) }
+                } else {
+                    most = limits.counts[level]
+                }
+            default: break
+            }
+        }
         switch value {
         case .null:
-            writer.add("NULL", .null)
+            writer.add(json ? "null" : "NULL", .null)
         case .truncated:
             writer.add("…", .more)
         case .scalar(let text, let kind):
@@ -128,6 +216,7 @@ public struct NestedFormatter: Sendable, Equatable {
             if showsBrackets { writer.add("[", .punctuation) }
             var shown = 0
             for (index, element) in elements.enumerated() {
+                if index >= most { break }
                 if index > 0 {
                     guard fits(element, isLast: index == count - 1, writer) else { writer.wasCut = true; break }
                     writer.add(", ", .punctuation)
@@ -135,19 +224,21 @@ public struct NestedFormatter: Sendable, Equatable {
                 // (What is written inside leaves room for what closes this level.)
                 let hold = index == count - 1 ? 1 : max(1, writer.reserve)
                 writer.remaining -= hold
-                write(element, into: &writer, isKey: false)
+                write(element, into: &writer, isKey: false, json: json, level: level + 1)
                 writer.remaining += hold
                 shown += 1
             }
             if shown < count {
                 if shown > 0 { writer.add(", ", .punctuation) }
-                writer.add(shown == 0 ? "… \(Words.count(count))" : "… +\(Words.count(count - shown))", .more)
+                writer.add(count == Self.unknownCount ? "…" : shown == 0 ? "… \(Words.count(count))" : "… +\(Words.count(count - shown))", .more)
             }
             if showsBrackets { writer.add("]", .punctuation) }
         case .structure(let fields):
             if showsBraces { writer.add("{", .punctuation) }
             var shown = 0
             for (index, field) in fields.enumerated() {
+                // (A document of which more fields follow than were read ends in a field without a name.)
+                if index >= most || (field.name.isEmpty && field.value == .truncated) { break }
                 if index > 0 {
                     let room = writer.remaining - 4 - field.name.count - (index == fields.count - 1 ? 1 : max(1, writer.reserve / 2))
                     guard room > 0, leastLength(field.value, limit: room) <= room else { writer.wasCut = true; break }
@@ -157,12 +248,12 @@ public struct NestedFormatter: Sendable, Equatable {
                 writer.add(": ", .punctuation)
                 let hold = index == fields.count - 1 ? 1 : max(1, writer.reserve / 2)
                 writer.remaining -= hold
-                write(field.value, into: &writer, isKey: false)
+                write(field.value, into: &writer, isKey: false, json: json, level: level + 1)
                 writer.remaining += hold
                 shown += 1
             }
             if shown < fields.count {
-                writer.add(", ", .punctuation)
+                if shown > 0 { writer.add(", ", .punctuation) }
                 writer.add("…", .more)
             }
             if showsBraces { writer.add("}", .punctuation) }
@@ -170,27 +261,28 @@ public struct NestedFormatter: Sendable, Equatable {
             if showsBraces { writer.add("{", .punctuation) }
             var shown = 0
             for (index, entry) in entries.enumerated() {
+                if index >= most { break }
                 if index > 0 {
                     guard fits(entry.key, isLast: index == count - 1, writer) else { writer.wasCut = true; break }
                     writer.add(", ", .punctuation)
                 }
-                write(entry.key, into: &writer, isKey: true)
+                write(entry.key, into: &writer, isKey: true, json: json, level: level + 1)
                 writer.add("=", .punctuation)
                 let hold = index == count - 1 ? 1 : max(1, writer.reserve)
                 writer.remaining -= hold
-                write(entry.value, into: &writer, isKey: false)
+                write(entry.value, into: &writer, isKey: false, json: json, level: level + 1)
                 writer.remaining += hold
                 shown += 1
             }
             if shown < count {
                 if shown > 0 { writer.add(", ", .punctuation) }
-                writer.add(shown == 0 ? "… \(Words.count(count))" : "… +\(Words.count(count - shown))", .more)
+                writer.add(count == Self.unknownCount ? "…" : shown == 0 ? "… \(Words.count(count))" : "… +\(Words.count(count - shown))", .more)
             }
             if showsBraces { writer.add("}", .punctuation) }
         case .union(let tag, let inner):
             writer.add(Self.flat(tag), .fieldName)
             writer.add(": ", .punctuation)
-            write(inner, into: &writer, isKey: false)
+            write(inner, into: &writer, isKey: false, json: json, level: level)
         }
     }
 
@@ -277,6 +369,15 @@ public final class NestedNode {
         switch source {
         case .typed(let value): return NestedOutline.hasChildren(value)
         case .json(let json): return json.hasChildren
+        }
+    }
+
+    /// How many members the value has, where that is known without going through them.
+    var childCount: Int? {
+        switch source {
+        case .typed(.list(_, let count)), .typed(.map(_, let count)): return count
+        case .typed(.structure(let fields)): return fields.count
+        default: return nil
         }
     }
 
