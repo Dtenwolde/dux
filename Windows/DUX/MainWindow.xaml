@@ -25,6 +25,20 @@
         <SelectorBarItem x:Name="ModeSql" Text="SQL" AutomationProperties.AutomationId="Mode.SQL" ToolTipService.ToolTip="SQL (Ctrl+2)" />
         <SelectorBarItem x:Name="ModeTerminal" Text="Terminal" AutomationProperties.AutomationId="Mode.Terminal" ToolTipService.ToolTip="Terminal (Ctrl+3)" />
       </SelectorBar>
+      <!-- What belongs to the app and not to a mode (MainWindow.Updates.cs). It ends where the window's own buttons begin. -->
+      <Button x:Name="MoreButton" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,146,0" Width="40" Height="32" Padding="0"
+              Background="Transparent" BorderBrush="Transparent" AutomationProperties.AutomationId="App.More" AutomationProperties.Name="More" ToolTipService.ToolTip="More">
+        <FontIcon Glyph="&#xE712;" FontSize="16" />
+        <Button.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnMoreOpening">
+            <MenuFlyoutItem x:Name="UpdateCheckItem" Text="Check for Updates…" Click="OnCheckForUpdates" AutomationProperties.AutomationId="Update.Check" />
+            <ToggleMenuFlyoutItem x:Name="UpdateAutomaticItem" Text="Check for updates automatically" Click="OnUpdateAutomatic" AutomationProperties.AutomationId="Update.Automatic" />
+            <MenuFlyoutItem x:Name="UpdateOffItem" IsEnabled="False" Visibility="Collapsed" AutomationProperties.AutomationId="Update.Off" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="UpdateVersionItem" IsEnabled="False" AutomationProperties.AutomationId="Update.Version" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
     </Grid>
 
     <!-- SQL -->
