@@ -117,7 +117,7 @@ let portableTargets: [Target] = [
     // is GeometryViews. The map's data is Natural Earth's (ThirdParty/natural-earth).
     .target(name: "Geometry", path: "Sources/Geometry"),
     .testTarget(name: "GeometryTests", dependencies: ["Geometry"], path: "Tests/GeometryTests", swiftSettings: testSettings),
-    .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
+    .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", "Geometry", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
     .target(name: "AssistantLlama", dependencies: ["Assistant", sha256Fallback], path: "Sources/AssistantLlama"),
@@ -143,7 +143,7 @@ let portableTargets: [Target] = [
                 swiftSettings: testSettings + engineSwift),
     // Workbench without a screen: the editor's logic and live querying (Editor*, LiveQuery*),
     // and the window's models.
-    .testTarget(name: "WorkbenchTests", dependencies: ["Workbench", "DuckDBEngine", "DuckDBEngineMock", "Assistant"], path: "Tests/WorkbenchTests",
+    .testTarget(name: "WorkbenchTests", dependencies: ["Workbench", "DuckDBEngine", "DuckDBEngineMock", "Assistant", "Geometry"], path: "Tests/WorkbenchTests",
                 swiftSettings: testSettings + engineSwift),
 ]
 
@@ -194,7 +194,7 @@ let appTargets: [Target] = [
     .executableTarget(
         name: "DuckDB",
         dependencies: ["AppViews", "ChartViews", "VegaLite", .product(name: "Sparkle", package: "Sparkle"), .product(name: "SwiftTerm", package: "SwiftTerm"), "LauncherCore",
-                       "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "AskCommandLine",
+                       "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "AskCommandLine", "Geometry", "GeometryViews",
                        // The canned engine behind `DuckDB --mock-engine` and `DuckDB --editor-demo`, for developing the interface.
                        "DuckDBEngineMock"],
         path: "Sources/DuckDB",

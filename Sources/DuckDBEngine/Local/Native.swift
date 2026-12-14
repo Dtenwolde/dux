@@ -440,6 +440,38 @@ indirect enum ReadPlan {
 }
 
 extension NativeConnection {
+    /// Reads a statement of two columns, a BLOB and its length: the bytes of each row, or how
+    /// many there are where the BLOB is NULL and the length is not (`StoreResult.cellBytes`).
+    func executeBytes(_ sql: String) throws -> [CellBytes] {
+        var result = duckdb_result()
+        defer { duckdb_destroy_result(&result) }
+        try withHandle { handle in
+            guard try DeepStack.run({ duckdb_query(handle, sql, &result) }) == DuckDBSuccess else {
+                throw NativeError(text: duckdb_result_error(&result).map { String(cString: $0) } ?? "The statement failed.")
+            }
+        }
+        var out: [CellBytes] = []
+        guard duckdb_column_count(&result) == 2, duckdb_column_type(&result, 0) == DUCKDB_TYPE_BLOB, duckdb_column_type(&result, 1) == DUCKDB_TYPE_BIGINT else { return out }
+        while true {
+            var chunk = duckdb_fetch_chunk(result)
+            guard chunk != nil else { break }
+            defer { duckdb_destroy_data_chunk(&chunk) }
+            let size = Int(duckdb_data_chunk_get_size(chunk))
+            let blobs = duckdb_data_chunk_get_vector(chunk, 0), lengths = duckdb_data_chunk_get_vector(chunk, 1)
+            guard let blobData = duckdb_vector_get_data(blobs)?.assumingMemoryBound(to: duckdb_string_t.self),
+                  let lengthData = duckdb_vector_get_data(lengths)?.assumingMemoryBound(to: Int64.self) else { break }
+            let blobValidity = duckdb_vector_get_validity(blobs), lengthValidity = duckdb_vector_get_validity(lengths)
+            out.reserveCapacity(out.count + size)
+            for row in 0..<size {
+                if let lengthValidity, !duckdb_validity_row_is_valid(lengthValidity, idx_t(row)) { out.append(.null); continue }
+                if let blobValidity, !duckdb_validity_row_is_valid(blobValidity, idx_t(row)) { out.append(.tooLarge(byteCount: Int(lengthData[row]))); continue }
+                let length = Int(duckdb_string_t_length(blobData[row]))
+                out.append(.bytes(Data(bytes: duckdb_string_t_data(blobData + row), count: length)))
+            }
+        }
+        return out
+    }
+
     /// Reads columns projected with `TypeShape.castType` as one array of nested values per column.
     /// The shapes say how to read the vectors; the leaves' kinds come from the original types.
     func executeNested(_ sql: String, shapes: [TypeShape], bounds: NestedBounds) throws -> [[NestedValue]] {

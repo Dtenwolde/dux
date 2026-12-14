@@ -117,32 +117,6 @@ public enum GeometrySketchRenderer {
     }
 }
 
-/// What a grid cell shows for a geometry value: the sketch and the label, or why not.
-public struct GeometryCellContent {
-    public var geometry: Geometry?
-    public var sketch: GeometrySketch?
-    public var label: String
-    /// For VoiceOver.
-    public var spoken: String
-    public var placement: GeometryPlacement
-
-    /// Reads a value of a geometry column and makes its sketch for a picture of the given
-    /// size. A value that cannot be read gives a label that says so and no sketch; NULL gives
-    /// `nil` (the cell shows NULL as it does for every type).
-    public static func make(_ value: GeometrySample, column: GeometryColumn, width: Double, height: Double) -> GeometryCellContent? {
-        do {
-            guard let geometry = try column.read(value) else { return nil }
-            let placement = GeometryPlacement.decide(crs: column.crs, srid: geometry.srid, bounds: geometry.bounds)
-            let sketch = GeometrySketch.make(geometry, width: width, height: height, options: SketchOptions(geographic: placement.isWorld))
-            return GeometryCellContent(geometry: geometry, sketch: sketch, label: GeometryLabel.short(geometry),
-                                       spoken: GeometryLabel.spoken(geometry, placement: placement), placement: placement)
-        } catch {
-            let text = GeometryLabel.failure(error)
-            return GeometryCellContent(geometry: nil, sketch: nil, label: text, spoken: text, placement: .world)
-        }
-    }
-}
-
 /// The sketch and the label as one view, as a cell would show them: for the pictures and for
 /// whoever wants the pair outside a grid.
 public final class GeometrySketchView: NSView {
