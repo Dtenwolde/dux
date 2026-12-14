@@ -12,8 +12,8 @@
 #   -Only    only these scenes, by the numbers their files begin with: -Only 7,9
 #
 # It has to run in a desktop session (not over ssh, not as a service): the window must be on a screen.
-# It makes its own small data files in a temporary folder and removes them; it switches the system's setting
-# for dark and light apps back and forth and leaves it at light.
+# It makes its own small data files in a temporary folder (or in the folder DUX_PROOF_DATA names) and removes
+# them; it switches the system's setting for dark and light apps back and forth and leaves it at light.
 param([string]$App = '', [string]$Shots = '', [switch]$Ask, [string[]]$Only = @())
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -26,7 +26,8 @@ foreach ($file in @($program, $client)) { if (-not (Test-Path -LiteralPath $file
 New-Item -ItemType Directory -Force -Path $Shots | Out-Null
 
 # The data: six towns as CSV and as Parquet, and a database with them and five thousand orders.
-$data = Join-Path ([IO.Path]::GetTempPath()) "dux-proof-$PID"
+# (DUX_PROOF_DATA names another folder for them: the pictures show its name in the editor.)
+$data = if ($env:DUX_PROOF_DATA) { $env:DUX_PROOF_DATA } else { Join-Path ([IO.Path]::GetTempPath()) "dux-proof-$PID" }
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 $slashed = $data.Replace('\', '/')
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -57,7 +58,11 @@ $scenes = @(
   @{ steps = '6-real-input.txt'; arguments = @() },
   @{ steps = '7-editor.txt'; arguments = @() },
   @{ steps = '8-layout.txt'; arguments = @() },
-  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) }
+  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) },
+  @{ steps = '10-completion.txt'; arguments = @() },
+  @{ steps = '11-signature-hover.txt'; arguments = @() },
+  @{ steps = '12-live-preview.txt'; arguments = @() },
+  @{ steps = '13-navigation.txt'; arguments = @() }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')) } }
 # (Started with -File, PowerShell gives "7,9" as one word.)

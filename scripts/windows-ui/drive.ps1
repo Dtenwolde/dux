@@ -23,7 +23,7 @@
 #   clickat <id>                     a real click: the pointer is moved to the element's middle and the left button
 #                                    pressed and let go, as the system sees a mouse do it (SendInput)
 #   type <text>                      real key strokes, one for each character, to whatever has the keyboard
-#   key <Enter|Tab|Up|Down|Left|Right|Home|End|Escape|Back|Delete|F3|F5|Slash|Plus|Minus|a letter|a digit>
+#   key <Enter|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Back|Delete|Space|F1|F2|F3|F5|F12|Slash|Period|Backslash|Plus|Minus|a letter|a digit>
 #                                    one real key stroke; with keys held: key Ctrl+Enter, key Ctrl+Shift+F, key Shift+Alt+F
 #   paste <text>                     puts the text on the clipboard and strikes Ctrl+V (\n is a line break)
 #   select <id> <start> <length>     selects a stretch of a text box's text (through its text pattern)
@@ -31,6 +31,14 @@
 #   inside <id>                      fails unless the element is on screen whole, inside the window
 #   screen <name>                    a picture of the whole screen (the window's frame as the system draws it)
 #   focused <id>                     fails unless the element, or something inside it, has the keyboard
+#   items <id> <seconds> <regex>     until the rows of a list match: their names, joined with " | ", the selected one after ">"
+#   gone <id> <seconds>              until there is no such element on screen
+#   selection <id> <regex>           fails unless the text that is selected in a text box matches
+#   hoverat <id> <offset>            moves the real pointer onto the character at that place of a text box, and leaves it there
+#   pointer <id>                     moves the real pointer to the element's middle
+#   dropfiles <id> <offset> <path>[|<path>...]
+#                                    drags files into a text box and lets them go on the character at that place: a real
+#                                    drag (a small window of this script is its source) with the real pointer
 #
 # The ids are the window's own (Windows/DUX/MainWindow.xaml): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor,
 # Sql.Run, Sql.ChartToggle, Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error; Ask.Input, Ask.Send,
@@ -65,6 +73,10 @@ public static class Drive {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   static byte[] Mouse(uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)0).CopyTo(b, 0); BitConverter.GetBytes(flags).CopyTo(b, 20); return b; }
   static byte[] Key(ushort vk, ushort scan, uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)1).CopyTo(b, 0); BitConverter.GetBytes(vk).CopyTo(b, 8); BitConverter.GetBytes(scan).CopyTo(b, 10); BitConverter.GetBytes(flags).CopyTo(b, 12); return b; }
+  static byte[] MouseBy(int dx, int dy) { var b = Mouse(0x0001); BitConverter.GetBytes(dx).CopyTo(b, 8); BitConverter.GetBytes(dy).CopyTo(b, 12); return b; }
+  // The pointer goes there, and the system sees a mouse move (a step aside and back).
+  public static void Move(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(40); SendInput(1, MouseBy(1, 0), 40); System.Threading.Thread.Sleep(40); SendInput(1, MouseBy(-1, 0), 40); }
+  public static void Button(bool down) { SendInput(1, Mouse(down ? 0x0002u : 0x0004u), 40); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
   public static void Char(char c) { SendInput(1, Key(0, c, 0x0004), 40); SendInput(1, Key(0, c, 0x0004 | 0x0002), 40); }
   public static void Stroke(ushort vk) { SendInput(1, Key(vk, 0, 0), 40); SendInput(1, Key(vk, 0, 0x0002), 40); }
@@ -78,7 +90,7 @@ public static class Drive {
   public static void Front(IntPtr window) {
     IntPtr front = GetForegroundWindow();
     // (A window that was shown without being made the active one can lie above the active one.)
-    if (front == window) { BringWindowToTop(window); return; }
+    if (front == window) { Raise(window); return; }
     // (A menu of the app is a window of its own: taking the front from it would close it.)
     uint mine, theirs; GetWindowThreadProcessId(window, out mine); GetWindowThreadProcessId(front, out theirs);
     if (front != IntPtr.Zero && mine == theirs) return;
@@ -86,6 +98,14 @@ public static class Drive {
     // keeps the window that gets it from taking the lone Alt as the call for its access keys.)
     Hold(0x12, true); Hold(0xE8, true); Hold(0xE8, false); Hold(0x12, false);
     SetForegroundWindow(window); System.Threading.Thread.Sleep(250);
+    Raise(window);
+  }
+  // Above the other windows, also above one that another program put on top without taking the keyboard: for a
+  // moment the window is one that stays on top, which the system lets any program ask for.
+  public static void Raise(IntPtr window) {
+    BringWindowToTop(window);
+    SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+    SetWindowPos(window, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
   }
   public static void Hold(ushort vk, bool down) { SendInput(1, Key(vk, 0, down ? 0u : 0x0002u), 40); }
   public static IntPtr MainWindow(uint pid) {
@@ -95,6 +115,47 @@ public static class Drive {
     return found;
   }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint flags, uint timeout, out IntPtr result);
+}
+'@
+# A drag of files with the real pointer: a small window of this script is where the drag starts (as a folder's window
+# would be), the pointer is pressed on it, moved to the place, and let go there.
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing @'
+using System; using System.Threading; using System.Windows.Forms;
+public static class DriveDrag {
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+  // (As the other type's: the pointer goes there and the system sees a mouse move; the left button down or up.)
+  static void Move(int x, int y) { SetCursorPos(x, y); Thread.Sleep(40); mouse_event(0x0001, 1, 0, 0, UIntPtr.Zero); Thread.Sleep(40); mouse_event(0x0001, -1, 0, 0, UIntPtr.Zero); }
+  static void Button(bool down) { mouse_event(down ? 0x0002u : 0x0004u, 0, 0, 0, UIntPtr.Zero); }
+  public static string Files(string[] files, int x, int y) {
+    string result = "nothing was dragged";
+    var area = Screen.PrimaryScreen.WorkingArea;
+    var form = new Form();
+    form.FormBorderStyle = FormBorderStyle.None; form.StartPosition = FormStartPosition.Manual; form.ShowInTaskbar = false; form.TopMost = true;
+    form.Left = area.Right - 60; form.Top = area.Bottom - 60; form.Width = 48; form.Height = 48; form.BackColor = System.Drawing.Color.SlateGray;
+    int fromX = form.Left + 24, fromY = form.Top + 24;
+    form.MouseDown += (s, e) => {
+      var data = new DataObject(DataFormats.FileDrop, files);
+      result = form.DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Link | DragDropEffects.Move).ToString();
+      form.Close();
+    };
+    form.Shown += (s, e) => {
+      var hand = new Thread(() => {
+        Thread.Sleep(600);
+        Move(fromX, fromY); Thread.Sleep(200);
+        Button(true); Thread.Sleep(300);
+        for (int i = 1; i <= 24; i++) { Move(fromX + (x - fromX) * i / 24, fromY + (y - fromY) * i / 24); Thread.Sleep(45); }
+        Thread.Sleep(700);
+        Move(x, y); Thread.Sleep(300);
+        Button(false);
+        Thread.Sleep(2500);
+        try { form.BeginInvoke(new Action(() => form.Close())); } catch (Exception) { }
+      });
+      hand.IsBackground = true; hand.Start();
+    };
+    Application.Run(form);
+    return result;
+  }
 }
 '@
 [Drive]::SetProcessDPIAware() | Out-Null
@@ -220,6 +281,8 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $x = [int]($box.X + $box.Width / 2); $y = [int]($box.Y + [Math]::Min($box.Height / 2, 120))
         # (A click that another program's window takes proves nothing.)
         $owner = [Drive]::OwnerAt($x, $y)
+        # (Another program's window can lie above the window while a window of the app has the keyboard.)
+        if ($owner -ne [uint32]$process.Id) { [Drive]::Raise($main); Start-Sleep -Milliseconds 200; $owner = [Drive]::OwnerAt($x, $y) }
         if ($owner -ne [uint32]$process.Id) { $other = Get-Process -Id $owner -ErrorAction SilentlyContinue; throw "$rest is covered by a window of $($other.ProcessName)" }
         [Drive]::Click($x, $y)
         Start-Sleep -Milliseconds 500
@@ -227,7 +290,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       'type' { foreach ($c in $rest.ToCharArray()) { [Drive]::Front($main); [Drive]::Char($c); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 300 }
       'key' {
         $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Home = 0x24; End = 0x23; Escape = 0x1B; Back = 0x08; Delete = 0x2E
-                    F3 = 0x72; F5 = 0x74; Slash = 0xBF; Plus = 0xBB; Minus = 0xBD }
+                    PageUp = 0x21; PageDown = 0x22; Space = 0x20; F1 = 0x70; F2 = 0x71; F3 = 0x72; F5 = 0x74; F12 = 0x7B; Slash = 0xBF; Period = 0xBE; Backslash = 0xDC; Plus = 0xBB; Minus = 0xBD }
         $held = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12 }
         $parts = $rest -split '\+'
         $name = $parts[-1]
@@ -286,6 +349,74 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         for ($e = $has; $e -and -not $found; $e = $walker.GetParent($e)) { $names += $e.Current.AutomationId; if ($e.Current.AutomationId -eq $rest) { $found = $true } }
         if (-not $found) { throw "the keyboard is not in $rest; it is in: $($names -join ' < ')" }
         Write-Output "ok: the keyboard is in $rest"
+      }
+      'items' {
+        $id, $seconds, $pattern = $rest -split ' ', 3
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+        while ($true) {
+          $seen = ''
+          $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+          if ($found) {
+            $rows = @($found.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ControlType.ProgrammaticName -match 'ListItem' })
+            $seen = ($rows | ForEach-Object {
+              $chosen = $null
+              $mark = if ($_.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$chosen) -and $chosen.Current.IsSelected) { '>' } else { '' }
+              $mark + $_.Current.Name }) -join ' | '
+          }
+          if ($found -and $seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { throw "after $seconds s the rows of $id do not match '$pattern'; they are: $seen" }
+          Start-Sleep -Milliseconds 250
+        }
+        Write-Output "ok: the rows of $id match '$pattern': $seen"
+      }
+      'gone' {
+        $id, $seconds = $rest -split ' '
+        $until = (Get-Date).AddSeconds([double]$seconds)
+        $named = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+        while ($true) {
+          $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)
+          if (-not $found -or $found.Current.IsOffscreen) { break }
+          if ((Get-Date) -gt $until) { throw "after $seconds s $id is still on screen; it says: $(Said $found)" }
+          Start-Sleep -Milliseconds 250
+        }
+        Write-Output "ok: $id is gone"
+      }
+      'selection' {
+        $id, $pattern = $rest -split ' ', 2
+        $chosen = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).GetSelection()
+        $seen = if ($chosen.Count -gt 0) { $chosen[0].GetText(-1) } else { '' }
+        if ($seen -notmatch $pattern) { throw "the selection of $id does not match '$pattern'; it is: $seen" }
+        Write-Output "ok: the selection of $id matches '$pattern'"
+      }
+      { $_ -eq 'hoverat' -or $_ -eq 'dropfiles' } {
+        $id, $offset, $more = $rest -split ' ', 3
+        $pattern = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+        $range = $pattern.DocumentRange.Clone()
+        $range.MoveEndpointByRange([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, $range, [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start)
+        $range.Move([System.Windows.Automation.Text.TextUnit]::Character, [int]$offset) | Out-Null
+        $range.MoveEndpointByUnit([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, [System.Windows.Automation.Text.TextUnit]::Character, 1) | Out-Null
+        $boxes = $range.GetBoundingRectangles()
+        if ($boxes.Count -eq 0) { throw "the character at $offset of $id is not on screen" }
+        $x = [int]($boxes[0].X + $boxes[0].Width / 2); $y = [int]($boxes[0].Y + $boxes[0].Height / 2)
+        [Drive]::Front($main)
+        if ($word -eq 'hoverat') {
+          # (From a little away, so that the pointer is seen to arrive.)
+          [Drive]::Move($x + 30, $y + 40); Start-Sleep -Milliseconds 150
+          [Drive]::Move($x, $y)
+          Start-Sleep -Milliseconds 300
+        } else {
+          $said = [DriveDrag]::Files(@($more -split '\|'), $x, $y)
+          if ($said -eq 'None' -or $said -eq 'nothing was dragged') { throw "the files were not taken: $said" }
+          Write-Output "ok: dropped ($said)"
+          Start-Sleep -Milliseconds 500
+        }
+      }
+      'pointer' {
+        $box = (Element $rest).Current.BoundingRectangle
+        [Drive]::Front($main)
+        [Drive]::Move([int]($box.X + $box.Width / 2), [int]($box.Y + $box.Height / 2))
+        Start-Sleep -Milliseconds 300
       }
       default { throw "unknown step '$word'" }
     }
