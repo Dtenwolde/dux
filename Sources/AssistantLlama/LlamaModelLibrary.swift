@@ -33,6 +33,14 @@ public struct LlamaCatalogueModel: Sendable, Equatable {
     /// Of the file, as the repository's index states it (and as the downloaded bytes hashed).
     public var sha256: String
 
+    public init(entry: ModelEntry, repository: String, commit: String, file: String, sha256: String) {
+        self.entry = entry
+        self.repository = repository
+        self.commit = commit
+        self.file = file
+        self.sha256 = sha256
+    }
+
     /// Pinned: the commit is part of the address, so the bytes behind it never change.
     public var url: URL { URL(string: "https://huggingface.co/\(repository)/resolve/\(commit)/\(file)")! }
 }

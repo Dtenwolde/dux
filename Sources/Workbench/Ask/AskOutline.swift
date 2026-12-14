@@ -199,9 +199,10 @@ public enum AskOutline {
     }
 
     /// The conversation: what it is about, its turns, what waits.
-    public static func conversation(_ conversation: AskConversationModel, chips: AskChipDetails, appName: String, describe: ResultDescription) -> [String: Any] {
+    /// (`hidesLog`: the setting "Hide the query log in Ask".)
+    public static func conversation(_ conversation: AskConversationModel, chips: AskChipDetails, hidesLog: Bool = false, appName: String, describe: ResultDescription) -> [String: Any] {
         var out: [String: Any] = ["running": conversation.isRunning,
-                                  "turns": conversation.turns.map { turn($0, in: conversation, appName: appName, describe: describe) }]
+                                  "turns": conversation.turns.map { turn($0, in: conversation, hidesLog: hidesLog, appName: appName, describe: describe) }]
         chips.keep(only: conversation.subjects)
         out["subjects"] = conversation.subjects.map { subject -> [String: Any] in
             let detail = chips.detail(of: subject)
