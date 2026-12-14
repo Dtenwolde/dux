@@ -1340,6 +1340,8 @@ Keys and settings:
 ### Releasing with the workflow
 
 `.github/workflows/macos.yml` does the same on GitHub's own Macs, with the same scripts:
+(The Windows files of a release come from `.github/workflows/windows.yml`: `docs/WINDOWS.md`, "The
+workflow".)
 
 | when | what |
 | --- | --- |

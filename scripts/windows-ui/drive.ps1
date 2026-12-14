@@ -19,6 +19,9 @@
 #   rows <id> [<count>]              prints the first rows of a grid
 #   theme <dark|light>               the system's setting for apps, which the window follows
 #   shot <name>                      a picture of the window: <folder>\<name>.png
+#   screenshot <name>                a picture of the window as it is on the screen, with a menu that is open over it
+#                                    (a menu is a window of its own, which `shot` does not see). The window must
+#                                    be on the screen whole
 #   sleep <milliseconds>
 #   clickat <id>                     a real click: the pointer is moved to the element's middle and the left button
 #                                    pressed and let go, as the system sees a mouse do it (SendInput)
@@ -47,6 +50,10 @@
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
 #   number <id> <value>              fails unless the box for a number is set to it
 #   enabled <id> <yes|no>            fails unless the control can (or cannot) be used
+#   absent <id>                      fails if there is such an element on screen
+#   toggled <id> <on|off>            fails unless the switch, or the ticked menu item, is so
+#   gone <seconds>                   with a number alone: until the app has ended (it was told to: an update is being installed)
+#   attach <seconds>                 until another copy of the app has a window, and goes on with that one
 #
 # The ids are the window's own (Windows/DUX): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor, Sql.Run, Sql.ChartToggle,
 # Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error, Sql.Tabs.Summary; Terminal.Screen, Terminal.Banner;
@@ -56,6 +63,8 @@
 # Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
 # Summary.Facts, Summary.Column.<n>, Summary.Grid. (`ids <prefix>` prints the ones on screen.)
+# App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its DUX menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
+# Update.Text, Update.Notes, Update.Status, Update.Problem, and its buttons PrimaryButton, SecondaryButton, CloseButton.
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
 param([Parameter(Mandatory = $true)][string]$Steps, [string]$Shots = '.')
 $ErrorActionPreference = 'Stop'
@@ -84,10 +93,15 @@ public static class Drive {
   [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public long a; public long b; public long c; public long d; }
   [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, byte[] inputs, int size);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT r, int size);
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int n);
   static byte[] Mouse(uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)0).CopyTo(b, 0); BitConverter.GetBytes(flags).CopyTo(b, 20); return b; }
   static byte[] Key(ushort vk, ushort scan, uint flags) { var b = new byte[40]; BitConverter.GetBytes((uint)1).CopyTo(b, 0); BitConverter.GetBytes(vk).CopyTo(b, 8); BitConverter.GetBytes(scan).CopyTo(b, 10); BitConverter.GetBytes(flags).CopyTo(b, 12); return b; }
-  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
+  // (The pointer arrives the way a hand moves it: a control that has not seen it come in does not take its first press.)
+  public static void Click(int x, int y) {
+    SetCursorPos(x - 4, y);
+    for (int i = 0; i < 4; i++) { var move = Mouse(0x0001); BitConverter.GetBytes(1).CopyTo(move, 8); SendInput(1, move, 40); System.Threading.Thread.Sleep(30); }
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0008), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0010), 40); }
   public static void Drag(int x, int y, int dx, int dy) {
     SetCursorPos(x, y); System.Threading.Thread.Sleep(150); SendInput(1, Mouse(0x0002), 40);
@@ -148,10 +162,21 @@ if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: DUX has no window'; exit 1
 New-Item -ItemType Directory -Force $Shots | Out-Null
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
-function Element([string]$id) {
+# An element of the window by its id; or of a menu of the app, which is a window of its own beside the app's.
+function Find([string]$id) {
   $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+  $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+  if ($found) { return $found }
+  $ours = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)
+  foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $ours)) {
+    $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    if ($found) { return $found }
+  }
+  return $null
+}
+function Element([string]$id) {
   for ($i = 0; $i -lt 40; $i++) {
-    $found = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    $found = Find $id
     if ($found) { return $found }
     # (A menu is a window of its own, beside the app's.)
     if ($i -ge 2) {
@@ -272,6 +297,17 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $file = Join-Path $Shots "$rest.png"
         $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
         if (-not $done) { throw "no picture of the window" }
+        Write-Output "shot: $file"
+      }
+      'screenshot' {
+        Start-Sleep -Milliseconds 500
+        # (The window as it is seen: without the margin around it that takes the pointer for resizing.)
+        $r = New-Object Drive+RECT
+        if ([Drive]::DwmGetWindowAttribute($main, 9, [ref]$r, 16) -ne 0) { [Drive]::GetWindowRect($main, [ref]$r) | Out-Null }
+        $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+        $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size); $g.Dispose()
+        $file = Join-Path $Shots "$rest.png"
+        $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
         Write-Output "shot: $file"
       }
       'sleep' { Start-Sleep -Milliseconds ([int]$rest) }
@@ -406,6 +442,12 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [Drive]::Wheel($x, $y, [int]$notches); Start-Sleep -Milliseconds 700
       }
       'gone' {
+        # (A number alone: the app itself has to end within so many seconds.)
+        if ($rest -match '^\d+$') {
+          if (-not $process.WaitForExit([int]$rest * 1000)) { throw "after $rest s the app is still running" }
+          Write-Output 'ok: the app has ended'
+          continue
+        }
         $id, $seconds = $rest -split ' '; if (-not $seconds) { $seconds = 5 }
         $rest = $id
         $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $rest)
@@ -482,10 +524,41 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if (-not $found) { throw "the keyboard is not in $rest; it is in: $($names -join ' < ')" }
         Write-Output "ok: the keyboard is in $rest"
       }
+      'absent' {
+        if (Find $rest) { throw "$rest is on screen" }
+        Write-Output "ok: there is no $rest"
+      }
+      'toggled' {
+        $id, $wanted = $rest -split ' '
+        $state = (Element $id).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState
+        if (($state -eq 'On') -ne ($wanted -eq 'on')) { throw "$id is $state" }
+        Write-Output "ok: $id is $wanted"
+      }
+      'attach' {
+        $before = $process.Id; $until = (Get-Date).AddSeconds([double]$rest); $main = [IntPtr]::Zero
+        while ($main -eq [IntPtr]::Zero) {
+          $next = Get-Process -Name DUX -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $before } | Sort-Object StartTime | Select-Object -Last 1
+          if ($next) { $main = [Drive]::MainWindow([uint32]$next.Id) }
+          if ($main -eq [IntPtr]::Zero) { if ((Get-Date) -gt $until) { throw "after $rest s no other copy of the app has a window" }; Start-Sleep -Milliseconds 500 }
+        }
+        $process = $next
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
+        Start-Sleep -Seconds 3
+        Write-Output "ok: going on with $($process.Path)"
+      }
       default { throw "unknown step '$word'" }
     }
   } catch {
     Write-Output "failed: $line : $($_.Exception.Message)"
+    # What the window looked like when the step failed: <folder>\failed.png.
+    try {
+      $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+      $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+      $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()
+      [Drive]::PrintWindow($main, $dc, 2) | Out-Null
+      $g.ReleaseHdc($dc); $g.Dispose()
+      $bmp.Save((Join-Path $Shots 'failed.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    } catch { }
     $failed = $true
     break
   }

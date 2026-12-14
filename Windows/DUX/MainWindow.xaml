@@ -42,10 +42,21 @@
         <SelectorBarItem x:Name="ModeSql" Text="SQL" AutomationProperties.AutomationId="Mode.SQL" ToolTipService.ToolTip="SQL (Ctrl+2)" />
         <SelectorBarItem x:Name="ModeTerminal" Text="Terminal" AutomationProperties.AutomationId="Mode.Terminal" ToolTipService.ToolTip="Terminal (Ctrl+3)" />
       </SelectorBar>
-      <!-- The window's menu (MainWindow.Around.cs): every command, with its keys. Left of the buttons of the window's corner. -->
-      <Button x:Name="MoreButton" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,148,0" Width="36" Height="32" Padding="0" BorderThickness="0" Background="Transparent"
-              AutomationProperties.AutomationId="Menu.Button" AutomationProperties.Name="Menu" ToolTipService.ToolTip="Menu (F10)">
+      <!-- The window's menu: every command, with its keys (MainWindow.Around.cs fills it from the list of commands when it opens, F10
+           opens it too). The updater's commands are made here (MainWindow.Updates.cs) and stand in the DUX menu inside it. It ends where the
+           window's own buttons begin. -->
+      <Button x:Name="MoreButton" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,146,0" Width="40" Height="32" Padding="0"
+              Background="Transparent" BorderBrush="Transparent" AutomationProperties.AutomationId="App.More" AutomationProperties.Name="More" ToolTipService.ToolTip="More (F10)">
         <FontIcon Glyph="&#xE712;" FontSize="16" />
+        <Button.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnMoreOpening">
+            <MenuFlyoutItem x:Name="UpdateCheckItem" Text="Check for Updates…" Click="OnCheckForUpdates" AutomationProperties.AutomationId="Update.Check" />
+            <ToggleMenuFlyoutItem x:Name="UpdateAutomaticItem" Text="Check for updates automatically" Click="OnUpdateAutomatic" AutomationProperties.AutomationId="Update.Automatic" />
+            <MenuFlyoutItem x:Name="UpdateOffItem" IsEnabled="False" Visibility="Collapsed" AutomationProperties.AutomationId="Update.Off" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="UpdateVersionItem" IsEnabled="False" AutomationProperties.AutomationId="Update.Version" />
+          </MenuFlyout>
+        </Button.Flyout>
       </Button>
     </Grid>
 

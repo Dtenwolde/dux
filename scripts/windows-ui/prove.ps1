@@ -58,7 +58,8 @@ $scenes = @(
   @{ steps = '6-real-input.txt'; arguments = @() },
   @{ steps = '7-editor.txt'; arguments = @() },
   @{ steps = '8-layout.txt'; arguments = @() },
-  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) }
+  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) },
+  @{ steps = '7-updates-off.txt'; arguments = @() }
 )
 # Ask with answers played from a file (ask-script.json) in place of a model, and the sidebar. The window's own
 # state (the sidebar's width, whether it is shown) is kept in the temporary folder for these, not in the person's.

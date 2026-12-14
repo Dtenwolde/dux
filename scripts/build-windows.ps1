@@ -8,7 +8,7 @@
 # Those parts are marked "NOT RUN" below. docs\WINDOWS.md describes the app, and
 # docs\DEVELOPING.md, "The shared code on Windows", what the shared code does there.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [check|toolchain|engine|llama|docs|demo|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...
+#   powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 [check|toolchain|engine|llama|docs|demo|build|test|test-updates|app|sign-app|installer|feed|sign-installer|verify-signed|all]...
 #                                                                      (default: all)
 #
 #   check       says what is on the machine and what is missing; changes nothing
@@ -49,6 +49,8 @@
 #               statement for statement as the Mac build writes them. `app` runs it and puts the folder into the app
 #   test        the tests of the targets the program is made of (swift test; set TEST_FILTER
 #               to run fewer)
+#   test-updates  the tests of the part of the window that looks for updates (Windows\DUX.Tests: what is taken
+#               for an update and what is refused). Needs .NET's SDK and nothing else
 #   app         DUX for Windows, the app: the core (`swift build -c release --product DuxCore`),
 #               the window (Windows\DUX, WinUI 3: `dotnet publish`, which needs .NET's SDK 8.0),
 #               DuckDB's own client for Terminal mode (the official duckdb.exe, checked), and all
@@ -57,6 +59,9 @@
 #   installer   the installer of that folder, for one person and without an administrator:
 #               build\windows\dist\DUX-<version>-windows-<x64|arm64>.msi (Windows\Installer\DUX.wxs,
 #               built with WiX, which is fetched as a tool of .NET). Not signed
+#   feed        the update feed of the installers in build\windows\dist (dux-update-windows.json), which
+#               `installer` and `sign-installer` write too: signed with DUX_UPDATE_SIGNING_KEY when that is
+#               given. See Step-Feed
 #   sign-list, sign-app, sign-installer, verify-signed
 #               signing, which another program does (DUX_SIGNER) or a step of a workflow: see "signing" below.
 #               A release is made as: app, sign-app, installer, sign-installer, verify-signed. `installer` takes
@@ -72,10 +77,25 @@
 #   JOBS                parallel compile jobs. Default 4.
 #   LLAMA_GPU           off (default) | vulkan | cuda. vulkan needs the Vulkan SDK
 #                       (%VULKAN_SDK%), cuda the CUDA toolkit 12.x (nvcc).
+#   LLAMA_PORTABLE      1: llama-server for every processor of the architecture, not for the
+#                       one of this machine. For a build that is given to others (the workflow
+#                       sets it): see Step-Llama. Default: for this machine's processor.
 #   DOTNET              dotnet.exe of .NET's SDK, for `app` and `installer`. Default: the one on the PATH.
 #   DUX_SIGNER          a program that signs: it is run with one argument, a text file of full paths, one a line,
 #                       and signs each of them (see docs\WINDOWS.md, "Signing"). Default: none, nothing is signed.
-#   DUX_BUILD           the number of this build of the app's version (the installer's fourth number). Default 1.
+#   DUX_BUILD           the number of this build of the app's version (the fourth number of the program's and of
+#                       the installer's version, and what an update is compared by). Default 1. `app` and
+#                       `installer` must be given the same.
+#   DUX_UPDATE_FEED     where the app looks for updates. Default: WINDOWS_UPDATE_FEED_URL in release\release.env.
+#   DUX_UPDATE_KEY      the public key an update's feed must be signed with (base64; more than one with commas).
+#                       Default: WINDOWS_UPDATE_PUBLIC_KEY in release\release.env. Without a key the app is built
+#                       all the same and does not update itself (its menu says so).
+#   DUX_UPDATE_SIGNING_KEY  the private key of that public key, as the text of a PEM file: `feed` signs the feed
+#                       with it. A secret: it is given to the step that writes the feed and to no other, and is
+#                       never in this repository. Without it the feed is written unsigned, and no app takes it.
+#   DUX_UPDATE_DOWNLOAD_BASE  where the installers will be fetched from, ending in "/". Default: the release of the
+#                       version's tag, as PUBLIC_DOWNLOAD_URL_TEMPLATE in release\release.env has it.
+#   DUX_NOTES           a text file with what is new, for the feed. Default: release\notes\<version>.md.
 #   TEST_FILTER         passed to `swift test --filter`.
 #   TEST_TEMP           the temporary folder of the tests; one outside the home folder lets the
 #                       tests that compare paths as text pass (see Step-Test).
@@ -87,8 +107,8 @@
 # What must be on the machine (as https://www.swift.org/install/windows/ has it):
 #   - Windows 10 or later, with Developer Mode switched on (Settings, System, For developers;
 #     the Swift Package Manager makes symbolic links, which an account may only do then).
-#   - Visual Studio 2022 (Community or the Build Tools) with the C++ tools for the machine's
-#     architecture and a Windows 11 SDK. swift.org's command, which needs an administrator:
+#   - Visual Studio 2022 or 2026 (Community or the Build Tools) with the C++ tools for the
+#     machine's architecture and a Windows 11 SDK. swift.org's command, which needs an administrator:
 #       winget install --id Microsoft.VisualStudio.2022.Community --exact --force --custom "--add Microsoft.VisualStudio.Component.Windows11SDK.22621 --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.VC.Tools.ARM64" --source winget
 #     Where there is no winget (Windows Server), the Build Tools' own installer does the same
 #     (https://aka.ms/vs/17/release/vs_buildtools.exe, signed by Microsoft Corporation); cmake
@@ -230,6 +250,18 @@ function Find-VisualStudio([string]$Arch) {
   $component = if ($Arch -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
   $path = & $vswhere -latest -products '*' -requires $component -property installationPath | Select-Object -First 1
   if ($path) { $path.Trim() } else { $null }
+}
+# The name cmake has for that Visual Studio ("Visual Studio 17 2022"), by its version. Ran with 2022; NOT RUN:
+# 2026. $null for a version that has no name here: cmake then takes the newest Visual Studio it knows.
+function CMakeGenerator([string]$Arch) {
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+  $component = if ($Arch -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+  $version = & $vswhere -latest -products '*' -requires $component -property installationVersion | Select-Object -First 1
+  switch -Regex ("$version".Trim()) {
+    '^17\.' { return 'Visual Studio 17 2022' }
+    '^18\.' { return 'Visual Studio 18 2026' }
+    default { return $null }
+  }
 }
 function Find-CMake([string]$VisualStudio) {
   if (Have 'cmake') { return (Get-Command cmake).Source }
@@ -462,6 +494,21 @@ function Step-Llama {
     '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_APP=OFF',
     '-DLLAMA_BUILD_UI=OFF', '-DLLAMA_USE_PREBUILT_UI=OFF', '-DLLAMA_CONNECT=OFF', '-DLLAMA_OPENSSL=OFF',
     '-DLLAMA_BUILD_IS_DEV=OFF')
+  # LLAMA_PORTABLE=1: not for this machine's processor. With GGML_NATIVE, llama.cpp runs small programs on the
+  # machine that builds and switches on every instruction they could use (AVX-512; on ARM64 dotprod, i8mm, SVE):
+  # built on one machine and run on another whose processor lacks one of them, the helper stops with an illegal
+  # instruction. NOT RUN, either of the two:
+  #   x64    GGML_NATIVE=OFF: what llama.cpp then builds for by itself, SSE 4.2, AVX, AVX2, FMA, F16C and BMI2
+  #          (processors since 2013 or so; without AVX2 the helper does not run), never AVX-512.
+  #   ARM64  Visual Studio's compiler takes GGML_NATIVE=ON only, so the answers of those small programs are given
+  #          beforehand, "no": NEON and nothing more, which is what the build on an x64 machine comes to as well.
+  if ($env:LLAMA_PORTABLE -eq '1') {
+    if ($arch -eq 'arm64') {
+      $flags += @('-DGGML_MACHINE_SUPPORTS_dotprod=OFF', '-DGGML_MACHINE_SUPPORTS_i8mm=OFF', '-DGGML_MACHINE_SUPPORTS_sve=OFF', '-DGGML_MACHINE_SUPPORTS_sme=OFF')
+    } else {
+      $flags = @($flags | ForEach-Object { if ($_ -eq '-DGGML_NATIVE=ON') { '-DGGML_NATIVE=OFF' } else { $_ } })
+    }
+  }
   switch ($gpu) {
     'off' { $flags += @('-DGGML_VULKAN=OFF', '-DGGML_CUDA=OFF') }
     'vulkan' {
@@ -496,7 +543,10 @@ function Step-Llama {
   New-Item -ItemType Directory -Force -Path (Join-Path $L 'src') | Out-Null
   Run 'unpacking llama.cpp' $Tar @('-xzf', $archive, '-C', (Join-Path $L 'src'), '--strip-components', '1')
   Say "build-windows: llama-server $tag ($arch, GPU: $gpu)"
-  Run 'configuring llama.cpp' $cmake (@('-S', (Join-Path $L 'src'), '-B', (Join-Path $L 'build'), '-G', 'Visual Studio 17 2022', '-A', (CMakeArch $arch)) + $flags)
+  $generator = CMakeGenerator $arch
+  if (-not $generator) { Say "note: this Visual Studio's version has no generator named in this script: cmake chooses" }
+  $with = if ($generator) { @('-G', $generator) } else { @() }
+  Run 'configuring llama.cpp' $cmake (@('-S', (Join-Path $L 'src'), '-B', (Join-Path $L 'build')) + $with + @('-A', (CMakeArch $arch)) + $flags)
   Run 'building llama-server' $cmake @('--build', (Join-Path $L 'build'), '--config', 'Release', '--target', 'llama-server', '-j', "$Jobs")
   $built = Join-Path $L 'build\bin\Release\llama-server.exe'
   if (-not (Test-Path -LiteralPath $built)) { Fail "the build produced no $built" }
@@ -509,7 +559,7 @@ function Step-Llama {
   WriteText (Join-Path $out 'source.json') (([ordered]@{
     name = 'llama.cpp'; tag = $tag; archive = $url; archiveSHA256 = $sha
     architectures = (LlamaArch $arch); platform = 'windows'; gpu = $gpu
-    generator = 'Visual Studio 17 2022'; flags = ($flags -join ' ')
+    generator = $(if ($generator) { $generator } else { 'the newest Visual Studio cmake found' }); flags = ($flags -join ' ')
   } | ConvertTo-Json) + "`n")
   WriteText $stampFile "$stamp`n"
   # The build tree is not kept: the helper is the result.
@@ -602,7 +652,8 @@ function Get-OtherRuntime([string]$OwnRuntime, [string]$Arch) {
 # Puts beside the programs in <folder> every library they need that is not Windows' own, so that the folder runs
 # on a machine without the Swift toolchain and without Visual Studio: what each program and library in the folder
 # imports is read off it, and so on for what was copied, until nothing new is named. A library comes from
-#   - Visual Studio's folder of the C and C++ runtime that may be handed on (VC\Redist\...\Microsoft.VC143.CRT),
+#   - Visual Studio's folder of the C and C++ runtime that may be handed on (VC\Redist\...\Microsoft.VC143.CRT;
+#     VC145 with Visual Studio 2026, which is NOT RUN),
 #     the one of the tools that built llama-server.exe; Swift's runtime has an older one, which a program built
 #     with newer tools must not be given;
 #   - else Swift's runtime (the folder on the PATH that has swiftCore.dll).
@@ -619,9 +670,10 @@ function Copy-Runtime([string]$Folder, [string]$Arch) {
   if ($vs) {
     $crt = Get-ChildItem -Path (Join-Path $vs 'VC\Redist\MSVC') -Directory -ErrorAction SilentlyContinue |
       Where-Object { $_.Name -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_.Name } -Descending |
-      ForEach-Object { Join-Path $_.FullName "$(if ($Arch -eq 'arm64') { 'arm64' } else { 'x64' })\Microsoft.VC143.CRT" } |
-      Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+      ForEach-Object { Get-ChildItem -Path (Join-Path $_.FullName "$(if ($Arch -eq 'arm64') { 'arm64' } else { 'x64' })") -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue } |
+      Select-Object -First 1 | ForEach-Object { $_.FullName }
     if ($crt) { $sources += $crt }
+    else { Say "note: Visual Studio's folder of the C++ runtime (VC\Redist\MSVC\...\Microsoft.VC*.CRT) was not found: Swift's older one is taken" }
   }
   $sources += $swiftRuntime
   $system = Join-Path $env:SystemRoot 'System32'
@@ -742,6 +794,31 @@ function AppVersion {
   $Matches[1]
 }
 function InstallerArch([string]$Arch) { if ($Arch -eq 'arm64') { 'arm64' } else { 'x64' } }
+function BuildNumber { if ($env:DUX_BUILD) { [int]$env:DUX_BUILD } else { 1 } }
+
+# ---- updates (docs\WINDOWS.md, "Updates"; the feed is described in Windows\DUX\Updates\UpdateFeed.cs)
+# A setting of release\release.env (the file the Mac's release reads too), or '' when it has none.
+function ReleaseSetting([string]$Name) {
+  $found = Select-String -LiteralPath (Join-Path $Root 'release\release.env') -Pattern "^$Name=(.*)$" | Select-Object -First 1
+  if ($found) { $found.Matches[0].Groups[1].Value.Trim() } else { '' }
+}
+function UpdateFeedUrl { if ($env:DUX_UPDATE_FEED) { $env:DUX_UPDATE_FEED } else { ReleaseSetting 'WINDOWS_UPDATE_FEED_URL' } }
+function UpdatePublicKey { if ($env:DUX_UPDATE_KEY) { $env:DUX_UPDATE_KEY } else { ReleaseSetting 'WINDOWS_UPDATE_PUBLIC_KEY' } }
+# Where the installers of a version are fetched from: the release of its tag.
+function UpdateDownloadBase([string]$Version) {
+  if ($env:DUX_UPDATE_DOWNLOAD_BASE) { return $env:DUX_UPDATE_DOWNLOAD_BASE }
+  $tag = (ReleaseSetting 'RELEASE_TAG_TEMPLATE').Replace('{version}', $Version)
+  $template = ReleaseSetting 'PUBLIC_DOWNLOAD_URL_TEMPLATE'
+  if (-not $tag -or -not $template.EndsWith('{file}')) { Fail "release\release.env does not say where a release's files are (PUBLIC_DOWNLOAD_URL_TEMPLATE, RELEASE_TAG_TEMPLATE)" }
+  $template.Replace('{tag}', $tag).Replace('{version}', $Version).Replace('{file}', '')
+}
+# The tool that writes, signs and checks the feed (Windows\UpdateFeed), run from its source.
+function Invoke-FeedTool([string]$What, [string[]]$Arguments) {
+  Run $What (Find-Dotnet) (@('run', '--project', (Join-Path $Root 'Windows\UpdateFeed'), '-c', 'Release', '--') + $Arguments)
+}
+function Step-TestUpdates {
+  Run "the tests of looking for updates" (Find-Dotnet) @('run', '--project', (Join-Path $Root 'Windows\DUX.Tests'), '-c', 'Release')
+}
 
 # The app's folder, build\windows\DUX: the window (DUX.exe, with .NET and the Windows App SDK beside it: nothing
 # is installed first), the core (DuxCore.dll), the engine, DuckDB's own client for Terminal mode, the model's
@@ -1030,6 +1107,13 @@ function Step-App {
   if (-not (Test-Path -LiteralPath $core)) { Fail "swift build produced no DuxCore.dll" }
 
   $rid = "win-$(InstallerArch $arch)"
+  # What the window is built with (Windows\DUX\DUX.csproj reads them from the environment): the number of the
+  # build, and where it looks for updates and the key it checks them against. Neither is a secret.
+  $env:DUX_BUILD = "$(BuildNumber)"
+  $env:DUX_UPDATE_FEED = UpdateFeedUrl
+  $env:DUX_UPDATE_KEY = UpdatePublicKey
+  if ($env:DUX_UPDATE_FEED -and $env:DUX_UPDATE_KEY) { Say "build-windows: the app looks for updates at $($env:DUX_UPDATE_FEED)" }
+  else { Say "build-windows: **** no update key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env, or DUX_UPDATE_KEY): this app does not update itself ****" }
   $published = Join-Path $W 'dux-window'
   if (Test-Path -LiteralPath $published) { Remove-Item -Recurse -Force -LiteralPath $published }
   Run "the window (dotnet publish)" $dotnet @('publish', (Join-Path $Root 'Windows\DUX\DUX.csproj'), '-c', 'Release', '-p:RestoreLockedMode=true', "-p:Platform=$(InstallerArch $arch)", '-r', $rid, '--self-contained', 'true', '-o', $published, '-nologo', '-v:q')
@@ -1090,7 +1174,10 @@ function Step-Installer {
   $wix = Join-Path $tools 'wix.exe'
   if (-not (Test-Path -LiteralPath $wix)) { Run "fetching WiX $WixVersion" $dotnet @('tool', 'install', 'wix', '--version', $WixVersion, '--tool-path', $tools) }
   $version = AppVersion
-  $build = if ($env:DUX_BUILD) { [int]$env:DUX_BUILD } else { 1 }
+  $build = BuildNumber
+  # The installer's version is the program's: an update is compared with what the program says it is.
+  $program = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $AppDir 'DUX.dll')).Version.ToString()
+  if ($program -ne "$version.$build") { Fail "the app in $AppDir is $program, the installer would be $version.$build (give `app` and `installer` the same DUX_BUILD)" }
   New-Item -ItemType Directory -Force -Path $Dist | Out-Null
   $name = "DUX-$version-windows-$arch.msi"
   $msi = Join-Path $Dist $name
@@ -1114,10 +1201,18 @@ function AppHashes {
 # What goes onto a release beside the installers, made anew from the installers that are in build\windows\dist
 # (after they were signed too): each one's copy under the name that does not change with the version, and
 # dux-update-windows.json, which names the installer of each architecture with its size and SHA-256.
+#
+# The feed is what an installed app asks for updates, and an app takes it only when it is signed with the key
+# the app was built with (Windows\DUX\Updates\UpdateFeed.cs). With DUX_UPDATE_SIGNING_KEY in the environment the
+# feed is written and signed by the feed tool, which then reads it back the way an app does, with the public
+# key: a feed the apps would refuse is not written. Without the key the feed is written as it was before there
+# were updates, unsigned: it lists the files, and no app takes it for an update.
 function Step-Feed {
   $version = AppVersion
-  $build = if ($env:DUX_BUILD) { [int]$env:DUX_BUILD } else { 1 }
+  $build = BuildNumber
   $installers = [ordered]@{}
+  $files = @()
+  $signers = @()
   foreach ($arch in @('x64', 'arm64')) {
     $name = "DUX-$version-windows-$arch.msi"
     $msi = Join-Path $Dist $name
@@ -1126,12 +1221,31 @@ function Step-Feed {
     $signature = Get-AuthenticodeSignature -LiteralPath $msi
     $signer = if ($signature.Status -eq 'Valid') { $signature.SignerCertificate.Subject } else { '' }
     $installers[$arch] = [ordered]@{ file = $name; sha256 = (Sha256 $msi); size = (Get-Item -LiteralPath $msi).Length; signer = $signer }
+    $files += @('--installer', "$arch=$msi")
+    $signers += "$arch=$signer"
     Say "  -> ${name}: sha256 $(Sha256 $msi), $(if ($signer) { "signed by $signer" } else { 'NOT SIGNED' })"
   }
   if ($installers.Count -eq 0) { Fail "no installer in $Dist (scripts\build-windows.ps1 installer)" }
   $feedFile = Join-Path $Dist 'dux-update-windows.json'
-  WriteText $feedFile ((ConvertTo-Json -Depth 4 ([ordered]@{ schema = 1; app = 'DUX'; version = "$version.$build"; app_version = $version; build = $build; tag = "v$version"; installers = $installers })) + "`n")
-  Say "  -> $feedFile ($($installers.Keys -join ', '))"
+  if (Test-Path -LiteralPath $feedFile) { Remove-Item -Force -LiteralPath $feedFile }
+  if (-not $env:DUX_UPDATE_SIGNING_KEY) {
+    WriteText $feedFile ((ConvertTo-Json -Depth 4 ([ordered]@{ schema = 1; app = 'DUX'; version = "$version.$build"; app_version = $version; build = $build; tag = "v$version"; installers = $installers })) + "`n")
+    Say "build-windows: **** THE FEED IS NOT SIGNED: no signing key (DUX_UPDATE_SIGNING_KEY). No installed app takes it for an update. ****"
+    Say "  -> $feedFile ($($installers.Keys -join ', '))"
+    return
+  }
+  $key = UpdatePublicKey
+  if (-not $key) { Fail "a signing key is given (DUX_UPDATE_SIGNING_KEY) but no public key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env, or DUX_UPDATE_KEY): no app could check the feed" }
+  $notes = if ($env:DUX_NOTES) { $env:DUX_NOTES } else { Join-Path $Root "release\notes\$version.md" }
+  if (-not (Test-Path -LiteralPath $notes)) {
+    $notes = Join-Path $W 'feed-notes.txt'
+    WriteText $notes "DUX $version for Windows.`n"
+  }
+  $signerList = Join-Path $W 'feed-signers.txt'
+  WriteText $signerList (($signers -join "`n") + "`n")
+  Invoke-FeedTool 'writing and signing the feed' (@('write', '--version', $version, '--build', "$build", '--tag', "v$version", '--notes', $notes,
+    '--url-base', (UpdateDownloadBase $version), '--public-key', $key, '--signers', $signerList, '--out', $feedFile) + $files)
+  Say "  -> $feedFile ($($installers.Keys -join ', ')), signed"
 }
 
 # ---- signing
@@ -1198,6 +1312,13 @@ function Step-VerifySigned {
     elseif (-not $signature.TimeStamperCertificate) { $bad += "$file (no time stamp)" }
   }
   if ($bad.Count -gt 0) { Fail "not signed as a release must be:`n  $($bad -join "`n  ")" }
+  # The feed: with a key in the apps, a release has a feed that is signed with it and describes these installers.
+  $key = UpdatePublicKey
+  $feedFile = Join-Path $Dist 'dux-update-windows.json'
+  # (Before the installers are made there is no feed to check: the app's folder alone was asked about.)
+  if ((Installers).Count -eq 0) { }
+  elseif ($key) { Invoke-FeedTool "checking the feed's signature" @('verify', '--public-key', $key, $feedFile, $Dist) }
+  else { Say "build-windows: **** no update key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env): the feed is not signed, and these apps do not update themselves ****" }
   $ours = (Get-AuthenticodeSignature -LiteralPath (Join-Path $AppDir 'DUX.exe')).SignerCertificate.Subject
   Say "build-windows: everything in $AppDir and every installer in $Dist is signed and time-stamped; DUX.exe by $ours"
 }
@@ -1221,6 +1342,7 @@ foreach ($step in $steps) {
     'demo' { Step-Demo }
     'build' { Step-Build }
     'test' { Step-Test }
+    'test-updates' { Step-TestUpdates }
     'app' { Step-App }
     'installer' { Step-Installer }
     'feed' { Step-Feed }
@@ -1229,6 +1351,6 @@ foreach ($step in $steps) {
     'sign-installer' { Step-SignInstaller }
     'verify-signed' { Step-VerifySigned }
     'all' { Step-Toolchain; Step-Engine; Step-Llama; Step-Build }
-    default { [Console]::Error.WriteLine('usage: build-windows.ps1 [check|toolchain|engine|llama|docs|demo|build|test|app|sign-app|installer|sign-installer|verify-signed|all]...'); exit 2 }
+    default { [Console]::Error.WriteLine('usage: build-windows.ps1 [check|toolchain|engine|llama|docs|demo|build|test|test-updates|app|sign-app|installer|feed|sign-installer|verify-signed|all]...'); exit 2 }
   }
 }

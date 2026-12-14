@@ -58,6 +58,7 @@ are kept in `~/Library/Application Support/DuckDB/Models`. A model file you alre
 **Updates.** The app looks for a new version by itself, about once a day, and tells you when
 there is one. It never downloads or installs an update without your word. DUX > Check
 for Updates… looks now; the automatic check can be switched off in Settings > General.
+On Windows both are in the menu behind the three dots in the title bar.
 
 **The command line.** Settings > General has "Add to PATH": with it, typing `duckdb` in any
 terminal runs the DuckDB inside the app. For this the app adds a few marked lines to your
@@ -172,7 +173,7 @@ What does go over the network, and when:
 | What | When | Where to |
 | --- | --- | --- |
 | The model file | When you press Download in the models list (and when a paused download continues) | `huggingface.co` and the storage host it redirects to. The request carries the app's name and version and nothing about you or your computer; the file is checked against a known SHA-256 |
-| Update checks | About once a day while the app is open, and when you choose Check for Updates…. If you added `duckdb` to your PATH, using it at a terminal asks the app to look as well, at most once in 24 hours | A request for the update feed on `github.com` (`duckdb/dux`), which redirects to GitHub's file host. It carries the app's name and version. Sending a system profile is switched off |
+| Update checks | About once a day while the app is open, and when you choose Check for Updates…. If you added `duckdb` to your PATH, using it at a terminal asks the app to look as well, at most once in 24 hours | A request for the update feed on `github.com` (`duckdb/dux`), which redirects to GitHub's file host. It carries the app's name and version. Sending a system profile is switched off. On Windows the request is for `dux-update-windows.json` at the same place and carries the app's name and version and nothing else |
 | An update | When you agree to install one | The same place. An update is installed only if it is signed with the key inside the app |
 | DuckDB extensions | When you install one, or when a query needs a core extension that is not installed yet (reading an Excel file, for instance). Settings > Data switches the automatic install off | DuckDB's extension repository, by DuckDB itself. The request carries DuckDB's name and version, the kind of computer (operating system and processor) and the app's name and version, and nothing about you |
 | Remote data | When a query names a remote file or database (`https://`, `s3://`, …): your own SQL, a live preview of it, or a query the model writes because the question is about such a file | Wherever the query says. Settings > SQL Editor > "Preview remote files while typing" can be set to "Ask first" or "Off"; this holds for the model's queries too. Besides what the query itself says, the request carries the same as an extension download: DuckDB's name and version, the kind of computer and the app's name and version |

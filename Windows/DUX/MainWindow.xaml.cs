@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
 
         Core.Event += OnEvent;
+        arguments = WithoutUpdateArguments(arguments, out var updateFailed);
         var problem = Core.Start(arguments);
         if (problem != null)
         {
@@ -88,6 +89,7 @@ public sealed partial class MainWindow : Window
         timer.Interval = TimeSpan.FromMilliseconds(15);
         timer.Tick += (_, _) => { Core.Pump(); terminal.Paint(); };
         timer.Start();
+        StartUpdates(updateFailed);
     }
 
     // MARK: what the core says
@@ -404,11 +406,14 @@ public sealed partial class MainWindow : Window
         bar.ButtonPressedBackgroundColor = dark ? Windows.UI.Color.FromArgb(0x1A, 255, 255, 255) : Windows.UI.Color.FromArgb(0x10, 0, 0, 0);
     }
 
-    /// <summary>The mode switch sits in the title bar: clicks on it are its own, not the title bar's.</summary>
+    /// <summary>The mode switch and the "More" button sit in the title bar: clicks on them are their own, not the title bar's.</summary>
     private void PassModesThrough()
     {
         if (Root.XamlRoot == null || Modes.ActualWidth == 0) return;
         var scale = Root.XamlRoot.RasterizationScale;
+        // (The window's own buttons are at the right end; "More" stands beside them.)
+        MoreButton.Margin = new Thickness(0, 0, AppWindow.TitleBar.RightInset / scale + 8, 0);
+        MoreButton.UpdateLayout();
         Windows.Graphics.RectInt32 Rect(FrameworkElement element)
         {
             var origin = element.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
