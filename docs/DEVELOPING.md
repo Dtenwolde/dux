@@ -12,7 +12,7 @@ item of the update key) and the extension's `org.duckdb.DuckDB.QuickLook`, the e
 `# >>> DuckDB.app >>>` of the lines in a shell's startup file, `TERM_PROGRAM` (`DuckDB`), and
 the environment variables for tests that begin with `DUCKDB_APP_`. "DuckDB" without ".app" now
 always means the database inside. Where both are named in one breath: "DUX.app 0.1.14 (32),
-with DuckDB 2.0.1 inside". (`AppIdentity` in `Sources/LauncherCore`, `AppName` in
+with DuckDB 2.0.1 inside". (`AppIdentity` in `Sources/AppBasics`, `AppName` in
 `Sources/Assistant`.)
 
 A macOS application that is the DuckDB command line client in a window: drag `DUX.app`
@@ -239,7 +239,7 @@ of them: "Quit DUX? N sessions are still running." Both have a "Do not ask again
 Ticked and confirmed (Close, Quit), it switches off the setting "Confirm before closing a
 running session" (on by default), which Settings can switch on again; ticked and cancelled,
 it changes nothing.
-`CloseQuestion` in `Sources/LauncherCore` has the rules:
+`CloseQuestion` in `Sources/AppBasics` has the rules:
 
 - no question when DuckDB has already ended, and none when the window closes by itself
   because DuckDB was quit (if the sheet is up at that moment, it goes away with the window);
@@ -263,7 +263,7 @@ and Cmd-Shift-[ the next and the previous one. Which tab shows which setting is 
 exactly one tab, under its old key); the window marks each control with the key it changes,
 and scene g of `--render-shots` holds the views against that list. Every change applies
 at once, to all windows, and is kept in the app's preferences (`AppSettings` in
-`Sources/LauncherCore` is the model, unit-tested; `Sources/DuckDB/Settings.swift` is the window;
+`Sources/AppBasics` is the model, unit-tested; `Sources/DuckDB/Settings.swift` is the window;
 the settings of the database windows are `WorkbenchSettings` in `Sources/Workbench`, their
 controls `Sources/DuckDB/Window/WorkbenchSettingsRows.swift`). The terminal's settings:
 

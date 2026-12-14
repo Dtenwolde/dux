@@ -120,6 +120,9 @@ let portableTargets: [Target] = [
     // The name the app gives itself on DuckDB's own requests ("dux/0.2.0", DuckDB's setting
     // custom_user_agent): for everything that opens a database. Foundation only.
     .target(name: "ClientIdentity", path: "Sources/ClientIdentity"),
+    // What the app is called, and its own settings (appearance, text size, the question before closing): for the
+    // Mac's windows (through LauncherCore) and for the window for Windows. Foundation only.
+    .target(name: "AppBasics", path: "Sources/AppBasics"),
     // The engine behind the app's own windows: the public contract (protocols and value types)
     // and its implementation on DuckDB. Foundation only; see ARCHITECTURE.md.
     .target(name: "DuckDBEngine", dependencies: ["CDuckDB", "ClientIdentity", sha256Fallback], path: "Sources/DuckDBEngine",
@@ -137,7 +140,7 @@ let portableTargets: [Target] = [
     // from Vega, Vega-Lite and d3 (ThirdParty/vega). Foundation only; drawing is ChartViews.
     .target(name: "VegaLite", path: "Sources/VegaLite"),
     .testTarget(name: "VegaLiteTests", dependencies: ["VegaLite"], path: "Tests/VegaLiteTests", exclude: ["Fixtures"], swiftSettings: testSettings),
-    .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
+    .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", "AppBasics", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
     .target(name: "AssistantLlama", dependencies: ["Assistant", sha256Fallback], path: "Sources/AssistantLlama"),
@@ -204,7 +207,7 @@ let appTargets: [Target] = [
     .testTarget(name: "VegaLiteReferenceTests", dependencies: ["VegaLite"], path: "Tests/VegaLiteReferenceTests", exclude: ["Corpus"], swiftSettings: testSettings),
     // What can be tested without a screen: where the app is, the move to Applications, the
     // shell PATH, a program on a pseudo-terminal and its environment. Foundation only.
-    .target(name: "LauncherCore", dependencies: ["CPty"], path: "Sources/LauncherCore"),
+    .target(name: "LauncherCore", dependencies: ["CPty", "AppBasics"], path: "Sources/LauncherCore"),
     // Starting a program on a pseudo-terminal: the steps between fork and exec, in C.
     .target(name: "CPty", path: "Sources/CPty"),
     .executableTarget(
@@ -286,7 +289,7 @@ let appTargets: [Target] = [
     // GDI+'s flat C interface (the system's header for it is C++ only).
     .target(name: "CWinGraphics", path: "Sources/CWinGraphics", linkerSettings: [.linkedLibrary("gdiplus")]),
     .target(name: "DuxCore",
-            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity",
+            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity", "AppBasics",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/DuxCore", swiftSettings: engineSwift),
     // The core without its window: commands in, state and events out, against the real engine.
