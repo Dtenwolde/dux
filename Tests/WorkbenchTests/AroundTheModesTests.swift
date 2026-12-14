@@ -318,7 +318,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect((about["line"] as? String)?.contains("DUX") == true && (about["line"] as? String)?.contains(".app") == false)
         // Every part that others made is named; a licence that is not beside the program is not offered.
         let parts = about["parts"] as? [[String: Any]] ?? []
-        #expect(parts.map { $0["name"] as? String } == ["DuckDB", "llama.cpp", "SwiftTerm", "Vega", "Vega-Lite", "D3", "DuckDB documentation", "Palmer penguins"])
+        #expect(parts.map { $0["name"] as? String } == ["DuckDB", "llama.cpp", "SwiftTerm", "Vega", "Vega-Lite", "D3", "DuckDB documentation", "Palmer penguins", "Natural Earth"])
         #expect(parts.allSatisfy { $0["file"] == nil })
         // The files the build puts there are the ones named here.
         let script = (try? String(contentsOf: root.appendingPathComponent("scripts/build-windows.ps1"), encoding: .utf8)) ?? ""
