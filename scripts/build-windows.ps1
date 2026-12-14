@@ -68,6 +68,9 @@
 #   JOBS                parallel compile jobs. Default 4.
 #   LLAMA_GPU           off (default) | vulkan | cuda. vulkan needs the Vulkan SDK
 #                       (%VULKAN_SDK%), cuda the CUDA toolkit 12.x (nvcc).
+#   LLAMA_PORTABLE      1: llama-server for every processor of the architecture, not for the
+#                       one of this machine. For a build that is given to others (the workflow
+#                       sets it): see Step-Llama. Default: for this machine's processor.
 #   DOTNET              dotnet.exe of .NET's SDK, for `app` and `installer`. Default: the one on the PATH.
 #   DUX_SIGNER          a program that signs: it is run with one argument, a text file of full paths, one a line,
 #                       and signs each of them (see docs\WINDOWS.md, "Signing"). Default: none, nothing is signed.
@@ -83,8 +86,8 @@
 # What must be on the machine (as https://www.swift.org/install/windows/ has it):
 #   - Windows 10 or later, with Developer Mode switched on (Settings, System, For developers;
 #     the Swift Package Manager makes symbolic links, which an account may only do then).
-#   - Visual Studio 2022 (Community or the Build Tools) with the C++ tools for the machine's
-#     architecture and a Windows 11 SDK. swift.org's command, which needs an administrator:
+#   - Visual Studio 2022 or 2026 (Community or the Build Tools) with the C++ tools for the
+#     machine's architecture and a Windows 11 SDK. swift.org's command, which needs an administrator:
 #       winget install --id Microsoft.VisualStudio.2022.Community --exact --force --custom "--add Microsoft.VisualStudio.Component.Windows11SDK.22621 --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.VC.Tools.ARM64" --source winget
 #     Where there is no winget (Windows Server), the Build Tools' own installer does the same
 #     (https://aka.ms/vs/17/release/vs_buildtools.exe, signed by Microsoft Corporation); cmake
@@ -226,6 +229,18 @@ function Find-VisualStudio([string]$Arch) {
   $component = if ($Arch -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
   $path = & $vswhere -latest -products '*' -requires $component -property installationPath | Select-Object -First 1
   if ($path) { $path.Trim() } else { $null }
+}
+# The name cmake has for that Visual Studio ("Visual Studio 17 2022"), by its version. Ran with 2022; NOT RUN:
+# 2026. $null for a version that has no name here: cmake then takes the newest Visual Studio it knows.
+function CMakeGenerator([string]$Arch) {
+  $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+  $component = if ($Arch -eq 'arm64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+  $version = & $vswhere -latest -products '*' -requires $component -property installationVersion | Select-Object -First 1
+  switch -Regex ("$version".Trim()) {
+    '^17\.' { return 'Visual Studio 17 2022' }
+    '^18\.' { return 'Visual Studio 18 2026' }
+    default { return $null }
+  }
 }
 function Find-CMake([string]$VisualStudio) {
   if (Have 'cmake') { return (Get-Command cmake).Source }
@@ -458,6 +473,21 @@ function Step-Llama {
     '-DLLAMA_BUILD_TESTS=OFF', '-DLLAMA_BUILD_EXAMPLES=OFF', '-DLLAMA_BUILD_APP=OFF',
     '-DLLAMA_BUILD_UI=OFF', '-DLLAMA_USE_PREBUILT_UI=OFF', '-DLLAMA_CONNECT=OFF', '-DLLAMA_OPENSSL=OFF',
     '-DLLAMA_BUILD_IS_DEV=OFF')
+  # LLAMA_PORTABLE=1: not for this machine's processor. With GGML_NATIVE, llama.cpp runs small programs on the
+  # machine that builds and switches on every instruction they could use (AVX-512; on ARM64 dotprod, i8mm, SVE):
+  # built on one machine and run on another whose processor lacks one of them, the helper stops with an illegal
+  # instruction. NOT RUN, either of the two:
+  #   x64    GGML_NATIVE=OFF: what llama.cpp then builds for by itself, SSE 4.2, AVX, AVX2, FMA, F16C and BMI2
+  #          (processors since 2013 or so; without AVX2 the helper does not run), never AVX-512.
+  #   ARM64  Visual Studio's compiler takes GGML_NATIVE=ON only, so the answers of those small programs are given
+  #          beforehand, "no": NEON and nothing more, which is what the build on an x64 machine comes to as well.
+  if ($env:LLAMA_PORTABLE -eq '1') {
+    if ($arch -eq 'arm64') {
+      $flags += @('-DGGML_MACHINE_SUPPORTS_dotprod=OFF', '-DGGML_MACHINE_SUPPORTS_i8mm=OFF', '-DGGML_MACHINE_SUPPORTS_sve=OFF', '-DGGML_MACHINE_SUPPORTS_sme=OFF')
+    } else {
+      $flags = @($flags | ForEach-Object { if ($_ -eq '-DGGML_NATIVE=ON') { '-DGGML_NATIVE=OFF' } else { $_ } })
+    }
+  }
   switch ($gpu) {
     'off' { $flags += @('-DGGML_VULKAN=OFF', '-DGGML_CUDA=OFF') }
     'vulkan' {
@@ -492,7 +522,10 @@ function Step-Llama {
   New-Item -ItemType Directory -Force -Path (Join-Path $L 'src') | Out-Null
   Run 'unpacking llama.cpp' $Tar @('-xzf', $archive, '-C', (Join-Path $L 'src'), '--strip-components', '1')
   Say "build-windows: llama-server $tag ($arch, GPU: $gpu)"
-  Run 'configuring llama.cpp' $cmake (@('-S', (Join-Path $L 'src'), '-B', (Join-Path $L 'build'), '-G', 'Visual Studio 17 2022', '-A', (CMakeArch $arch)) + $flags)
+  $generator = CMakeGenerator $arch
+  if (-not $generator) { Say "note: this Visual Studio's version has no generator named in this script: cmake chooses" }
+  $with = if ($generator) { @('-G', $generator) } else { @() }
+  Run 'configuring llama.cpp' $cmake (@('-S', (Join-Path $L 'src'), '-B', (Join-Path $L 'build')) + $with + @('-A', (CMakeArch $arch)) + $flags)
   Run 'building llama-server' $cmake @('--build', (Join-Path $L 'build'), '--config', 'Release', '--target', 'llama-server', '-j', "$Jobs")
   $built = Join-Path $L 'build\bin\Release\llama-server.exe'
   if (-not (Test-Path -LiteralPath $built)) { Fail "the build produced no $built" }
@@ -505,7 +538,7 @@ function Step-Llama {
   WriteText (Join-Path $out 'source.json') (([ordered]@{
     name = 'llama.cpp'; tag = $tag; archive = $url; archiveSHA256 = $sha
     architectures = (LlamaArch $arch); platform = 'windows'; gpu = $gpu
-    generator = 'Visual Studio 17 2022'; flags = ($flags -join ' ')
+    generator = $(if ($generator) { $generator } else { 'the newest Visual Studio cmake found' }); flags = ($flags -join ' ')
   } | ConvertTo-Json) + "`n")
   WriteText $stampFile "$stamp`n"
   # The build tree is not kept: the helper is the result.
@@ -598,7 +631,8 @@ function Get-OtherRuntime([string]$OwnRuntime, [string]$Arch) {
 # Puts beside the programs in <folder> every library they need that is not Windows' own, so that the folder runs
 # on a machine without the Swift toolchain and without Visual Studio: what each program and library in the folder
 # imports is read off it, and so on for what was copied, until nothing new is named. A library comes from
-#   - Visual Studio's folder of the C and C++ runtime that may be handed on (VC\Redist\...\Microsoft.VC143.CRT),
+#   - Visual Studio's folder of the C and C++ runtime that may be handed on (VC\Redist\...\Microsoft.VC143.CRT;
+#     VC145 with Visual Studio 2026, which is NOT RUN),
 #     the one of the tools that built llama-server.exe; Swift's runtime has an older one, which a program built
 #     with newer tools must not be given;
 #   - else Swift's runtime (the folder on the PATH that has swiftCore.dll).
@@ -615,9 +649,10 @@ function Copy-Runtime([string]$Folder, [string]$Arch) {
   if ($vs) {
     $crt = Get-ChildItem -Path (Join-Path $vs 'VC\Redist\MSVC') -Directory -ErrorAction SilentlyContinue |
       Where-Object { $_.Name -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_.Name } -Descending |
-      ForEach-Object { Join-Path $_.FullName "$(if ($Arch -eq 'arm64') { 'arm64' } else { 'x64' })\Microsoft.VC143.CRT" } |
-      Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+      ForEach-Object { Get-ChildItem -Path (Join-Path $_.FullName "$(if ($Arch -eq 'arm64') { 'arm64' } else { 'x64' })") -Directory -Filter 'Microsoft.VC*.CRT' -ErrorAction SilentlyContinue } |
+      Select-Object -First 1 | ForEach-Object { $_.FullName }
     if ($crt) { $sources += $crt }
+    else { Say "note: Visual Studio's folder of the C++ runtime (VC\Redist\MSVC\...\Microsoft.VC*.CRT) was not found: Swift's older one is taken" }
   }
   $sources += $swiftRuntime
   $system = Join-Path $env:SystemRoot 'System32'
