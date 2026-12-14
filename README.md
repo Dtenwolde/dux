@@ -17,6 +17,8 @@ The button downloads the disk image of the latest release (`DUX.dmg`). It needs 
 or later and runs on Apple silicon and Intel Macs. All releases and their notes are on the
 [releases page](https://github.com/duckdb/dux/releases).
 
+DUX is a Mac app today. A version for Windows is planned.
+
 This is a preview: things may change from one release to the next. Official DuckDB
 downloads are at https://duckdb.org.
 
