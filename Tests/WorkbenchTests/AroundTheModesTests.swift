@@ -34,7 +34,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
     var values = Dictionary(uniqueKeysWithValues: figureNames.map { ($0, "x") })
     values["app"] = AppIdentity.name
     values["issues"] = "https://github.com/duckdb/dux/issues"
-    return HelpContent.documents(values: HelpValues(menu: AppCommands.windowsMenu([]), values: values), in: HelpContent.windowsDirectory(besideProgram: nil))
+    return HelpContent.documents(values: HelpValues(menu: AppCommands.windowsMenu(WindowsFeature.present), values: values), in: HelpContent.windowsDirectory(besideProgram: nil))
 }()
 
 @Suite struct TheSettingsAsLines {
@@ -181,7 +181,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
     }
 
     @Test func whatThePagesNameIsInTheWindow() {
-        let outline = SettingsOutline(store: MemoryDefaults(), platform: .windows([]))
+        let outline = SettingsOutline(store: MemoryDefaults(), platform: .windows(WindowsFeature.present))
         var names: [String: Set<String>] = [:]
         for pane in SettingsPane.allCases {
             for row in outline.rows(for: pane) {
@@ -211,6 +211,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         for pane in SettingsPane.allCases {
             #expect(page.anchors[HelpPlace(pane).link.anchor ?? ""] != nil, "windows/settings.md has no part for \(pane.title)")
             for row in outline.rows(for: pane) where row.control != .models {
+                // (The line about updates is the updater's own switch, in the outline's words.)
                 let wanted: String
                 if case .button(let title) = row.control { wanted = title } else { wanted = row.title.hasSuffix(":") ? String(row.title.dropLast()) : row.title }
                 #expect(page.mentions.contains(.setting(pane: pane.title, name: wanted)), "windows/settings.md does not explain \"\(wanted)\"")
@@ -246,9 +247,10 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         let page = windowsPages[.privacy]?.plainText ?? ""
         // What uses the network there: the model's download, extensions, remote files, the browser. No updater.
         #expect(page.contains("The model download") && page.contains("DuckDB extensions") && page.contains("Remote files and databases") && page.contains("Your browser opens them"))
-        #expect(page.contains("This version does not look for updates"))
+        // The updater: what it asks, how often, and that it can be switched off.
+        #expect(page.contains("Looking for updates") && page.contains("About once a day") && page.contains("Check for updates automatically"))
         #expect(!page.contains("Sparkle") && !page.contains("Keychain") && !page.contains("FileVault") && !page.contains("Quick Look"))
-        #expect(windowsPages[.updates]?.plainText.contains("does not look for updates") == true)
+        #expect(windowsPages[.updates]?.plainText.contains("nothing about you, this computer or your data") == true)
     }
 
     @Test func aPageAsValuesHasItsPiecesItsLinksAndTheMarksOfASearch() throws {

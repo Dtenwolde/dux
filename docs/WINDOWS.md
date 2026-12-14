@@ -133,11 +133,13 @@ dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in
   buttons from the same code). `DUX_MODEL_CATALOGUE=<file>` offers a list of one's own from an address on this
   computer, for the scenes: `scripts/windows-ui/model-server.ps1` serves small files slowly, or breaks off.
 
-Where another part of the app has to add something there is one switch, `Core.features` in
-`Sources/DuxCore/AroundCore.swift` (`livePreview`, `editorHelp`, `updates`): naming a feature there brings its
-lines of Settings and its commands of the menu, in the Mac's places and words. The updater's own controls go
-into `SettingsPage.UpdatesPlace`, at the end of General, and its command is `app.updates` (DUX > Check for
-Updates…).
+What of the Mac's window this one has, where a setting or a command depends on it, is said in one place,
+`WindowsFeature.present` in `Sources/Workbench/Settings/SettingsOutline.swift` (`livePreview`, `editorHelp`,
+`updates`): naming a feature there brings its lines of Settings and its commands of the menu, in the Mac's places
+and words. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
+when the menu opens they are put into the DUX menu, where the list of commands has `app.updates` (DUX > Check
+for Updates…, the switch, and this copy's version). The line of Settings "Check for updates automatically" is
+the same switch, read and written through the updater's own `UpdateSettings`, not through the preferences.
 
 Things that were learned the hard way:
 
@@ -215,8 +217,8 @@ and library, Microsoft's) are never signed again.
 
 ## Updates
 
-An installed DUX looks for a new version by itself, about once a day, and when "More" (the button with three
-dots in the title bar) > Check for Updates… is chosen. It offers what it finds with the release notes
+An installed DUX looks for a new version by itself, about once a day, and when DUX > Check for Updates… is
+chosen in the menu behind "More" (the button with three dots in the title bar). It offers what it finds with the release notes
 (Install Update, Skip This Version, Remind Me Later), fetches the installer when told to, and on Install and
 Relaunch closes, lets Windows Installer replace it, and opens again. "Check for updates automatically" in the
 same menu switches the daily look off. Nothing is fetched or installed without the person's word. The code is
@@ -350,10 +352,16 @@ once by hand on `main` and look at the signed installers it keeps.
 The Mac's window is ahead in places. In the editor: completion, signatures, documentation on hover, Apply Fix,
 Rename, Go to Definition and the live preview are not there yet (their logic is in `Workbench`). In Ask: the
 Column Explorer of a result ("Columns"), the recent files on the start page, sources that open the
-documentation, the model list (choosing among several models, deleting one, importing a GGUF file), renaming
-and reordering conversations, colours in the statements. In the sidebar: dragging a name into the editor, and
+documentation, renaming and reordering conversations, colours in the statements. In the sidebar: dragging a name into the editor, and
 the summary's distribution of a column's values. Among the rest: a value that is a list, a struct or a map is shown in the grid as
 DuckDB writes it (`[1, 2, 3]`, `{'a': 1, 'b': [x, NULL]}`), in one cell; it does not open in place as on the Mac.
+Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for): New
+Database File…, Save Database… and Save Database As…, Reopen Closed Window, Reopen Windows from Last Session,
+Use Selection for Find, Keep Result and the earlier results of a tab, Clear (the terminal's screen), and
+Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
+are not there, because what they are about is not: the font, bringing windows and tabs back at launch,
+reattaching databases, scratch databases on disk, the Column Explorer, kept results. Windows and tabs are not
+kept between launches.
 `docs/DEVELOPING.md`, "The shared code on Windows", lists what the shared code itself does differently there.
 
 ## Looking at the window
@@ -376,6 +384,10 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
   the pointer is moved and pressed and keys are struck as the system sees a mouse and a keyboard do it. Use it
   for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
   may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
+
+Scenes 20 to 27 are Settings, the menu and its keys, the help, About and the list of models. They keep their
+settings under a name of their own (`DUX_SETTINGS`) and put them back; the models they download are small files
+from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
 
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
 `ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a

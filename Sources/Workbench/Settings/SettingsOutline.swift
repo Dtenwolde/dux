@@ -16,6 +16,9 @@ public enum WindowsFeature: String, CaseIterable, Sendable {
     case editorHelp
     /// The app looks for a new version.
     case updates
+
+    /// What the window for Windows has today. The core and the tests of the help's pages for Windows go by it.
+    public static let present: Set<WindowsFeature> = [.updates]
 }
 
 /// Where the app runs.

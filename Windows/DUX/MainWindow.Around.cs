@@ -33,11 +33,13 @@ public sealed partial class MainWindow
 
     private void AddAround()
     {
-        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        // (The button and its menu are made in MainWindow.xaml, with the updater's commands in it; the menu is
+        // filled anew whenever it opens, and those commands then stand in the DUX menu, where the Mac has them.)
+        var menu = (MenuFlyout)MoreButton.Flyout;
+        updateItems = menu.Items.Where(item => item is not MenuFlyoutSeparator).ToList();
         menu.Opening += (_, _) => FillMenu(menu);
         // (The keyboard is in the menu when it opens, whatever opened it: the arrows work at once.)
         menu.Opened += (_, _) => (menu.Items.FirstOrDefault() as Control)?.Focus(FocusState.Keyboard);
-        MoreButton.Flyout = menu;
         var open = new KeyboardAccelerator { Key = VirtualKey.F10 };
         open.Invoked += (_, args) => { MoreButton.Flyout.ShowAt(MoreButton); args.Handled = true; };
         Root.KeyboardAccelerators.Add(open);
@@ -89,8 +91,15 @@ public sealed partial class MainWindow
 
     // MARK: the menu
 
+    /// <summary>The updater's commands (MainWindow.Updates.cs keeps them as they are to be), and the menu they stand in just now.</summary>
+    private List<MenuFlyoutItemBase> updateItems = new();
+    private IList<MenuFlyoutItemBase>? updatesHome;
+
     private void FillMenu(MenuFlyout menu)
     {
+        // (An element has one parent: the updater's commands leave the menu they were in before they enter the new one.)
+        foreach (var item in updateItems) { menu.Items.Remove(item); updatesHome?.Remove(item); }
+        updatesHome = null;
         var state = MenuState();
         var ticked = state.Part("checked")?.EnumerateArray().Select(c => c.GetString()).ToHashSet() ?? new HashSet<string?>();
         var grey = state.Part("disabled")?.EnumerateArray().Select(c => c.GetString()).ToHashSet() ?? new HashSet<string?>();
@@ -110,6 +119,13 @@ public sealed partial class MainWindow
                     continue;
                 }
                 var id = item.Text("id");
+                if (id == "app.updates")
+                {
+                    // Check for Updates…, whether to check by itself, why not, and the version: the updater's own.
+                    foreach (var own in updateItems) into.Add(own);
+                    updatesHome = into;
+                    continue;
+                }
                 var title = titles?.Text(id) is { Length: > 0 } now ? now : item.Text("title");
                 // (A command that is on or off shows which: the appearance, the mode, the query log.)
                 var ticks = id.StartsWith("view.appearance.") || id is "view.ask" or "view.editor" or "view.terminal" or "view.hideQueryLog";
@@ -315,6 +331,23 @@ public sealed partial class MainWindow
         try { await dialog.ShowAsync(); } catch (Exception) { }
         if (ReferenceEquals(modelsShown, list)) modelsShown = null;
         if (list.WantsHelp is string link) ShowHelp(link);
+    }
+
+    /// <summary>The line of Settings about updates: the same switch as in the menu, kept by the updater's own settings.</summary>
+    internal ToggleSwitch UpdatesSwitch(out string note)
+    {
+        note = updatesOff;
+        var toggle = new ToggleSwitch { OnContent = "On", OffContent = "Off", MinWidth = 0, IsEnabled = updater != null };
+        if (updater != null) toggle.IsOn = Dux.Updates.UpdateSettings.Load(updater.Folder).Automatic;
+        toggle.Toggled += (_, _) =>
+        {
+            if (updater == null) return;
+            updateSettings = Dux.Updates.UpdateSettings.Load(updater.Folder);
+            updateSettings.Automatic = toggle.IsOn;
+            updateSettings.Save(updater.Folder);
+            UpdateAutomaticItem.IsChecked = toggle.IsOn;
+        };
+        return toggle;
     }
 
     // MARK: closing

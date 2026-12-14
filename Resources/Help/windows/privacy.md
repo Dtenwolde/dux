@@ -20,15 +20,18 @@ This page says exactly what stays here, what uses the network and when, and what
 | The model download | When you press Download, Resume or Try Again | {{model.source}} |
 | DuckDB extensions | When a query needs a core extension that is not installed, and when you install or update one | DuckDB's extension repository |
 | Remote files and databases | When a statement names one | The server the statement names |
+| Looking for updates | About once a day in an installed copy, and when you choose Check for Updates… | GitHub, where the releases of {{app}} are |
+| An update | When you press Install Update | GitHub |
 | Web pages | When you choose a documentation command in the menu or click a link to the web | Your browser opens them |
 
-Nothing else does. This version does not look for updates: it never asks a server whether there is a newer one.
+Nothing else does.
 
-These requests carry what such a request always carries: your network address, and the name and version of the program asking. The model download says that it comes from {{app}}, with its version. DuckDB's own requests, for extensions and for remote files, say that they come from DuckDB, with its version and the kind of computer (the operating system and the processor), and from {{app}}, with its version; in the terminal, where DuckDB's command line client makes them, they name DuckDB alone. `PRAGMA user_agent` shows what is sent. They carry nothing about you, your data or your questions.
+These requests carry what such a request always carries: your network address, and the name and version of the program asking. The model download and the look for updates say that they come from {{app}}, with its version. DuckDB's own requests, for extensions and for remote files, say that they come from DuckDB, with its version and the kind of computer (the operating system and the processor), and from {{app}}, with its version; in the terminal, where DuckDB's command line client makes them, they name DuckDB alone. `PRAGMA user_agent` shows what is sent. They carry nothing about you, your data or your questions.
 
 Each of these can be avoided:
 
 - Do not download a model. The SQL editor and the terminal work without one.
+- Switch off {{setting:General > Check for updates automatically}} in Settings.
 - Switch off {{setting:Data > Install core extensions automatically when a query needs them}} in Settings.
 - Do not run statements that name a web address or a storage service.
 
@@ -50,13 +53,13 @@ It is also so for the model, in a narrower way: a statement of the model may rea
 
 - `{{folder.support}}` holds the models you downloaded or imported.
 - `{{folder.caches}}` holds what a window needs while it is open, and is emptied when the window closes. Unpacked archives are in a folder of the app's among your account's local application data, and go after a week without use.
-- Your settings are in the app's preferences file, among your account's application data. Where the window was, and how wide its sidebar is, are kept beside the models.
+- Your settings are in the app's preferences file, among your account's application data. Where the window was, how wide its sidebar is, and what the updater knows (when it last looked, a version you skipped) are kept beside the models.
 - Extensions that DuckDB installs for the app's windows are in the folder `extensions` beside the program; the command line client in the terminal keeps its own in the folder `.duckdb` in your home folder.
 
 Query tabs and conversations are not kept: they end with the window.
 
 None of this is encrypted by the app. It relies on your Windows account, and on BitLocker or device encryption if you have switched it on.
 
-## Where the app comes from {#updates}
+## Updates {#updates}
 
-A new version is a new installer, which you download and run yourself ([Updates](help:updates)).
+An update is installed only when you say so, and only when it is the one the app's makers signed ([Updates](help:updates#trusted)).

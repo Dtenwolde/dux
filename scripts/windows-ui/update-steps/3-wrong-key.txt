@@ -2,6 +2,7 @@
 size 780 560
 mode SQL
 clickat App.More
+clickat Menu.DUX
 clickat Update.Check
 wait Update.Problem 30 signature is not from DUX's key
 size 1200 800

@@ -3,7 +3,7 @@ size 700 520
 mode SQL
 wait Sql.Editor 30 .*
 clickat Sql.Editor
-inside Menu.Button
+inside App.More
 key Ctrl+Comma
 wait Page.Title 10 ^Settings$
 inside Page.Back

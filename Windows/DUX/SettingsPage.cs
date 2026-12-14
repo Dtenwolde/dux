@@ -65,8 +65,6 @@ internal sealed class SettingsPage : Grid, IPage
 
     /// <summary>The list of models in the Ask section.</summary>
     public ModelsList? Models { get; private set; }
-    /// <summary>Where the updater puts its lines (whether the app looks for updates by itself, and "Check Now"): the end of General.</summary>
-    public StackPanel UpdatesPlace { get; } = new() { Spacing = 4 };
 
     public SettingsPage(MainWindow window, IntPtr handle)
     {
@@ -106,7 +104,6 @@ internal sealed class SettingsPage : Grid, IPage
             Children.Add(header);
             body.Children.Clear();
             controls.Clear();
-            UpdatesPlace.Children.Clear();
             Models = null;
             foreach (var pane in settings.Part("panes")!.Value.EnumerateArray())
             {
@@ -124,7 +121,6 @@ internal sealed class SettingsPage : Grid, IPage
                 head.Children.Add(help);
                 body.Children.Add(head);
                 foreach (var row in pane.Part("rows")!.Value.EnumerateArray()) { if (Row(row) is UIElement line) body.Children.Add(line); }
-                if (id == "general") body.Children.Add(UpdatesPlace);
             }
             var version = Ui.Caption(settings.Text("version"));
             version.Margin = new Thickness(2, 18, 0, 0);
@@ -208,6 +204,12 @@ internal sealed class SettingsPage : Grid, IPage
                 if (tip.Length > 0) ToolTipService.SetToolTip(button, tip);
                 controls[key] = button;
                 return Line(title, note, button);
+            case "place":
+                // (The updates: whether the app looks for them by itself. The updater keeps that, not the core.)
+                var updates = window.UpdatesSwitch(out var why);
+                Ui.Name(updates, id, title);
+                controls[key] = updates;
+                return Line(title, why, updates);
             case "models":
                 Models = new ModelsList(handle, window, inDialog: false);
                 return Card(Models);

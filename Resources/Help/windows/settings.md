@@ -8,6 +8,7 @@
 - {{setting:General > Text size}} sets the text of the SQL editor. It goes from {{text.smallest}} to {{text.largest}} points and is {{text.default}} as it comes.
 - {{setting:General > Open new windows in}} decides whether a new window opens with the editor or with the terminal.
 - {{setting:General > Confirm before closing a running session}} asks before a terminal whose DuckDB is still running is left or closed.
+- {{setting:General > Check for updates automatically}}: on, an installed {{app}} looks for a new version about once a day ([Updates](help:updates)). The same switch is in the DUX menu.
 
 ## Ask {#ask}
 
@@ -31,4 +32,4 @@ The first three are also in the menu of the {{ui:Format}} button over the editor
 
 ## What the Mac has more {#mac}
 
-{{app}} for the Mac has settings for things that the window for Windows does not do yet: the font, bringing windows and tabs back when the app opens, the live preview, the Column Explorer, kept results, and updates. They appear here when the features do.
+{{app}} for the Mac has settings for things that the window for Windows does not do yet: the font, bringing windows and tabs back when the app opens, the live preview, the Column Explorer and kept results. They appear here when the features do.

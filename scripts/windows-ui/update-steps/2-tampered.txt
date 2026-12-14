@@ -3,6 +3,7 @@
 size 780 560
 mode SQL
 clickat App.More
+clickat Menu.DUX
 clickat Update.Check
 wait Update.Text 30 build {new}\) is available
 clickat PrimaryButton
@@ -16,5 +17,7 @@ size 780 560
 clickat CloseButton
 sleep 500
 clickat App.More
+clickat Menu.DUX
 wait Update.Version 10 \(build {old}\)$
+key Escape
 key Escape

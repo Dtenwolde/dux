@@ -35,7 +35,7 @@ press Cancel
 gone Close.DoNotAsk
 wait Terminal.Screen 5 D 
 # Everything back to what it is as it comes, with the mouse this time.
-clickat Menu.Button
+clickat App.More
 clickat Menu.DUX
 clickat Menu.app.settings
 wait Page.Title 10 ^Settings$

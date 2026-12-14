@@ -13,11 +13,11 @@ import Foundation
 import Workbench
 
 extension Core {
-    /// What of the Mac's window this one has, where a setting or a command waits for it. One place to say so when
-    /// a part arrives: the editor's live preview (`.livePreview`), its completion and documentation
-    /// (`.editorHelp`), the updater (`.updates`; its line in Settings is the row `SUEnableAutomaticChecks` of
-    /// General, its command `app.updates`: both appear, in their places, once the feature is named here).
-    static let features: Set<WindowsFeature> = []
+    /// What of the Mac's window this one has, where a setting or a command waits for it: `WindowsFeature.present`
+    /// in Workbench is the one place to say so when a part arrives (the editor's live preview, its completion and
+    /// documentation). The updater is there: its line in Settings is the row `SUEnableAutomaticChecks` of General
+    /// and its command `app.updates`; the window fills both with the updater's own controls.
+    static let features = WindowsFeature.present
     static let platform = AppPlatform.windows(features)
 
     static var outline: SettingsOutline { SettingsOutline(store: Preferences.store, platform: platform) }
