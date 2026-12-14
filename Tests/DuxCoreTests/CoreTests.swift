@@ -145,9 +145,9 @@ struct CoreTests {
         let core = try Fixture.started()
         try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
         _ = core.call(["cmd": "newTab"])
-        _ = core.call(["cmd": "editorSet", "autoFormat": "never", "formatOnPaste": false])
+        _ = core.call(["cmd": "editorSet", "autoFormat": "never", "formatOnPaste": false, "livePreview": false])
         defer {
-            _ = core.call(["cmd": "editorSet", "autoFormat": "asYouType", "formatOnPaste": true])
+            _ = core.call(["cmd": "editorSet", "autoFormat": "asYouType", "formatOnPaste": true, "livePreview": true])
             _ = core.call(["cmd": "closeTab"])
         }
         // (The box has one character for a line break, a carriage return; the core's text has a line feed.)
@@ -156,16 +156,16 @@ struct CoreTests {
         #expect(core.state()["text"] as? String == text.replacingOccurrences(of: "\r", with: "\n"))
         func view() -> [String: Any] { core.call(["cmd": "editorView", "from": 0, "count": text.utf16.count, "start": 60, "length": 0]) }
         #expect(Array((view()["runs"] as? [Int] ?? []).prefix(6)) == [0, 6, 1, 7, 2, 1])
-        #expect(view()["marks"] as? [Int] == [0, 0])
+        #expect(view()["marks"] as? [Int] == [0, 0, 0])
         #expect(view()["statement"] as? [Int] == [57, 33])
 
         // Run runs the statement the cursor is in, and that one is then marked as run.
         #expect(core.call(["cmd": "runScope", "scope": "statement", "start": 3, "length": 0])["count"] as? Int == 1)
-        try await Fixture.wait("the first statement") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1] }
+        try await Fixture.wait("the first statement") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1, 0] }
         // Run All runs all three; the third is wrong, and the mark is under the name DuckDB does not know.
         #expect(core.call(["cmd": "runScope", "scope": "all", "start": 0, "length": 0])["count"] as? Int == 3)
-        try await Fixture.wait("the error") { (Fixture.sql(core)["running"] as? Bool) == false && (Fixture.sql(core)["body"] as? String) == "error" && view()["error"] != nil }
-        let error = try #require(view()["error"] as? [String: Any])
+        try await Fixture.wait("the error") { (Fixture.sql(core)["running"] as? Bool) == false && (Fixture.sql(core)["body"] as? String) == "error" && view()["errors"] != nil }
+        let error = try #require((view()["errors"] as? [[String: Any]])?.first)
         #expect(error["start"] as? Int == (text as NSString).range(of: "nothing").location)
         #expect(error["length"] as? Int == 7)
         #expect((error["beside"] as? String ?? "").contains("nothing"))
@@ -176,7 +176,7 @@ struct CoreTests {
         #expect(core.call(["cmd": "edit", "at": place, "removed": 7, "inserted": "letter", "size": 5, "start": 90, "length": 0])["resend"] as? Bool == true)
         #expect(core.call(["cmd": "edit", "at": place, "removed": 7, "inserted": "letter", "size": fixed.utf16.count, "start": 90, "length": 0])["resend"] == nil)
         #expect(core.state()["text"] as? String == fixed.replacingOccurrences(of: "\r", with: "\n"))
-        #expect(core.call(["cmd": "editorView", "from": 0, "count": 200, "start": 0, "length": 0])["error"] == nil)
+        #expect(core.call(["cmd": "editorView", "from": 0, "count": 200, "start": 0, "length": 0])["errors"] == nil)
 
         // Format All SQL: DuckDB's layout, as one change for the box to make.
         let formatted = try #require(core.call(["cmd": "format", "all": true, "start": 0, "length": 0])["edit"] as? [String: Any])
@@ -189,6 +189,123 @@ struct CoreTests {
         #expect((core.call(["cmd": "editorPalette", "dark": true])["roles"] as? [String])?[1] == "#5FAFFF")
         #expect((core.call(["cmd": "editorPalette", "dark": false])["roles"] as? [String])?[1] == "#005FFF")
         #expect((core.state()["editor"] as? [String: Any])?["autoFormat"] as? String == "never")
+    }
+
+    /// What stands beside the text, as the window asks for it: the list of suggestions while a word is typed and
+    /// the keys that work it, the signature of a call, the card of a name, the live preview and its error with
+    /// the fix DuckDB proposes, the statements a preview waits for, and the cursor's ways through the text.
+    @Test func theEditorSuggestsExplainsAndPreviews() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        _ = core.call(["cmd": "newTab"])
+        _ = core.call(["cmd": "editorSet", "autoFormat": "never", "formatOnPaste": false, "livePreview": true])
+        defer {
+            _ = core.call(["cmd": "editorSet", "autoFormat": "asYouType", "formatOnPaste": true])
+            _ = core.call(["cmd": "closeTab"])
+        }
+        // The window's text box: its text (line breaks as line feeds here) and the cursor at its end.
+        var text = ""
+        var length: Int { text.utf16.count }
+        func put(_ answer: [String: Any], origin: String) {
+            guard let edit = answer["edit"] as? [String: Any], let start = edit["start"] as? Int, let count = edit["length"] as? Int, let new = edit["text"] as? String else { return }
+            text = (text as NSString).replacingCharacters(in: NSRange(location: start, length: count), with: new)
+            _ = core.call(["cmd": "edit", "at": start, "removed": count, "inserted": new, "size": length, "start": edit["selStart"] as? Int ?? length, "length": 0, "origin": origin])
+        }
+        func type(_ typed: String) {
+            for character in typed {
+                let at = length
+                text += String(character)
+                _ = core.call(["cmd": "edit", "at": at, "removed": 0, "inserted": String(character), "size": length, "start": length, "length": 0])
+                _ = core.call(["cmd": "caret", "start": length, "length": 0])
+            }
+        }
+        func set(_ whole: String, caret: Int) {
+            text = whole
+            _ = core.call(["cmd": "edit", "text": whole, "start": caret, "length": 0])
+            _ = core.call(["cmd": "caret", "start": caret, "length": 0])
+        }
+        func assist() -> [String: Any] { core.call(["cmd": "editorAssist"]) }
+        func labels() -> [String] { ((assist()["completion"] as? [String: Any])?["items"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String } }
+        func view() -> [String: Any] { core.call(["cmd": "editorView", "from": 0, "count": length, "start": length, "length": 0]) }
+
+        set("create or replace table ships (name varchar, tonnage integer);", caret: 0)
+        #expect(core.call(["cmd": "runScope", "scope": "all", "start": 0, "length": 0])["count"] as? Int == 1)
+        try await Fixture.wait("the table") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1, 0] }
+
+        // A word is typed: the list comes by itself, the window is told, and Tab takes the first row.
+        events.removeAll()
+        type("\nfrom sh")
+        try await Fixture.wait("the list") { labels().contains("ships") }
+        #expect(events.contains { $0["event"] as? String == "editor" })
+        let completion = try #require(assist()["completion"] as? [String: Any])
+        #expect(completion["anchor"] as? Int == length - 2)
+        #expect(((completion["items"] as? [[String: Any]])?.first { $0["label"] as? String == "ships" })?["kind"] as? String == "table")
+        // (Without a list the arrows are the text's.)
+        #expect(core.call(["cmd": "completionKey", "key": "down", "start": length, "length": 0])["handled"] as? Bool == true)
+        _ = core.call(["cmd": "completionSelect", "index": labels().firstIndex(of: "ships") ?? 0])
+        put(core.call(["cmd": "completionKey", "key": "accept", "start": length, "length": 0]), origin: "command")
+        #expect(text.hasSuffix("from ships") || text.hasSuffix("from ships "))
+        #expect(assist()["completion"] == nil)
+        #expect(core.call(["cmd": "completionKey", "key": "down", "start": length, "length": 0])["handled"] as? Bool == false)
+
+        // What is typed is previewed by itself: the result is the pane's, and the state does not carry the text again.
+        try await Fixture.wait("the preview") { ((Fixture.sql(core)["result"] as? [String: Any])?["columns"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["name", "tonnage"] }
+        let have = try #require(core.state()["textId"] as? String)
+        #expect(core.state(textHave: have)["text"] == nil)
+        #expect(core.state(textHave: "another")["text"] as? String == text)
+
+        // The signature of the call the cursor is in; Esc takes it away.
+        type(" where length(")
+        try await Fixture.wait("the signature") { (assist()["signature"] as? [String: Any])?["name"] as? String == "length" }
+        let signature = try #require(assist()["signature"] as? [String: Any])
+        #expect((signature["text"] as? String ?? "").hasPrefix("length(") && (signature["strongLength"] as? Int ?? 0) > 0)
+        #expect(core.call(["cmd": "escape"])["handled"] as? Bool == true)
+        #expect(assist()["signature"] == nil)
+
+        // What a name is: the table under the pointer, when the pointer asks.
+        let table = (text as NSString).range(of: "ships", options: .backwards).location
+        #expect(core.call(["cmd": "hoverSubject", "at": table + 1])["start"] as? Int == table)
+        #expect(core.call(["cmd": "hover", "at": table + 1, "asked": true])["shown"] as? Bool == true)
+        #expect(((assist()["documentation"] as? [String: Any])?["signature"] as? String ?? "").contains("ships"))
+        _ = core.call(["cmd": "hoverHide"])
+        #expect(assist()["documentation"] == nil)
+
+        // A name DuckDB does not know is marked while it is written, with the fix DuckDB proposes.
+        set("select nme from ships", caret: 10)
+        try await Fixture.wait("the live error") { ((view()["errors"] as? [[String: Any]])?.first?["fix"] as? String) == "Change to name" }
+        #expect((view()["errors"] as? [[String: Any]])?.first?["start"] as? Int == 7)
+        #expect(core.call(["cmd": "fix", "start": 10, "length": 0])["title"] as? String == "Change to name")
+        put(core.call(["cmd": "fix", "start": 10, "length": 0, "apply": true]), origin: "command")
+        #expect(text == "select name from ships")
+        #expect(view()["errors"] == nil)
+
+        // The cursor's ways: a bracket's partner, the selection by structure, a name's definition, Rename, a dropped file.
+        set("with big as (select 1 as n) select b.n from big b", caret: 0)
+        #expect(core.call(["cmd": "bracket", "start": 12, "length": 0])["at"] as? Int == 27)
+        #expect(core.call(["cmd": "expand", "start": 20, "length": 0])["length"] as? Int == 1)
+        #expect(core.call(["cmd": "expand", "start": 20, "length": 1, "shrink": true])["length"] as? Int == 0)
+        #expect(core.call(["cmd": "definition", "start": 45, "length": 0])["start"] as? Int == 5)
+        #expect(core.call(["cmd": "renameName", "start": 45, "length": 0])["name"] as? String == "big")
+        put(core.call(["cmd": "rename", "start": 45, "length": 0, "name": "large"]), origin: "command")
+        #expect(text == "with large as (select 1 as n) select b.n from large b")
+        set("", caret: 0)
+        put(core.call(["cmd": "drop", "paths": ["C:\\data\\ships.parquet"], "at": 0]), origin: "command")
+        #expect(text == "FROM 'C:/data/ships.parquet'")
+
+        // A query on a table that a statement above makes, which was not run: not an error, but said, and marked.
+        let script = "create table boats as select 'Aurora' as name;\nfrom boats"
+        set(script, caret: script.utf16.count)
+        try await Fixture.wait("what it waits for") { Fixture.sql(core)["pendingRun"] as? String == "Run statements above" }
+        #expect(view()["marks"] as? [Int] == [0, 0, 1])
+        #expect(view()["errors"] == nil)
+        let status = Fixture.sql(core)["status"] as? String ?? ""
+        #expect(status.hasPrefix("Depends on") && status.contains("Ctrl+Shift+Enter") && !status.contains("⌘"))
+        #expect(core.call(["cmd": "runPending"])["count"] as? Int == 1)
+        try await Fixture.wait("the statement above") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1, 0] }
+        try await Fixture.wait("the preview of the query") { (Fixture.sql(core)["result"] as? [String: Any])?["rowCount"] as? Int == 1 && Fixture.sql(core)["pendingRun"] == nil }
+        _ = core.call(["cmd": "edit", "text": "drop table boats; drop table ships;", "start": 0, "length": 0])
+        _ = core.call(["cmd": "runScope", "scope": "all", "start": 0, "length": 0])
+        try await Fixture.wait("the tables to go") { (Fixture.sql(core)["running"] as? Bool) == false && (Fixture.sql(core)["status"] as? String ?? "").hasPrefix("Run") }
     }
 }
 #endif

@@ -3,7 +3,9 @@
 // Return, Tab and a bracket do, when a statement is formatted, which statements Run runs, which were run, and
 // where an error is. The window says what was typed and where the cursor is; the answers are changes for it to
 // make in its control (`edit`: start, length, text, and the selection afterwards; all in UTF-16 units, which
-// are the control's own).
+// are the control's own). Beside each session an `EditorAssistant` (Workbench): the list of suggestions, the
+// signature of the call that is being written, the card that says what a name is, and the live preview with
+// its errors. When one of those changed the window is told (`{"event": "editor"}`) and asks (`editorAssist`).
 #if os(Windows)
 import DuckDBEngine
 import Foundation
@@ -12,6 +14,11 @@ import Workbench
 @MainActor
 final class Editing {
     private var sessions: [UUID: EditorSession] = [:]
+    private var assistants: [UUID: EditorAssistant] = [:]
+    /// How often a tab's text was set behind its editor (a file opened into it): the window takes the text then.
+    private var loads: [UUID: Int] = [:]
+    /// The list, the signature or the card of a tab changed (the window is told once, in `Core.flush`).
+    var popupsChanged = false
     private let settings = WorkbenchSettings()
     private let store = UserDefaults.standard
     /// What the last command of the editor's has to say (a statement that was not formatted); until the next edit.
@@ -31,7 +38,10 @@ final class Editing {
             sessions[tab.id] = session
         }
         // (The text was set behind the editor: a file opened into the tab.)
-        if session.text != tab.text { session.load(tab.text) }
+        if session.text != tab.text {
+            session.load(tab.text)
+            loads[tab.id, default: 0] += 1
+        }
         session.autoFormat = settings.autoFormat
         session.formatOnPaste = settings.formatOnPaste
         session.formatOptions = settings.formatOptions
@@ -39,14 +49,56 @@ final class Editing {
         return session
     }
 
+    /// Names the text of a tab as the window has it: another one when the text was set behind the editor.
+    func textId(of tab: QueryTabModel) -> String { "\(tab.id.uuidString)-\(loads[tab.id] ?? 0)" }
+
+    /// What stands beside the tab's editor: it previews in the tab's session and shows in the tab's pane.
+    func assistant(of tab: QueryTabModel, core: Core) -> EditorAssistant {
+        let session = session(of: tab, syntax: core.engine.syntax)
+        let assistant: EditorAssistant
+        if let known = assistants[tab.id] { assistant = known } else {
+            assistant = EditorAssistant(session: session, syntax: core.engine.syntax)
+            assistants[tab.id] = assistant
+            assistant.onPopupChange = { [weak self] in self?.popupsChanged = true }
+            assistant.onMarksChange = { [weak core] in core?.changed() }
+            assistant.onPreviewChange = { [weak tab] state in
+                guard let tab else {
+                    if case .result(let handle, _, _) = state { handle.dispose() }
+                    return
+                }
+                tab.previewChanged(state)
+            }
+        }
+        let policy = settings.previewPolicy
+        if assistant.liveQuery.policy != policy { assistant.liveQuery.policy = policy }
+        if tab.previewPolicy != policy { tab.previewPolicy = policy }
+        if assistant.isLivePreviewEnabled != settings.livePreview { assistant.isLivePreviewEnabled = settings.livePreview }
+        if assistant.showsSignatureHelp != settings.showSignatureHelp { assistant.showsSignatureHelp = settings.showSignatureHelp }
+        if assistant.showsHoverDocumentation != settings.showHoverDocumentation { assistant.showsHoverDocumentation = settings.showHoverDocumentation }
+        assistant.attach(session: tab.session, catalog: core.model.instance?.catalog, completion: core.model.instance?.completion)
+        return assistant
+    }
+
     func forget(except tabs: [QueryTabModel]) {
         let ids = Set(tabs.map(\.id))
         sessions = sessions.filter { ids.contains($0.key) }
+        for (id, assistant) in assistants where !ids.contains(id) { assistant.attach(session: nil, catalog: nil, completion: nil) }
+        assistants = assistants.filter { ids.contains($0.key) }
+        loads = loads.filter { ids.contains($0.key) }
     }
 
     func executed(_ tab: QueryTabModel, _ statement: StatementSpan, _ succeeded: Bool) {
-        sessions[tab.id]?.noteExecuted([statement], succeeded: succeeded)
+        if let assistant = assistants[tab.id] { assistant.noteExecuted([statement], succeeded: succeeded) } else { sessions[tab.id]?.noteExecuted([statement], succeeded: succeeded) }
     }
+
+    /// Tables were made or dropped (in whichever tab): names and previews are looked at again.
+    func catalogChanged() {
+        for assistant in assistants.values { assistant.catalogDidChange() }
+    }
+
+    /// The editor's line about the preview of a tab, and what its button says when statements above wait.
+    func note(of tab: QueryTabModel) -> String? { assistants[tab.id]?.note }
+    func pendingRun(of tab: QueryTabModel) -> (title: String, statements: [StatementSpan])? { assistants[tab.id]?.pendingRun }
 
     /// A run began or ended: the mark of the last error goes, or the new one comes.
     func tabChanged(_ tab: QueryTabModel) {
@@ -56,9 +108,11 @@ final class Editing {
             running.insert(tab.id)
             session.showRunError(nil, in: nil)
             note = nil
+            assistants[tab.id]?.isRunInFlight = true
         } else if !tab.isRunning, was {
             running.remove(tab.id)
             if let last = tab.runs.last, case .failed(let error) = last.outcome { session.showRunError(error, in: last.statement) }
+            assistants[tab.id]?.isRunInFlight = false
         }
     }
     private var running = Set<UUID>()
@@ -66,6 +120,7 @@ final class Editing {
     func state(hasFormatter: Bool) -> [String: Any] {
         ["autoFormat": settings.autoFormat.rawValue, "formatOnPaste": settings.formatOnPaste, "autoClose": settings.autoClosePairs,
          "fontSize": fontSize, "defaultFontSize": Editing.defaultFontSize, "canFormat": hasFormatter,
+         "livePreview": settings.livePreview, "signatureHelp": settings.showSignatureHelp, "hover": settings.showHoverDocumentation,
          "editorHeight": store.object(forKey: "WindowsEditorHeight") == nil ? 240 : max(60, store.integer(forKey: "WindowsEditorHeight"))]
     }
 
@@ -74,6 +129,9 @@ final class Editing {
         if let value = (command["formatOnPaste"] as? NSNumber)?.boolValue { settings.formatOnPaste = value }
         if let value = (command["autoClose"] as? NSNumber)?.boolValue { settings.autoClosePairs = value }
         if let value = (command["fontSize"] as? NSNumber)?.intValue { fontSize = value }
+        if let value = (command["livePreview"] as? NSNumber)?.boolValue { settings.livePreview = value }
+        if let value = (command["signatureHelp"] as? NSNumber)?.boolValue { settings.showSignatureHelp = value }
+        if let value = (command["hover"] as? NSNumber)?.boolValue { settings.showHoverDocumentation = value }
         // (How high the window's editor was left: the bar between it and the result.)
         if let value = (command["editorHeight"] as? NSNumber)?.intValue { store.set(max(60, value), forKey: "WindowsEditorHeight") }
     }
@@ -84,6 +142,44 @@ extension Core {
         guard let edit else { return [:] }
         return ["edit": ["start": edit.range.location, "length": edit.range.length, "text": edit.replacement,
                          "selStart": edit.selection.location, "selLength": edit.selection.length] as [String: Any]]
+    }
+
+    private static func json(_ range: NSRange) -> [String: Any] { ["start": range.location, "length": range.length] }
+
+    /// The Mac's keys in a line of the shared code, as this keyboard has them.
+    static func keys(_ text: String) -> String {
+        guard text.contains("⌘") || text.contains("⌃") else { return text }
+        return text.replacingOccurrences(of: "⇧⌘↩", with: "Ctrl+Shift+Enter").replacingOccurrences(of: "⌘↩", with: "Ctrl+Enter")
+    }
+
+    /// The list of suggestions, the signature and the card of the selected tab, as the window draws them.
+    private func assistState(_ assistant: EditorAssistant) -> [String: Any] {
+        var answer: [String: Any] = [:]
+        let completion = assistant.completion
+        if completion.isVisible, let first = completion.items.first {
+            let items: [[String: Any]] = completion.items.map { item in
+                var row: [String: Any] = ["label": item.suggestion.label, "kind": item.suggestion.kind.rawValue,
+                                          "matches": item.matches.flatMap { [$0.location, $0.length] }]
+                if let detail = item.suggestion.detail { row["detail"] = detail }
+                if let documentation = item.suggestion.documentation { row["doc"] = documentation }
+                return row
+            }
+            answer["completion"] = ["items": items, "selected": completion.selectedIndex,
+                                    "anchor": completion.selectedItem?.replaceStart ?? first.replaceStart] as [String: Any]
+        }
+        if let signature = assistant.signature {
+            var shown: [String: Any] = ["name": signature.name, "text": signature.text, "anchor": signature.anchor, "way": signature.way, "ways": signature.ways]
+            if let strong = signature.strong { shown["strongStart"] = strong.location; shown["strongLength"] = strong.length }
+            if let counter = signature.counter { shown["counter"] = counter }
+            answer["signature"] = shown
+        }
+        if let card = assistant.documentation {
+            var shown: [String: Any] = ["name": card.name, "start": card.range.lowerBound, "length": card.range.count]
+            if let signature = card.signature { shown["signature"] = signature }
+            if let text = card.text { shown["text"] = text }
+            answer["documentation"] = shown
+        }
+        return answer
     }
 
     private static func lines(_ text: String) -> String {
@@ -108,9 +204,13 @@ extension Core {
             changed()
             return [:]
         }
-        guard ["edit", "caret", "editorKey", "pair", "format", "runScope", "cancel", "editorView", "statementStart"].contains(name) else { return nil }
+        guard ["edit", "caret", "editorKey", "pair", "format", "runScope", "cancel", "editorView", "statementStart",
+               "editorAssist", "completionKey", "completionToggle", "completionSelect", "completionAccept", "commit", "signatureCycle",
+               "hoverSubject", "hover", "hoverHide", "escape", "blur", "bracket", "expand", "renameName", "rename", "definition", "fix", "drop",
+               "runPending"].contains(name) else { return nil }
         guard let tab = model.selectedTab else { return [:] }
-        let session = editing.session(of: tab, syntax: engine.syntax)
+        let assistant = editing.assistant(of: tab, core: self)
+        let session = assistant.session
         func clamped(_ start: Int, _ length: Int) -> NSRange {
             let location = max(0, min(start, session.length))
             return NSRange(location: location, length: max(0, min(length, session.length - location)))
@@ -138,16 +238,16 @@ extension Core {
             if part {
                 let range = NSRange(location: max(0, min(number("at"), session.length)), length: max(0, number("removed")))
                 guard range.location + range.length <= session.length else { return ["resend": true] }
-                after = session.edited(replacing: range, with: Core.lines(text("inserted")), selection: chosen, origin: origin)
+                after = assistant.edited(replacing: range, with: Core.lines(text("inserted")), selection: chosen, origin: origin)
             } else {
-                after = session.edited(Core.lines(text("text")), selection: chosen, origin: origin)
+                after = assistant.edited(replacing: nil, with: Core.lines(text("text")), selection: chosen, origin: origin)
             }
             tab.text = session.text
             tab.selection = place.location..<place.location
             return Core.json(after)
         case "caret":
             tab.selection = selection.location..<(selection.location + selection.length)
-            return Core.json(session.cursorMoved(to: selection))
+            return Core.json(assistant.cursorMoved(to: selection))
         case "editorKey":
             guard let key = EditorSession.Key(rawValue: text("key")) else { return [:] }
             return Core.json(session.key(key, selection: selection))
@@ -181,13 +281,84 @@ extension Core {
             runs.reserveCapacity(view.runs.count * 3)
             for run in view.runs { runs.append(run.range.location); runs.append(run.range.length); runs.append(Int(run.role.rawValue)) }
             answer["runs"] = runs
-            answer["marks"] = view.marks.flatMap { [$0.location, $0.isDone ? 1 : 0] }
-            if let error = view.error {
-                answer["error"] = ["start": error.range.location, "length": error.range.length, "message": error.message, "beside": error.beside] as [String: Any]
+            answer["marks"] = view.marks.flatMap { [$0.location, $0.isDone ? 1 : 0, $0.isNeeded ? 1 : 0] }
+            // (A run's error first, then what the live preview says about the statement that is being written.)
+            let errors: [[String: Any]] = [view.error, view.liveError].compactMap { $0 }.map {
+                ["start": $0.range.location, "length": $0.range.length, "message": $0.message, "beside": $0.beside, "fix": session.fixTitle(for: $0) ?? ""]
             }
+            if !errors.isEmpty { answer["errors"] = errors }
             if let statement = view.statement { answer["statement"] = [statement.location, statement.length] }
             if let pair = view.brackets { answer["brackets"] = [pair.0.location, pair.1.location] }
             return answer
+        case "editorAssist":
+            return assistState(assistant)
+        case "completionKey":
+            guard let key = EditorAssistant.CompletionKey(rawValue: text("key")) else { return [:] }
+            let result = assistant.completionKey(key, selection: selection)
+            var answer = Core.json(result.edit)
+            answer["handled"] = result.handled
+            return answer
+        case "completionToggle":
+            assistant.toggleCompletion(at: selection)
+            return [:]
+        case "completionSelect":
+            assistant.selectCompletion(number("index"))
+            return [:]
+        case "completionAccept":
+            if command["index"] != nil { assistant.selectCompletion(number("index")) }
+            return Core.json(assistant.accept(at: selection))
+        case "commit":
+            guard let result = assistant.commit(before: text("typed"), selection: selection) else { return [:] }
+            var answer = Core.json(result.edit)
+            answer["skip"] = result.skip
+            return answer
+        case "signatureCycle":
+            return ["handled": assistant.cycleSignature(forward: flag("forward"))]
+        case "hoverSubject":
+            guard command["at"] != nil, let subject = assistant.documentationSubject(at: number("at")) else { return [:] }
+            return Core.json(subject)
+        case "hover":
+            return ["shown": assistant.showDocumentation(at: number("at"), asked: flag("asked"))]
+        case "hoverHide":
+            assistant.hideDocumentation()
+            return [:]
+        case "escape":
+            return ["handled": assistant.cancel()]
+        case "blur":
+            assistant.resigned()
+            return [:]
+        case "bracket":
+            guard let place = session.matchingBracket(from: selection.location) else { return [:] }
+            return ["at": place]
+        case "expand":
+            guard let range = flag("shrink") ? session.shrinkSelection(selection) : session.expandSelection(selection) else { return [:] }
+            return Core.json(range)
+        case "renameName":
+            guard let known = session.renamableName(at: selection.location) else { return [:] }
+            return ["name": known]
+        case "rename":
+            let edit = session.rename(at: selection.location, to: text("name"))
+            if edit != nil { assistant.completion.dismiss() }
+            return Core.json(edit)
+        case "definition":
+            guard let range = session.definition(at: selection.location) else { return [:] }
+            return Core.json(range)
+        case "fix":
+            guard let fix = session.errorFix(at: selection.location) else { return [:] }
+            var answer = flag("apply") ? Core.json(fix.edit) : [:]
+            if flag("apply") { assistant.completion.dismiss() }
+            answer["title"] = fix.title
+            return answer
+        case "drop":
+            // (Paths as DuckDB writes them on every system: with forward slashes.)
+            let paths = (command["paths"] as? [String] ?? []).map { $0.replacingOccurrences(of: "\\", with: "/") }
+            guard !paths.isEmpty else { return [:] }
+            return Core.json(session.drop(files: paths, at: max(0, min(number("at"), session.length))))
+        case "runPending":
+            guard !tab.isRunning, let pending = assistant.pendingRun else { return ["count": 0] }
+            tab.run(pending.statements)
+            changed()
+            return ["count": pending.statements.count]
         default:
             return nil
         }

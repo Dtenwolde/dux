@@ -561,6 +561,9 @@ public final class EditorSession {
         return nil
     }
 
+    /// The fix the message of a mark carries: what to say beside it.
+    public func fixTitle(for mark: ErrorMark) -> String? { ErrorFix.fix(message: mark.message, marked: mark.range, in: snapshot)?.title }
+
     /// What dropping files at `location` puts into the text.
     public func drop(files paths: [String], at location: Int) -> TextEdit { EditorCommands.drop(files: paths, at: location, in: snapshot) }
 
