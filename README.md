@@ -1,11 +1,11 @@
 # DUX
 
-**Everything runs locally. Your data, your questions and the answers never leave your Mac.**
+**Everything runs locally. Your data, your questions and the answers never leave your computer.**
 **No telemetry, no analytics, no usage statistics, no account, no sign-in.**
 
-DUX, the DuckDB User eXperience, is a Mac app for looking at and analysing your own data
+DUX, the DuckDB User eXperience, is an app for looking at and analysing your own data
 files with [DuckDB](https://duckdb.org). You can ask questions in plain language, and a model that
-runs on this Mac answers them with DuckDB queries; you can write SQL in an editor that shows
+runs on your own computer answers them with DuckDB queries; you can write SQL in an editor that shows
 results, column statistics and how a query was executed; or you can use the DuckDB command
 line client in a terminal window. The three are modes of the same window.
 
@@ -46,9 +46,9 @@ Foundation and notarized by Apple.
 **The model for Ask.** Asking questions in plain language needs a model file, which is not
 part of the download. The app offers to get one ("Get a Model…"; later under Models… in the
 menu with the DuckDB mark, or in Settings > Ask). The recommended model, Qwen3.5 9B, is a
-download of about 5.7 GB and is meant for Macs with 16 GB of memory or more. A Mac with
+download of about 5.7 GB and is meant for computers with 16 GB of memory or more. One with
 32 GB or more is offered a larger one instead (Qwen3.5 27B, 16.7 GB; from 48 GB Qwen3.5
-35B-A3B, 22 GB), and can still choose the 9B in the list. On a Mac with less than 16 GB
+35B-A3B, 22 GB), and can still choose the 9B in the list. On a computer with less than 16 GB
 no model is offered; the SQL editor and the terminal work as always. Model files
 are kept in `~/Library/Application Support/DuckDB/Models`. A model file you already have
 (GGUF) can be imported instead of downloaded.
@@ -154,7 +154,7 @@ editor) and Data (databases, results, extensions).
 
 ## Privacy and security
 
-Everything the app does with your data happens on this Mac.
+Everything the app does with your data happens on your own computer.
 
 - **No cloud inference.** The model is a file on your disk and runs in a helper process
   that belongs to the app. The helper listens only on the loopback address (127.0.0.1), on
@@ -171,7 +171,7 @@ What does go over the network, and when:
 
 | What | When | Where to |
 | --- | --- | --- |
-| The model file | When you press Download in the models list (and when a paused download continues) | `huggingface.co` and the storage host it redirects to. The request carries the app's name and version and nothing about you or your Mac; the file is checked against a known SHA-256 |
+| The model file | When you press Download in the models list (and when a paused download continues) | `huggingface.co` and the storage host it redirects to. The request carries the app's name and version and nothing about you or your computer; the file is checked against a known SHA-256 |
 | Update checks | About once a day while the app is open, and when you choose Check for Updates…. If you added `duckdb` to your PATH, using it at a terminal asks the app to look as well, at most once in 24 hours | A request for the update feed on `github.com` (`duckdb/dux`), which redirects to GitHub's file host. It carries the app's name and version. Sending a system profile is switched off |
 | An update | When you agree to install one | The same place. An update is installed only if it is signed with the key inside the app |
 | DuckDB extensions | When you install one, or when a query needs a core extension that is not installed yet (reading an Excel file, for instance). Settings > Data switches the automatic install off | DuckDB's extension repository, by DuckDB itself |
@@ -181,7 +181,7 @@ What does go over the network, and when:
 The documentation the model looks things up in is inside the app and is not fetched.
 
 The previews in the Finder run in a part of the app that the system keeps in a sandbox: it
-can read the file it is shown and nothing else on the Mac, and it has no access to the
+can read the file it is shown and nothing else on the computer, and it has no access to the
 network.
 
 The DuckDB in the terminal is the official command line client, unchanged. What you type
@@ -192,7 +192,7 @@ there is DuckDB's own business: it reads and writes what your statements say.
 - **"The model does not fit into this Mac's memory right now."** Close other apps and ask
   again, or choose a smaller model under Models…. Qwen3.5 9B needs about 7.5 GB of
   memory, the larger models 20.5 and 24 GB.
-- **No Ask, or no model offered.** On a Mac with less than 16 GB of memory the app offers no
+- **No Ask, or no model offered.** On a computer with less than 16 GB of memory the app offers no
   model. The SQL editor and the terminal are not affected.
 - **A model download stopped.** Press Resume in the models list: it continues where it
   stopped.
