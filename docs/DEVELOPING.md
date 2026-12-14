@@ -529,6 +529,40 @@ that is not above the published one (it would be released twice under one tag). 
 Sparkle's window says at the step from the old scheme is "DuckDB 0.1.0 is now available
 (you have 2.0.1)": the lower number is correct, and the release notes of 0.1.0 say why.
 
+**User agent.** DuckDB puts a user agent on its own requests: extension downloads, and HTTP(S)
+and S3 reads through httpfs (measured with 2.0.1 against a local server, with both of httpfs's
+HTTP clients). A database opened through the C API says `duckdb/v2.0.1(osx_arm64) capi`
+(`PRAGMA user_agent`); on the wire the identifier of DuckDB's build follows it. The app adds
+its name and version with DuckDB's setting `custom_user_agent`, in the form DuckDB's clients
+use, so that a database of the app's says
+
+```
+duckdb/v2.0.1(osx_arm64) capi dux/0.2.0
+```
+
+The setting is taken when a database is opened and at no other time: `SET`, `SET GLOBAL` and
+`RESET` of it are refused on a running database ("Cannot change custom_user_agent setting
+while database is running"), and so is `duckdb_api`, which stays `capi`. So nobody changes
+the name in a session, and a saved session does not carry it. `UserAgent`
+(`Sources/ClientIdentity`, Foundation only) makes the text and puts it in front of the
+settings of everything that opens DuckDB: the engine's databases (a window's, the result
+store's, the helpers'; attached files and further sessions belong to one of those), both
+tokenizer instances and the Quick Look previews' connections, which have no network to say it
+on. A user agent that a caller passes among its own settings follows the app's and does not
+replace it. The version is `CFBundleShortVersionString` of the main bundle, if that bundle is
+the app or a part of it (the extension's identifier lies beneath the app's): the version
+`release/set-version.sh` stamps. A program that is not in such a bundle (`swift test`,
+`duckdb-ask`, `quicklook-check`, a build run from `.build`) says `dux` without a version; a
+host that has its version from elsewhere states it once, before it opens a database
+(`UserAgent.version = "0.2.0"`). `DuckDB --engine-check` prints the user agent and
+`scripts/build-app.sh` refuses a bundle whose engine does not say `dux/<APP_VERSION>`.
+
+The terminal is not part of this. It runs DuckDB's own command line client, a program of its
+own that says `duckdb/v2.0.1(osx_arm64) cli`, and 2.0.1 has neither an option nor an
+environment variable for a user agent; `-cmd "SET custom_user_agent=…"` fails, because the
+database is open by then. What goes over the network is listed in README.md and in the help's
+privacy page: when this changes, they change.
+
 ## The DuckDB CLI: where it comes from
 
 `scripts/fetch-duckdb.sh` gets the CLI the way DuckDB's own installer does
@@ -1417,6 +1451,7 @@ Package.swift                              Sparkle and SwiftTerm, pinned; on Lin
 Sources/AskCommandLine/                    `--ask`: a conversation without a window (the app's and duckdb-ask's)
 Sources/DuckDBAsk/                         `duckdb-ask`, the Ask agent as a program of its own (Linux too)
 Sources/SHA256Fallback/                    SHA-256 where there is no CryptoKit (Linux)
+Sources/ClientIdentity/                    the name the app gives itself on DuckDB's own requests (custom_user_agent)
 Sources/DuckDB/App.swift                   the app: launch, windows, menu, updater
 Sources/DuckDB/TerminalWindow.swift        one window: SwiftTerm's view, colours, the DuckDB in it
 Sources/DuckDB/Settings.swift              the Settings window: its tabs, the General and the Ask pane
