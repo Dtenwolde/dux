@@ -59,7 +59,23 @@ $scenes = @(
   @{ steps = '8-layout.txt'; arguments = @() },
   @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) }
 )
-if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')) } }
+# Ask with answers played from a file (ask-script.json) in place of a model, and the sidebar. The window's own
+# state (the sidebar's width, whether it is shown) is kept in the temporary folder for these, not in the person's.
+$script = Join-Path $here 'ask-script.json'
+$state = Join-Path $data 'state'
+$bare = Join-Path $data 'bare'
+New-Item -ItemType Directory -Force -Path $bare | Out-Null
+$played = @{ DUX_ASK_SCRIPT = $script; DUX_WINDOW_STATE = $state }
+$scenes += @(
+  @{ steps = '10-ask-start.txt'; arguments = @(); environment = $played },
+  @{ steps = '11-ask-conversation.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $played },
+  @{ steps = '12-ask-queue.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $played },
+  @{ steps = '13-sidebar.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $played },
+  @{ steps = '14-sidebar-remembered.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $played },
+  # (A folder for the app's own files with nothing in it: no model has been downloaded there.)
+  @{ steps = '15-ask-models.txt'; arguments = @(); environment = @{ LOCALAPPDATA = $bare; DUX_WINDOW_STATE = $state } }
+)
+if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($Only.Count -gt 0) { $scenes = @($scenes | Where-Object { $Only -contains ($_.steps -split '-')[0] }) }
@@ -70,7 +86,11 @@ foreach ($scene in $scenes) {
   Write-Output "== $($scene.steps)"
   $steps = Join-Path $data $scene.steps
   [IO.File]::WriteAllText($steps, ([IO.File]::ReadAllText((Join-Path $here "steps\$($scene.steps)"), $utf8)).Replace('{data}', $slashed), $utf8)
+  # (What a scene sets in the environment is the app's alone: it is taken back after the start.)
+  $set = if ($scene.environment) { $scene.environment } else { @{} }
+  foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $set[$name], 'Process') }
   $started = if ($scene.arguments.Count -gt 0) { Start-Process -FilePath $program -ArgumentList ($scene.arguments | ForEach-Object { '"' + $_ + '"' }) -PassThru } else { Start-Process -FilePath $program -PassThru }
+  foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
   Start-Sleep -Seconds 4
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'drive.ps1') $steps $Shots
   if ($LASTEXITCODE -ne 0) { $failed += $scene.steps }

@@ -1,15 +1,19 @@
-# Ask mode, with the model that is on this computer: a question about the database, its answer, its chart.
+# Ask mode, with the model that is on this computer: a question about the database, typed and sent with real
+# keys, and its answer with the result of a statement in it. (What the model says differs from run to run; the
+# steps hold only that it answered with a result.)
 size 1200 800
 mode Ask
 wait Ask.Input 30 .*
-set Ask.Input What is the revenue per city? Show the cities with the highest revenue first.
-click Ask.Send
-wait Ask.Send 900 ^Ask$
-wait Ask.ResultTitle 5 4 rows
-shot ask-answer-light
-click Ask.ChartToggle
-wait Ask.Chart 20 marks
-shot ask-chart-light
+clickat Ask.Input
+focused Ask.Input
+type What is the revenue per city? Show the cities with the highest revenue first.
+key Enter
+wait Ask.Question.1 20 revenue per city
+wait Ask.Stop 30 Stop
+gone Ask.Stop 900
+some Ask.Caption.r
+ids Ask.
+shot ask-model-answer-light
 theme dark
-shot ask-chart-dark
+shot ask-model-answer-dark
 theme light
