@@ -738,6 +738,8 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         userSized.insert(tableView.tableColumns[column + 1].identifier)
     }
     /// As a click and a shift-click.
+    /// The table asked anew for all its rows, as it is when a result arrives (measurements).
+    func reloadForChecks() { tableView.reloadData() }
     func heightForChecks(ofRow row: Int) -> CGFloat { tableView.rect(ofRow: row).height }
 
     func selectForChecks(_ new: GridSelection) { selection = new.clamped(rowCount: rowCount, columnCount: columnCount) }

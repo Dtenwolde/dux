@@ -1386,6 +1386,17 @@ enum Shots {
 
     // MARK: measurements
 
+    /// A result as the nested measurements want it: a struct with a struct and a list in it, and a variant.
+    static func nestedMeasureQuery(rows: Int) -> String {
+        """
+        SELECT i AS id,
+               {'name': 'Site ' || i, 'gps': {'lat': 52.0 + (i % 100) / 100.0, 'lon': 4.0 + (i % 80) / 100.0}, 'tags': ['coastal', 'tidal', 'n' || (i % 7)]} AS site,
+               [{'species': 'Avocet', 'count': i % 9}, {'species': 'Redshank', 'count': i % 5}]::VARIANT AS observation,
+               'note ' || i AS note
+        FROM range(\(rows)) t(i);
+        """
+    }
+
     /// Timings of the grid (a page read, a jump to rows that are not cached until they are
     /// drawn) and of the statistics, printed as text.
     private static func measure(_ options: Options) async throws {
@@ -1426,7 +1437,68 @@ enum Shots {
             print("measure:   drawing the visible cells: \(summary(draw))")
         }
 
-        if options.mock {
+        /// Scrolling as a wheel does it: a few rows a step through rows that are being read on the way.
+        func wheelTimings(_ label: String, rows: Int, steps: Int = 400, rowsAStep: Int = 7) async throws {
+            try await waitForRows(controller)
+            grid.scroll(toRow: 0)
+            var draw: [Double] = []
+            let began = Date()
+            for step in 1...steps {
+                let stepBegan = Date()
+                grid.scroll(toRow: min(rows - 1, step * rowsAStep))
+                controller.window.displayIfNeeded()
+                CATransaction.flush()
+                draw.append(Date().timeIntervalSince(stepBegan) * 1000)
+                await Task.yield()
+            }
+            let sorted = draw.sorted()
+            print(String(format: "measure:   %@: %d steps of %d rows in %.0f ms; a step (scroll and draw): median %.2f ms, p95 %.2f ms, max %.2f ms", label, steps, rowsAStep,
+                         Date().timeIntervalSince(began) * 1000, sorted[sorted.count / 2], sorted[Int(Double(sorted.count) * 0.95)], sorted.last ?? 0))
+        }
+
+        if options.only.contains("nested") {
+            // With a value expanded the table asks for the height of its rows: what that costs, at this size and a larger one.
+            func expansionTimings(rows: Int) async throws {
+                setText(controller, Self.nestedMeasureQuery(rows: rows))
+                var began = Date()
+                try await runAndWait(controller)
+                print(String(format: "measure: real engine, %@ rows with a struct and a variant column run into the result store in %.1f s", Words.count(rows), Date().timeIntervalSince(began)))
+                try await waitForRows(controller)
+                controller.window.displayIfNeeded()
+                if rows <= 100_000 {
+                    try await scrollTimings("nested values", rows: rows)
+                    try await wheelTimings("wheel", rows: rows)
+                }
+                grid.scroll(toRow: 0)
+                try await waitForRows(controller)
+                began = Date()
+                grid.reloadForChecks()
+                controller.window.displayIfNeeded()
+                print(String(format: "measure:   %@ rows: reloading the table with nothing expanded %.1f ms", Words.count(rows), Date().timeIntervalSince(began) * 1000))
+                began = Date()
+                grid.toggleExpansion(at: GridCell(row: 3, column: 1))
+                controller.window.displayIfNeeded()
+                let first = Date().timeIntervalSince(began) * 1000
+                began = Date()
+                grid.toggleExpansion(at: GridCell(row: 5, column: 1))
+                controller.window.displayIfNeeded()
+                let second = Date().timeIntervalSince(began) * 1000
+                print(String(format: "measure:   %@ rows: expanding the first value %.1f ms, the next one %.1f ms", Words.count(rows), first, second))
+                began = Date()
+                grid.reloadForChecks()
+                controller.window.displayIfNeeded()
+                print(String(format: "measure:   %@ rows: reloading the table with two values expanded %.1f ms", Words.count(rows), Date().timeIntervalSince(began) * 1000))
+                try await wheelTimings("wheel with two values expanded", rows: rows)
+                grid.scroll(toRow: 0)
+                began = Date()
+                grid.toggleExpansion(at: GridCell(row: 3, column: 1))
+                grid.toggleExpansion(at: GridCell(row: 5, column: 1))
+                controller.window.displayIfNeeded()
+                print(String(format: "measure:   %@ rows: collapsing both again %.1f ms", Words.count(rows), Date().timeIntervalSince(began) * 1000))
+            }
+            try await expansionTimings(rows: 100_000)
+            try await expansionTimings(rows: 10_000_000)
+        } else if options.mock {
             setText(controller, "SELECT * FROM orders;")
             try await runAndWait(controller)
             try await scrollTimings("mock, latency 0", rows: 1_000_000)
