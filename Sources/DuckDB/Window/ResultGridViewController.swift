@@ -1026,6 +1026,14 @@ private final class GridTableView: NSTableView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    /// Only while the window itself is resized by hand. A table view that is in a live resize keeps the rows it
+    /// has when it is scrolled to rows above them, and gives every row in between its cells: after a jump back
+    /// by fifty thousand rows that is a few hundred thousand views and gigabytes. AppKit also puts the views of
+    /// a split view's pane into a live resize while the pane slides in or out (the results area with a tab's
+    /// first result), until that animation has ended; and it does not end while nothing is displayed (the
+    /// display asleep, the screen locked, a run that draws windows nobody sees).
+    override var inLiveResize: Bool { window?.inLiveResize ?? false }
+
     private var clickedBranch: (cell: GridCell, line: Int, all: Bool, cache: ResultPageCache?)?
 
     override func mouseDown(with event: NSEvent) {
