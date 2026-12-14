@@ -78,14 +78,17 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
 - **Signatures.** Inside the brackets of a call, a card above the line shows the function's signature with the
   argument that is being written in bold (and said in words in its accessible name). Shift+Alt+Down and
   Shift+Alt+Up go through the function's other signatures. Esc sends it away.
-- **What a name is.** The pointer at rest on a function, a table or a column, or F1 with the cursor in it, shows
-  the same card with what the name is.
+- **What a name is.** The pointer at rest on a function, a table or a column, or Shift+F1 with the cursor in it,
+  shows the same card with what the name is. (F1 alone is DUX Help everywhere in the window, as ⌘? is on the
+  Mac, where the editor's own key is the help's key with one more held, ⌃⌘?.)
 - **Live preview.** A query is run while it is written (as the Mac does it: limited, never a statement that
   changes something) and its rows are in the result pane; the status line says "Preview". What DuckDB says is
   wrong is marked where it is while typing, with the fix when DuckDB proposes one. A query on a table that a
   statement further up would make is not an error: that statement gets a mark in the margin ("needed"), the status
   line says what the query depends on, and a button runs the statements above. The Live button in the row at the
-  top turns it off and on.
+  top turns it off and on; Query > Live Preview (Ctrl+Shift+L) and the line "Preview queries while typing" of
+  Settings are the same switch, and the rows and the time of a preview and whether remote files are previewed
+  are the lines under it.
 - **The cursor's ways.** See the keys below. Files dragged into the text write what the Mac writes (`FROM
   'path'` in an empty statement, the quoted path elsewhere); a table or a column dragged out of the sidebar
   writes its name.
@@ -108,7 +111,7 @@ only when the window does not have it (`textHave`, `textId`).
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Larger, smaller, the usual size of the letters |
 | Ctrl+Space | The list of suggestions, or away with it |
 | Alt+Enter, Ctrl+. | Apply the fix of the error the cursor is in |
-| F1 | What the name under the cursor is |
+| Shift+F1 | What the name under the cursor is |
 | F2 | Rename the alias, the CTE or the column alias under the cursor, everywhere in its statement |
 | F12 | Go to where the name under the cursor is defined in the statement |
 | Ctrl+Shift+\ | Go to the bracket's partner |
@@ -141,14 +144,17 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | Ctrl+Shift+W (and Alt+F4) | Close Window | ⇧⌘W |
 | Ctrl+Z, Ctrl+Y | Undo, Redo | ⌘Z, ⇧⌘Z |
 | Ctrl+Tab, Ctrl+Shift+Tab | Show Next, Previous Query Tab | ⌃⇥, ⌃⇧⇥ |
+| Ctrl+Shift+L | Live Preview | ⇧⌘L |
+| F2, F12, Alt+Enter or Ctrl+. | Rename…, Go to Definition, Apply Fix (the editor's keys) | none, ⌃⌘J, ⌥↩ |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Ask, SQL, Terminal | ⌘1 (Editor), ⌘2 (Terminal) |
 | F11 | Full Screen | the system's ⌃⌘F |
 
 The editor's keys are in the table of the section above; the menu names them and does not listen for them a
 second time. `AppCommands.keyProblems()` (a test wants it empty) finds a key that is there twice, a key of the
-editor's taken for something else, and Ctrl+Alt with a letter. Ctrl+Shift+L and Ctrl+Shift+E are kept free for
-the live preview and the window of extensions. In the terminal the keys go to the client, except the modes'
-keys, F1, F10 and F11.
+editor's taken for something else, and Ctrl+Alt with a letter; `AppCommands.editorKeys` is the list of the
+editor's keys it goes by. F1 is the help's and not the editor's: the editor asks what a name is with Shift+F1.
+Ctrl+Shift+E is kept free for the window of extensions. In the terminal the keys go to the client, except the
+modes' keys, F1, F10 and F11.
 
 Settings and the help are pages over the mode's view (`PageHost` in `MainWindow.xaml`; `SettingsPage.cs`,
 `HelpPage.cs`), with a way back at the top left, Esc and Alt+Left. About and the list of models from the menu are
@@ -175,7 +181,8 @@ dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in
 What of the Mac's window this one has, where a setting or a command depends on it, is said in one place,
 `WindowsFeature.present` in `Sources/Workbench/Settings/SettingsOutline.swift` (`livePreview`, `editorHelp`,
 `updates`): naming a feature there brings its lines of Settings and its commands of the menu, in the Mac's places
-and words. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
+and words. All three are there. The editor's lines of Settings are written to the preferences the editor reads
+(`Editing` in the core), and the core brings the tab's editor in step when one changes. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
 when the menu opens they are put into the DUX menu, where the list of commands has `app.updates` (DUX > Check
 for Updates…, the switch, and this copy's version). The line of Settings "Check for updates automatically" is
 the same switch, read and written through the updater's own `UpdateSettings`, not through the preferences.
@@ -409,8 +416,9 @@ once by hand on `main` and look at the signed installers it keeps.
 
 The Mac's window is ahead in places. In the editor: the markers in the margin that choose which part of a
 statement is previewed (a CTE, a subquery) and the bar that says which part it is; Go to Definition goes to a
-name's definition inside the statement, not to a table in the sidebar; and whether signatures and the card of a
-name are shown can be set through the core (`editorSet`), but there is no settings page for it yet. In Ask: the
+name's definition inside the statement, not to a table in the sidebar; and with "Preview remote files while
+typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
+and can allow it for the window. In Ask: the
 Column Explorer of a result ("Columns"), the recent files on the start page, sources that open the
 documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
 distribution of a column's values. Among the rest: a value that is a list, a struct or a map is shown in the grid as
@@ -445,9 +453,14 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
   for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
   may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
 
-Scenes 20 to 27 are Settings, the menu and its keys, the help, About and the list of models. They keep their
-settings under a name of their own (`DUX_SETTINGS`) and put them back; the models they download are small files
-from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
+Every scene has a number of its own (`-Only` goes by it): 1 to 4 and 6 to 9 are the window, files, the terminal
+and the editor's text; 10 to 15 Ask and the sidebar; 16 to 19 what stands beside the editor's text (suggestions,
+signatures and cards, the live preview, the cursor's ways); 20 to 27 Settings, the menu and its keys, the help,
+About and the list of models; 28 a name dragged out of the sidebar; 29 a copy that does not update itself; 5 is
+the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
+among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
+(as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
+are small files from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
 
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
 `ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
