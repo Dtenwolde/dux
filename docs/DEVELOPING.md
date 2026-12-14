@@ -529,6 +529,40 @@ that is not above the published one (it would be released twice under one tag). 
 Sparkle's window says at the step from the old scheme is "DuckDB 0.1.0 is now available
 (you have 2.0.1)": the lower number is correct, and the release notes of 0.1.0 say why.
 
+**User agent.** DuckDB puts a user agent on its own requests: extension downloads, and HTTP(S)
+and S3 reads through httpfs (measured with 2.0.1 against a local server, with both of httpfs's
+HTTP clients). A database opened through the C API says `duckdb/v2.0.1(osx_arm64) capi`
+(`PRAGMA user_agent`); on the wire the identifier of DuckDB's build follows it. The app adds
+its name and version with DuckDB's setting `custom_user_agent`, in the form DuckDB's clients
+use, so that a database of the app's says
+
+```
+duckdb/v2.0.1(osx_arm64) capi dux/0.2.0
+```
+
+The setting is taken when a database is opened and at no other time: `SET`, `SET GLOBAL` and
+`RESET` of it are refused on a running database ("Cannot change custom_user_agent setting
+while database is running"), and so is `duckdb_api`, which stays `capi`. So nobody changes
+the name in a session, and a saved session does not carry it. `UserAgent`
+(`Sources/ClientIdentity`, Foundation only) makes the text and puts it in front of the
+settings of everything that opens DuckDB: the engine's databases (a window's, the result
+store's, the helpers'; attached files and further sessions belong to one of those), both
+tokenizer instances and the Quick Look previews' connections, which have no network to say it
+on. A user agent that a caller passes among its own settings follows the app's and does not
+replace it. The version is `CFBundleShortVersionString` of the main bundle, if that bundle is
+the app or a part of it (the extension's identifier lies beneath the app's): the version
+`release/set-version.sh` stamps. A program that is not in such a bundle (`swift test`,
+`duckdb-ask`, `quicklook-check`, a build run from `.build`) says `dux` without a version; a
+host that has its version from elsewhere states it once, before it opens a database
+(`UserAgent.version = "0.2.0"`). `DuckDB --engine-check` prints the user agent and
+`scripts/build-app.sh` refuses a bundle whose engine does not say `dux/<APP_VERSION>`.
+
+The terminal is not part of this. It runs DuckDB's own command line client, a program of its
+own that says `duckdb/v2.0.1(osx_arm64) cli`, and 2.0.1 has neither an option nor an
+environment variable for a user agent; `-cmd "SET custom_user_agent=…"` fails, because the
+database is open by then. What goes over the network is listed in README.md and in the help's
+privacy page: when this changes, they change.
+
 ## The DuckDB CLI: where it comes from
 
 `scripts/fetch-duckdb.sh` gets the CLI the way DuckDB's own installer does
@@ -1310,7 +1344,8 @@ Keys and settings:
 | when | what |
 | --- | --- |
 | pull request | build and test: no secret, a read-only token, nothing is written |
-| push to `main`, or "Run workflow" on `main` | build and test, then build again, sign with the Developer ID and notarize (`release/release-local.sh --snapshot`). The signed files are kept with the run for 14 days. Nothing is released. |
+| push to `main` | build and test |
+| "Run workflow" on `main` | build and test, then build again, sign with the Developer ID and notarize (`release/release-local.sh --snapshot`). The signed files are kept with the run for 14 days. Nothing is released. With the repository variable `MACOS_SIGN_ON_MAIN=true`, every push to `main` does this too. |
 | tag `vX.Y.Z` | build, sign, notarize (`release/release-local.sh`) and publish on the GitHub release of the tag (`release/publish-github.sh`). No tests: the commit is one of `main` and was tested there. |
 
 To release: raise `APP_VERSION` and `APP_BUILD` in `release/release.env` and write
@@ -1330,10 +1365,19 @@ are not touched; a workflow of another platform that makes the same release must
 it with `--latest=false`, or the feed address serves a release without a feed until this
 job is done.
 
-A run of `main` signs a *snapshot*: `release-macos.json` says `"snapshot": true`, the
+A signed run of `main` makes a *snapshot*: `release-macos.json` says `"snapshot": true`, the
 version and build are those of the last release, and `release/publish-github.sh` refuses
-it. The repository variable `MACOS_SIGN_ON_MAIN=false` turns signing on every push to
-`main` off; "Run workflow" and tags still sign.
+it.
+
+Nothing is signed until the repository variable `MACOS_SIGNING_READY` is `true`
+(Settings > Secrets and variables > Actions > Variables): without it a push to `main` is
+built and tested and that is all, "Run workflow" says in a notice that signing is not set
+up, and a tag fails with that message instead of releasing. Signing every push to `main`
+is off unless `MACOS_SIGN_ON_MAIN` is `true` as well: it costs two notarizations and, with
+required reviewers, an approval for every merge.
+
+The tests run with `DUCKDB_APP_TESTS_LOADED=1` there (the bounds of the tests that measure
+time are twenty times as wide: a hosted runner has three cores) and four at a time.
 
 Set up once, by somebody who administers the repository:
 
@@ -1350,6 +1394,8 @@ Set up once, by somebody who administers the repository:
    `OSX_NOTARIZE_PASSWORD`, `OSX_NOTARIZE_TEAM_ID`); `SPARKLE_ED_PRIVATE_KEY`.
 3. A rule that only maintainers may push tags `v*` (Settings > Rules), since a tag is what
    releases.
+4. Last, the repository variable `MACOS_SIGNING_READY=true`
+   (`gh variable set MACOS_SIGNING_READY --body true --repo <owner>/<name>`).
 
 What the workflow builds from is fixed: `scripts/prepare-build.sh` fills `build/` from
 public sources, and every archive it downloads is listed with its SHA-256 in
@@ -1582,6 +1628,7 @@ Package.swift                              Sparkle and SwiftTerm, pinned; on Lin
 Sources/AskCommandLine/                    `--ask`: a conversation without a window (the app's and duckdb-ask's)
 Sources/DuckDBAsk/                         `duckdb-ask`, the Ask agent as a program of its own (Linux too; prepared for Windows)
 Sources/SHA256Fallback/                    SHA-256 where there is no CryptoKit (Linux, Windows)
+Sources/ClientIdentity/                    the name the app gives itself on DuckDB's own requests (custom_user_agent)
 Sources/DuckDB/App.swift                   the app: launch, windows, menu, updater
 Sources/DuckDB/TerminalWindow.swift        one window: SwiftTerm's view, colours, the DuckDB in it
 Sources/DuckDB/Settings.swift              the Settings window: its tabs, the General and the Ask pane

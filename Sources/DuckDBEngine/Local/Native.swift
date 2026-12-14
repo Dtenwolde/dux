@@ -1,6 +1,7 @@
 // The thin layer over DuckDB's stable C API (duckdb.h). Internal: nothing here is part of the
 // contract. Every function used was verified against the 2.0.1 header and library.
 internal import CDuckDB
+import ClientIdentity
 import Foundation
 
 func monotonicSeconds() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
@@ -52,13 +53,14 @@ final class NativeDatabase: @unchecked Sendable {
     private var handle: duckdb_database?
     private let lock = NSLock()
 
-    /// Throws the message DuckDB gives for a failed open.
+    /// Throws the message DuckDB gives for a failed open. Every database says who opened it
+    /// (`UserAgent`): the setting is taken only here, when a database is opened.
     init(path: String?, settings: [(String, String)]) throws {
         guard Native.registered else { throw EngineError.failed("DuckDB's built-in extensions could not be registered.") }
         var config: duckdb_config?
         guard duckdb_create_config(&config) == DuckDBSuccess else { throw EngineError.failed("DuckDB could not create a configuration.") }
         defer { duckdb_destroy_config(&config) }
-        for (name, value) in settings {
+        for (name, value) in UserAgent.settings(settings) {
             guard duckdb_set_config(config, name, value) == DuckDBSuccess else {
                 throw EngineError.failed("DuckDB does not accept the setting \(name) = \(value).")
             }
