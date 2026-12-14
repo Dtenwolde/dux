@@ -24,6 +24,9 @@ enum OnWindows {
 }
 
 enum TestTiming {
+    static let isLoaded = ProcessInfo.processInfo.environment["DUCKDB_APP_TESTS_LOADED"] == "1"
+    /// The bound of a timing test: as written on a machine that is free, twenty times that with DUCKDB_APP_TESTS_LOADED=1.
+    static func bound(_ seconds: Double) -> Double { isLoaded ? seconds * 20 : seconds }
     /// Seconds a test waits, at most, for something that takes milliseconds on a free machine.
     static let patience = 120.0
     /// Threads of each database of a test's engine. (Tests run side by side, hundreds of instances at a time: with a

@@ -1379,7 +1379,12 @@ is off unless `MACOS_SIGN_ON_MAIN` is `true` as well: it costs two notarizations
 required reviewers, an approval for every merge.
 
 The tests run with `DUCKDB_APP_TESTS_LOADED=1` there (the bounds of the tests that measure
-time are twenty times as wide: a hosted runner has three cores) and four at a time.
+time are twenty times as wide: a hosted runner has three cores) and six at a time (the
+repository variable `MACOS_TEST_WIDTH` sets another number), through
+`scripts/watched-swift-test.sh`: it passes every line on as it is written, and a run that
+writes nothing for ten minutes is ended with the tests that have no result and the stacks
+of the test process, so that a test that hangs is named in the log. The script works on a
+developer Mac the same way.
 
 Set up once, by somebody who administers the repository:
 
