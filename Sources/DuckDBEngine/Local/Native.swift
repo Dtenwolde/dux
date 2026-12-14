@@ -124,27 +124,56 @@ struct NativePrepared {
 }
 
 /// One connection. NOT thread-safe by itself: its owner calls it from one serial queue, except
-/// `interrupt()` and `progress()`, which DuckDB allows from any thread while a statement runs.
+/// `interrupt()` and `progress()`, which DuckDB allows from any thread while a statement runs,
+/// and `close()`, which may come from any thread at any time (an instance that is let go of
+/// without having been closed closes its connections on the thread that lets go of it).
 final class NativeConnection: @unchecked Sendable {
     private var handle: duckdb_connection?
-    /// Guards `handle` against a close while another thread interrupts or asks for progress.
+    /// Guards `handle`, `users` and `closing`.
     private let lock = NSLock()
+    /// How many calls are inside DuckDB with `handle` (`withHandle`).
+    private var users = 0
+    /// `close()` came while a call was inside: the connection takes no more, and the call that leaves last disconnects it.
+    private var closing = false
 
     init(_ handle: duckdb_connection?) { self.handle = handle }
 
+    /// Closes the connection: now, or, when a statement has it this moment (on another thread), once that
+    /// statement has left it. DuckDB frees a connection that is disconnected, and a statement looks at the
+    /// handle some time before DuckDB first uses it (a thread is started in between, see `DeepStack`):
+    /// disconnected in between, the statement was prepared on freed memory, which ended the process
+    /// (an access violation under duckdb_prepare; seen on Windows, where that time is longest).
     func close() {
         guard ExitGuard.shared.begin() else { return }
         defer { ExitGuard.shared.end() }
         lock.lock(); defer { lock.unlock() }
+        if users > 0 { closing = true; return }
         if handle != nil { duckdb_disconnect(&handle) }
     }
     deinit { close() }
 
-    var isOpen: Bool { lock.lock(); defer { lock.unlock() }; return handle != nil }
-    /// For extensions of this class: the connection's handle, or "closed".
+    /// Whether the connection takes statements.
+    var isOpen: Bool { lock.lock(); defer { lock.unlock() }; return handle != nil && !closing }
+
+    /// `body` with the connection's handle, which is the connection until `body` returns, whatever other
+    /// threads do meanwhile; or "closed". Every use of the handle but an interrupt and the progress is in here.
     func withHandle<T>(_ body: (duckdb_connection?) throws -> T) throws -> T {
-        guard handle != nil else { throw EngineError.closed }
+        lock.lock()
+        guard let handle, !closing else { lock.unlock(); throw EngineError.closed }
+        users += 1
+        lock.unlock()
+        defer { leave() }
         return try body(handle)
+    }
+
+    private func leave() {
+        lock.lock(); defer { lock.unlock() }
+        users -= 1
+        guard users == 0, closing, handle != nil else { return }
+        // (Not once the process is leaving: nothing is closed then, see `ExitGuard`.)
+        guard ExitGuard.shared.begin() else { return }
+        defer { ExitGuard.shared.end() }
+        duckdb_disconnect(&handle)
     }
 
     func interrupt() {
@@ -161,8 +190,8 @@ final class NativeConnection: @unchecked Sendable {
     }
 
     /// Prepares without running.
-    func prepare(_ sql: String) throws -> NativePrepared {
-        guard handle != nil else { throw EngineError.closed }
+    func prepare(_ sql: String) throws -> NativePrepared { try withHandle { try prepare($0, sql) } }
+    private func prepare(_ handle: duckdb_connection?, _ sql: String) throws -> NativePrepared {
         var statement: duckdb_prepared_statement?
         defer { duckdb_destroy_prepare(&statement) }
         guard try DeepStack.run({ duckdb_prepare(handle, sql, &statement) }) == DuckDBSuccess else {
@@ -189,7 +218,9 @@ final class NativeConnection: @unchecked Sendable {
     /// two of them `tick` is called: it returns false to have the statement interrupted. A
     /// statement cannot be stopped more gently than that; the error is then DuckDB's INTERRUPT.
     func execute(_ sql: String, maxRows: Int = .max, tick: (() -> Bool)? = nil) throws -> NativeRows {
-        guard handle != nil else { throw EngineError.closed }
+        try withHandle { try execute($0, sql, maxRows: maxRows, tick: tick) }
+    }
+    private func execute(_ handle: duckdb_connection?, _ sql: String, maxRows: Int, tick: (() -> Bool)?) throws -> NativeRows {
         var statement: duckdb_prepared_statement?
         defer { duckdb_destroy_prepare(&statement) }
         guard try DeepStack.run({ duckdb_prepare(handle, sql, &statement) }) == DuckDBSuccess else {
@@ -224,8 +255,9 @@ final class NativeConnection: @unchecked Sendable {
     /// The operators of the statement this connection completed last, when profiling is on
     /// (`SET enable_profiling = 'no_output'`). Only between statements: asked while one runs,
     /// DuckDB hands out a snapshot that it then keeps for good.
-    func profile() -> (operators: OperatorProfile, statistics: RunStatistics)? {
-        guard handle != nil, let root = duckdb_get_profiling_info(handle) else { return nil }
+    func profile() -> (operators: OperatorProfile, statistics: RunStatistics)? { (try? withHandle { profile($0) }) ?? nil }
+    private func profile(_ handle: duckdb_connection?) -> (operators: OperatorProfile, statistics: RunStatistics)? {
+        guard let root = duckdb_get_profiling_info(handle) else { return nil }
         var totals: [String: String] = [:]
         let tree = NativeConnection.profileNode(root, totals: &totals, isRoot: true)
         func seconds(_ names: String...) -> Double? { names.lazy.compactMap { totals[$0] }.compactMap(Double.init).first }
