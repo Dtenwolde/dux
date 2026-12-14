@@ -62,7 +62,7 @@ enum HelpMenuReader {
 @MainActor
 enum HelpFigures {
     /// Where problems with the app are reported. (The help's one address besides DuckDB's documentation.)
-    static let issues = "https://github.com/hannes/duckdb-app-preview/issues"
+    static let issues = "https://github.com/duckdb/dux/issues"
 
     static func values(menu: HelpMenu, bundle: Bundle = .main) -> HelpValues {
         HelpValues(menu: menu, values: figures(bundle: bundle))

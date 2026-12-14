@@ -20,7 +20,7 @@ spec.loader.exec_module(make_appcast)
 NS = {"s": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
 S = "{%s}" % NS["s"]
 SIG = "A" * 86 + "=="
-GITHUB = "https://github.com/hannes/duckdb-app-preview/releases/download/{tag}/{file}"
+GITHUB = "https://github.com/duckdb/dux/releases/download/{tag}/{file}"
 FLAT = "https://install.duckdb.org/app/macos/{file}"
 
 
@@ -51,7 +51,7 @@ class Build(unittest.TestCase):
         first = items[0]
         enc = first.find("enclosure")
         self.assertEqual(enc.get("url"),
-                         "https://github.com/hannes/duckdb-app-preview/releases/download/v0.9.0/DUX-0.9.0-macos.zip")
+                         "https://github.com/duckdb/dux/releases/download/v0.9.0/DUX-0.9.0-macos.zip")
         self.assertNotIn("?", enc.get("url"))
         self.assertEqual(enc.get("length"), str(1000 + len("0.9.0")))
         self.assertEqual(enc.get(S + "edSignature"), SIG)
