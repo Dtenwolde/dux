@@ -180,7 +180,10 @@ fi
 # ---- 4. build, stamp, check
 step "building the app"
 APP="$ROOT/build/DUX.app"
-CODESIGN_IDENTITY=- DUCKDB_APP_OUT="$APP" scripts/build-app.sh
+# (The build has no use for a key: what the environment holds of them stays out of it.)
+env -u SPARKLE_ED_PRIVATE_KEY -u NOTARY_KEY_PATH -u NOTARY_KEY_ID -u NOTARY_ISSUER_ID \
+    -u NOTARY_APPLE_ID -u NOTARY_APPLE_PASSWORD -u NOTARY_APPLE_TEAM_ID \
+  CODESIGN_IDENTITY=- DUCKDB_APP_OUT="$APP" scripts/build-app.sh
 # VERSION is the app's own version from here on; DUCKDB_INSIDE is the DuckDB that was fetched.
 VERSION="$APP_VERSION"
 DUCKDB_INSIDE="$(/usr/bin/python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["duckdbVersion"])' "$APP/Contents/Resources/duckdb-source.json")"

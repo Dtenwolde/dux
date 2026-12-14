@@ -23,6 +23,9 @@ setting() { printf '%s\n' "$SETTINGS" | sed -n "s/^$1=//p"; }
 VERSION="${APP_VERSION:-$(setting APP_VERSION)}"
 BUILD="${APP_BUILD:-$(setting APP_BUILD)}"
 APP="$ROOT/build/DUX.app"
+# The DuckDB that scripts/prepare-build.sh put into build/: the pinned one, not the latest.
+DUCKDB_VERSION="${DUCKDB_VERSION:-$(sed -n 's/^duckdb \([0-9][0-9.]*\)$/\1/p' scripts/build-inputs.lock)}"
+export DUCKDB_VERSION
 
 VENV="$ROOT/.venv-release"
 if ! "$VENV/bin/python" -c 'import ds_store, mac_alias' 2>/dev/null; then

@@ -1138,6 +1138,63 @@ Keys and settings:
   sources another file with these settings (`. <path>/notary.env`); the release script reads both as
   data and never prints the values.
 
+### Releasing with the workflow
+
+`.github/workflows/macos.yml` does the same on GitHub's own Macs, with the same scripts:
+
+| when | what |
+| --- | --- |
+| pull request | build and test: no secret, a read-only token, nothing is written |
+| push to `main`, or "Run workflow" on `main` | build and test, then build again, sign with the Developer ID and notarize (`release/release-local.sh --snapshot`). The signed files are kept with the run for 14 days. Nothing is released. |
+| tag `vX.Y.Z` | build, sign, notarize (`release/release-local.sh`) and publish on the GitHub release of the tag (`release/publish-github.sh`). No tests: the commit is one of `main` and was tested there. |
+
+To release: raise `APP_VERSION` and `APP_BUILD` in `release/release.env` and write
+`release/notes/<APP_VERSION>.md` (the three steps below) in a pull request, merge it, wait
+for the run of `main` to pass, then tag that commit `v<APP_VERSION>` and push the tag. The
+run stops before it builds when the tag is not `v` + `APP_VERSION` of the tagged commit,
+the commit is not on `main`, the notes are missing, the build number is not above the
+published one, or the version was released before. So the version and the build number of
+a release are the two lines of `release/release.env` at the tag, and nothing else.
+
+The job that publishes makes the release of the tag when there is none (published, but not
+yet "latest"), uploads `DUX-<version>-macos.zip`, `DUX-<version>.dmg`, `DUX.dmg` and
+`appcast-macos.xml`, reads them back by checksum, and only then marks the release as the
+latest: that is the moment installed copies are offered the update. A file that is already
+there with other content is never replaced. Files of another platform in the same release
+are not touched; a workflow of another platform that makes the same release must also make
+it with `--latest=false`, or the feed address serves a release without a feed until this
+job is done.
+
+A run of `main` signs a *snapshot*: `release-macos.json` says `"snapshot": true`, the
+version and build are those of the last release, and `release/publish-github.sh` refuses
+it. The repository variable `MACOS_SIGN_ON_MAIN=false` turns signing on every push to
+`main` off; "Run workflow" and tags still sign.
+
+Set up once, by somebody who administers the repository:
+
+1. The environment `macos-signing` (Settings > Environments), admitting the branch `main`
+   and tags `v*` only, with required reviewers: each signing run then waits until one of
+   them approves it, and no other branch can ask for the secrets.
+   `release/ci/set-secrets.sh --create-environment` makes the environment with that rule;
+   the reviewers are added in the browser.
+2. The secrets of that environment, with `release/ci/set-secrets.sh` on the Mac that holds
+   the keys (its head says what it reads and where each secret comes from):
+   `OSX_CODESIGN_BUILD_CERTIFICATE_BASE64`, `OSX_CODESIGN_P12_PASSWORD`,
+   `OSX_CODESIGN_KEYCHAIN_PASSWORD`; `NOTARY_API_KEY_P8_BASE64`, `NOTARY_KEY_ID`,
+   `NOTARY_ISSUER_ID` (or, when there is no API key, `OSX_NOTARIZE_APPLE_ID`,
+   `OSX_NOTARIZE_PASSWORD`, `OSX_NOTARIZE_TEAM_ID`); `SPARKLE_ED_PRIVATE_KEY`.
+3. A rule that only maintainers may push tags `v*` (Settings > Rules), since a tag is what
+   releases.
+
+What the workflow builds from is fixed: `scripts/prepare-build.sh` fills `build/` from
+public sources, and every archive it downloads is listed with its SHA-256 in
+`scripts/build-inputs.lock` (DuckDB's client and libraries, the sources of httpfs, fts,
+OpenSSL and llama.cpp, the sample data); the Swift packages are pinned in
+`Package.resolved`, the documentation's commit in `scripts/build-docs-pack.sh`, the disk
+image's Python packages by hash in `release/dmg/requirements.txt`. A download that is not
+in the lock, or differs from it, stops the build. The same script works on a developer Mac
+(it needs `cmake` and `ninja`).
+
 ### Releasing a new version of the app
 
 1. Raise `APP_VERSION` in `release/release.env` (`0.1.0` to `0.1.1`, `0.2.0`, ...: what
@@ -1164,6 +1221,12 @@ the app says "with DuckDB X.Y.Z inside". It is a release of the app like any oth
 build 17 the app's version was DuckDB's: `DuckDB-2.0.1.dmg`, builds `2.0.1.1` to `2.0.1.17`,
 tags `v2.0.1-1` to `v2.0.1-17`. Their notes are
 `release/notes/2.0.1.<N>.md`.)
+
+The workflow does not follow the latest DuckDB by itself: it builds the version named in
+the first line of `scripts/build-inputs.lock`. To move it, change that line and the
+addresses below it that carry the version, run `scripts/prepare-build.sh`, and put the
+checksums it reports ("NOT IN THE LOCK", with the SHA-256 of what was downloaded) into the
+file, after comparing them with what DuckDB publishes.
 
 ### Testing the app on screen without touching the real system
 
