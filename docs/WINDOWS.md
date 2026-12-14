@@ -204,8 +204,15 @@ Set up once, by somebody who administers the repository:
    names work as well once the repository is given access to them, but an organisation's secret can be read
    by any workflow of the repository, on any branch; a secret of the environment only by the signing job.)
    The account, the certificate profile and the endpoint are not secrets and are in the workflow.
-3. A rule that only maintainers may push tags `v*` (the macOS workflow needs the same one).
-4. Last, the repository variable `WINDOWS_SIGNING_READY=true`
+3. The update key ("Updates", above, says how it is made): the public key in `release/release.env` as
+   `WINDOWS_UPDATE_PUBLIC_KEY`, in a pull request, and the private key, the whole text of its PEM file, as the
+   secret `WINDOWS_UPDATE_SIGNING_KEY` of the same environment
+   (`gh secret set WINDOWS_UPDATE_SIGNING_KEY --env windows-signing --repo <owner>/<name> < <file>`). The
+   signing job wants both or neither: with neither it says on the summary page that the apps do not update
+   themselves and that the feed is not signed, and goes on; with only one of them it stops before it signs
+   anything.
+4. A rule that only maintainers may push tags `v*` (the macOS workflow needs the same one).
+5. Last, the repository variable `WINDOWS_SIGNING_READY=true`
    (`gh variable set WINDOWS_SIGNING_READY --body true --repo <owner>/<name>`).
 
 Until then a push to `main` is built and tested and that is all, "Run workflow" says in a notice that signing

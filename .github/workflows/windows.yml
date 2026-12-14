@@ -465,6 +465,10 @@ jobs:
     timeout-minutes: 120
     env:
       ARCH: ${{ matrix.arch }}
+      # The number of this build, the program's fourth number: the same one the job `sign`
+      # gives the installer, which the script refuses to make from an app of another number.
+      # (The job `test` gives none, to the app and to the installer alike.)
+      DUX_BUILD: ${{ needs.plan.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -584,6 +588,37 @@ jobs:
           name: dux-windows-unsigned-app-arm64
           path: build/windows/DUX-arm64
 
+      # The two halves of the update key, before anything is signed: the public one is in
+      # release/release.env and in the apps, the private one is a secret of this environment.
+      #   neither       the apps of this tree do not update themselves and the feed is not
+      #                 signed. Said on the summary page; a release is still made.
+      #   both          the feed is signed (the script checks it against the public key).
+      #   one of them   stops here: the script would stop at the feed, after all the signing
+      #                 (`verify-signed` wants a signed feed once the apps have a key, and
+      #                 `feed` wants the public key once it is given the private one).
+      # (Only whether the secret is there comes into this step, not the secret.)
+      - name: The update key
+        shell: bash
+        env:
+          HAVE_SIGNING_KEY: ${{ secrets.WINDOWS_UPDATE_SIGNING_KEY != '' }}
+          MODE: ${{ needs.plan.outputs.mode }}
+        run: |
+          set -euo pipefail
+          PUBLIC="$(release/load-env.sh | sed -n 's/^WINDOWS_UPDATE_PUBLIC_KEY=//p')"
+          if [ -z "$PUBLIC" ] && [ "$HAVE_SIGNING_KEY" != "true" ]; then
+            WHY="No update key (WINDOWS_UPDATE_PUBLIC_KEY in release/release.env is empty): the apps of this $MODE do not update themselves, and dux-update-windows.json is not signed. docs/WINDOWS.md, \"Updates\", says how the key is made."
+            echo "::warning::$WHY"
+            echo "$WHY" >> "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$PUBLIC" ]; then
+            echo "::error::The secret WINDOWS_UPDATE_SIGNING_KEY is set, but WINDOWS_UPDATE_PUBLIC_KEY in release/release.env is empty: no app could check the feed. Put the public key into release/release.env."
+            exit 1
+          elif [ "$HAVE_SIGNING_KEY" != "true" ]; then
+            echo "::error::The apps are built with an update key (WINDOWS_UPDATE_PUBLIC_KEY in release/release.env), but the secret WINDOWS_UPDATE_SIGNING_KEY of the environment windows-signing is not set: the feed could not be signed, and no installed app would take it."
+            exit 1
+          else
+            echo "The feed will be signed with the update key."
+          fi
+
       # Which files need a signature: every program and library that carries no valid one
       # (ours, and what arrives unsigned from others). What its publisher signed is left alone.
       - name: The files to sign
@@ -666,18 +701,24 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
           cache-dependencies: false
-      # ---- No secret is used after this line.
 
       # The copies under the fixed names and the feed, from the signed installers; then the
       # check a release must pass: every program, every library and both installers carry a
-      # valid signature with a time stamp.
+      # valid signature with a time stamp, and, when the apps have an update key, the feed
+      # is signed with it and describes these installers.
+      # The feed is signed here, with the private key of WINDOWS_UPDATE_PUBLIC_KEY (the
+      # secret WINDOWS_UPDATE_SIGNING_KEY of the environment): the last secret of this job.
       - name: The feed, and everything is signed
         shell: cmd
+        env:
+          DUX_UPDATE_SIGNING_KEY: ${{ secrets.WINDOWS_UPDATE_SIGNING_KEY }}
         run: |
           set "ARCH=amd64"
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 sign-installer verify-signed || exit /b 1
           set "ARCH=arm64"
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-windows.ps1 verify-signed || exit /b 1
+      # ---- No secret is used after this line.
+
       - name: What was made
         shell: powershell
         env:
