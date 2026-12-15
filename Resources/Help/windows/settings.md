@@ -30,8 +30,10 @@ When and how SQL is formatted is also in the menu of the {{ui:Format}} button ov
 
 ## Data {#data}
 
+- {{setting:Data > Show the Column Explorer beside results}} opens the column statistics beside a result. It is the same switch as {{menu:View > Show Column Explorer}}.
+- {{setting:Data > Keep previous results up to}} limits the memory that the earlier results of a window may use. When they need more, the oldest give their rows back first; a pinned result keeps its rows.
 - {{setting:Data > Install core extensions automatically when a query needs them}}: off, a query that needs an extension fails until you install the extension yourself. It applies to windows opened from then on.
 
 ## What the Mac has more {#mac}
 
-{{app}} for the Mac has settings for things that the window for Windows does not do yet: the font, bringing windows and tabs back when the app opens, the markers that preview one part of a query, the Column Explorer and kept results. They appear here when the features do.
+{{app}} for the Mac has settings for things that the window for Windows does not do yet: the font, bringing windows and tabs back when the app opens, the markers that preview one part of a query and keeping results between launches. They appear here when the features do.

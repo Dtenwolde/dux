@@ -52,9 +52,11 @@ extension Core {
         if mode == "terminal" { disabled += ["file.newTab", "file.attach", "view.sidebar"] }
         if model.closedTabs.isEmpty || mode == "terminal" { disabled.append("file.reopenTab") }
         if model.phase != .open { disabled.append("file.attach") }
+        disabled += historyDisabled()
         if setup == nil { disabled.append("duckdb.models") }
         var titles: [String: String] = ["duckdb.version": "DuckDB " + (engine.libraryVersion.hasPrefix("v") ? String(engine.libraryVersion.dropFirst()) : engine.libraryVersion), "file.newTab": mode == "ask" ? "New Conversation" : "New Query Tab"]
         if let shown = sidebarState()["shown"] as? Bool { titles["view.sidebar"] = shown ? "Hide Sidebar" : "Show Sidebar" }
+        explorer.menu(titles: &titles, disabled: &disabled)
         return ["menus": AppCommands.menu(Core.features), "checked": checked, "disabled": disabled, "titles": titles]
     }
 
@@ -84,7 +86,7 @@ extension Core {
             Core.outline.workbench.livePreview.toggle()
             editorSettingsChanged()
         default:
-            return ["done": false]
+            guard historyPerform(id) == true else { return ["done": false] }
         }
         changed()
         return ["done": true]
@@ -136,6 +138,7 @@ extension Core {
         case "settingSet":
             let done = Core.outline.set(text("key"), to: text("value"))
             editorSettingsChanged()
+            applyResultBudget()
             changed()
             return ["done": done]
         case "settingsAction":

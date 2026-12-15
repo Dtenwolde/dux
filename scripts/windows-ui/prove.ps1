@@ -130,11 +130,29 @@ $scenes += @(
   # (A table's name dragged out of the sidebar into the editor; with a window state of its own: the sidebar is shown.)
   @{ steps = '28-sidebar-drag.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-drag') } },
   # (A copy that was not installed does not look for updates, and says so.)
-  @{ steps = '29-updates-off.txt'; arguments = @() },
-  # (Typed faster than anybody types: every character is in the text. The status line. A window with nothing in it.)
-  @{ steps = '30-typed-fast.txt'; arguments = @() },
-  @{ steps = '31-status-line.txt'; arguments = @() },
-  @{ steps = '32-first-table.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-first') } }
+  @{ steps = '29-updates-off.txt'; arguments = @() }
+)
+# The result grid: nested values and geometries folded out in place, the selection and what is copied, sorting,
+# the widths of columns, a value shown whole, a result of a hundred thousand rows, and the earlier results of a tab.
+$scenes += @(
+  @{ steps = '30-grid-nested.txt'; arguments = @(); environment = $around },
+  @{ steps = '31-grid-select-copy.txt'; arguments = @(); environment = $around },
+  @{ steps = '32-grid-large.txt'; arguments = @(); environment = $around + @{ DUX_GRID_TIMING = (Join-Path $Shots 'grid-timing.txt') } },
+  @{ steps = '35-results-kept.txt'; arguments = @(); environment = $around },
+  @{ steps = '36-grid-geometry.txt'; arguments = @(); environment = $around }
+)
+# The Execution side of a result: the operators of the statement as boxes in a tree, where the time went, the
+# size of the tree, the copy as text, and what stands there without a trace.
+$scenes += @(
+  @{ steps = '34-execution.txt'; arguments = @(); environment = $around },
+  # The Column Explorer beside the editor's result.
+  @{ steps = '33-column-explorer.txt'; arguments = @(); environment = $around }
+)
+# (Typed faster than anybody types: every character is in the text. The status line. A window with nothing in it.)
+$scenes += @(
+  @{ steps = '37-typed-fast.txt'; arguments = @() },
+  @{ steps = '38-status-line.txt'; arguments = @() },
+  @{ steps = '39-first-table.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-first') } }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
