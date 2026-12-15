@@ -26,7 +26,7 @@ The pencil beside a question lets you change it and ask again. That replaces thi
 
 ## Conversations {#conversations}
 
-{{menu:File > New Tab}} begins a new conversation while Ask is in front. The earlier ones are in the list at the top right. Conversations end with the window: they are not kept between launches on Windows yet.
+{{menu:File > New Tab}} begins a new conversation while Ask is in front. The earlier ones are in the list at the top right. Conversations are kept with the window: they are there again when the window comes back ([Your files](help:files#kept)).
 
 ## The start page {#start}
 

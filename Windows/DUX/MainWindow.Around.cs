@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     private TextBox? lastText;
     private ModelsList? modelsShown;
     private Action? aboutThemed;
-    private bool closeAnswered, askingToClose, aroundKeys;
+    private bool aroundKeys;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 
     /// <summary>Closes the window as its own button does (the question before closing, the core's end).</summary>
@@ -140,6 +140,14 @@ public sealed partial class MainWindow
                     continue;
                 }
                 var id = item.Text("id");
+                if (id == "file.openRecent")
+                {
+                    var recent = new MenuFlyoutSubItem { Text = item.Text("title"), IsEnabled = !grey.Contains(id) && page == null };
+                    Ui.Name(recent, "Menu." + id, item.Text("title"));
+                    FillRecent(recent, state);
+                    into.Insert(at++, recent);
+                    continue;
+                }
                 if (id == "app.updates")
                 {
                     // Check for Updates…, whether to check by itself, why not, and the version: the updater's own.
@@ -200,6 +208,14 @@ public sealed partial class MainWindow
                 Core.Call("command", ("id", id));
                 break;
             case "file.open": ChooseFile(); break;
+            case "file.newDatabaseFile": NewDatabaseFile(); break;
+            case "file.saveAs": case "file.save":
+                // (As on the Mac: Save Database… is for a database that has no file; one that has is saved as it goes.)
+                if (id == "file.save" && !Core.Call("state").Part("files")!.Value.Flag("isScratch")) break;
+                SaveDatabaseAs();
+                break;
+            case "file.reopenWindow": Core.Call("reopenWindow"); break;
+            case "file.reopenSession": Core.Call("reopenSession"); break;
             case "file.attach": sidebarPane.Attach(Core.Call("sidebarAction", ("id", "attach"))); break;
             case "file.closeTab": if (mode == "sql") Core.Call(summaryShown ? "summaryClose" : "closeTab"); break;
             case "file.closeWindow": CloseAsThePersonDoes(); break;
@@ -384,34 +400,7 @@ public sealed partial class MainWindow
 
     // MARK: closing
 
-    /// <summary>True: the person is being asked whether to close while DuckDB runs in the terminal; the window stays until the answer.</summary>
-    private bool AsksBeforeClosing()
-    {
-        if (closeAnswered) return false;
-        if (askingToClose) return true;
-        var question = Core.Call("closeQuestion");
-        if (question.Text("title").Length == 0) return false;
-        askingToClose = true;
-        AskToClose(question);
-        return true;
-    }
-
-    private async void AskToClose(JsonElement question)
-    {
-        var again = new CheckBox { Content = question.Text("doNotAsk") };
-        Ui.Name(again, "Close.DoNotAsk", question.Text("doNotAsk"));
-        var panel = new StackPanel { Spacing = 12 };
-        panel.Children.Add(new TextBlock { Text = question.Text("text"), TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(again);
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Ui.Theme, Title = question.Text("title"), Content = panel, PrimaryButtonText = question.Text("confirm"), CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
-        var goes = false;
-        try { goes = await dialog.ShowAsync() == ContentDialogResult.Primary; } catch (Exception) { }
-        askingToClose = false;
-        Core.Call("closeAnswered", ("goAhead", goes), ("doNotAskAgain", again.IsChecked == true));
-        if (!goes) return;
-        closeAnswered = true;
-        CloseAsThePersonDoes();
-    }
+    // (The questions before the window closes are in MainWindow.Files.cs.)
 }
 
 /// <summary>A page that is shown over the mode's view.</summary>

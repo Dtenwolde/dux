@@ -6,6 +6,7 @@
 
 - {{setting:General > Appearance}} is {{ui:System}}, {{ui:Light}} or {{ui:Dark}}. System follows Windows. The same choice is in the menu, under {{menu:View > Appearance > System}}.
 - {{setting:General > Text size}} sets the text of the SQL editor. It goes from {{text.smallest}} to {{text.largest}} points and is {{text.default}} as it comes.
+- {{setting:General > When DUX opens}} is {{ui:Restore windows and tabs from last time}} or {{ui:Start with a new window}}. Restoring brings back your windows with their query tabs, their text and their conversations ([Your files](help:files#kept)). With a new window, {{menu:File > Reopen Windows from Last Session}} brings the others back.
 - {{setting:General > Open new windows in}} decides whether a new window opens with the editor or with the terminal.
 - {{setting:General > Confirm before closing a running session}} asks before a terminal whose DuckDB is still running is left or closed.
 - {{setting:General > Check for updates automatically}}: on, an installed {{app}} looks for a new version about once a day ([Updates](help:updates)). The same switch is in the DUX menu.
@@ -31,7 +32,9 @@ When and how SQL is formatted is also in the menu of the {{ui:Format}} button ov
 ## Data {#data}
 
 - {{setting:Data > Install core extensions automatically when a query needs them}}: off, a query that needs an extension fails until you install the extension yourself. It applies to windows opened from then on.
+- {{setting:Data > Reattach databases from the last session}} attaches again what was attached to a window when it comes back. Databases on a server are attached again only when you allow it.
+- {{setting:Data > Keep scratch databases on disk between launches}}: off, a new database that is not a file yet is in memory, which is fast, and its tables are gone when the app ends. On, it is a file of the app's, and its tables come back. It applies to windows opened from then on.
 
 ## What the Mac has more {#mac}
 
-{{app}} for the Mac has settings for things that the window for Windows does not do yet: the font, bringing windows and tabs back when the app opens, the markers that preview one part of a query, the Column Explorer and kept results. They appear here when the features do.
+{{app}} for the Mac has settings for things that the window for Windows does not do yet: the font, the markers that preview one part of a query, the Column Explorer and kept results. They appear here when the features do.
