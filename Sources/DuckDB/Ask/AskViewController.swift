@@ -336,6 +336,7 @@ final class AskViewController: NSViewController, NSTextViewDelegate {
         actions.setRowsOpen = { [weak self] open, step, id in self?.conversation.setRowsOpen(open, ofStep: step, in: id) }
         actions.setStatementShown = { [weak self] shown, place, id in self?.conversation.setStatementShown(shown, of: place, in: id) }
         actions.setChart = { [weak self] chart, id in self?.conversation.setChart(chart, for: id) }
+        actions.showMap = { [weak self] shown, id in await self?.conversation.showMap(shown, for: id) }
         actions.hidesLog = { [weak self] in self?.services.settings.hidesQueryLog ?? false }
         logObserver = NotificationCenter.default.addObserver(forName: AskSettings.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
