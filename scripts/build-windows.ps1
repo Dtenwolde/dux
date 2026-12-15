@@ -589,20 +589,48 @@ function Step-Llama {
     # clang, for ARM64 and Windows' libraries, with Ninja (Visual Studio's own project files take its own compiler).
     $ninja = if (Have 'ninja') { (Get-Command ninja.exe).Source } else { Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe' }
     if (-not (Test-Path -LiteralPath $ninja)) { Fail "ninja was not found (Visual Studio's component 'C++ CMake tools for Windows' has it)" }
-    $generator = 'Ninja, clang of the Swift toolchain'
     # (Visual Studio's environment is for this build alone: what the steps after it see is as it was.)
     $environment = @{}
     foreach ($item in (Get-ChildItem Env:)) { $environment[$item.Name] = $item.Value }
     Enter-VisualStudio $vs $arch
+    # Which clang: Visual Studio's C++ library says which compilers it takes (a newer library refuses an older clang,
+    # "STL1000: Unexpected compiler version"). So each is tried on three lines of C++ before anything is built: the
+    # Swift toolchain's, whose version this script pins; then the one that comes with this Visual Studio (its
+    # component "C++ Clang tools"), which is made for its library; then the Swift toolchain's once more with the
+    # library's own switch for a compiler it does not know (_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH).
+    $probe = Join-Path $L 'probe.cpp'
+    WriteText $probe "#include <string>`n#include <vector>`nint main() { std::vector<std::string> v; return (int)v.size(); }`n"
+    $llvm = Join-Path $vs 'VC\Tools\Llvm'
+    $own = @(@(if ((Get-HostArch) -eq 'arm64') { 'ARM64\bin' }; 'x64\bin') | ForEach-Object { (Join-Path $llvm $_).Replace('\', '/') } | Where-Object { Test-Path -LiteralPath "$_/clang++.exe" })
+    $tries = @(@{ where = $clang; name = 'clang of the Swift toolchain'; more = '' })
+    foreach ($folder in $own) { $tries += @{ where = $folder; name = "clang of Visual Studio ($folder)"; more = '' } }
+    $tries += @{ where = $clang; name = "clang of the Swift toolchain, which this Visual Studio's C++ library does not know (_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH)"; more = '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH' }
+    $chosen = $null; $refused = @()
+    foreach ($try in $tries) {
+      $arguments = @('--target=arm64-pc-windows-msvc', "-march=$LlamaArm", '-std=c++17', '-fsyntax-only') + @($try.more | Where-Object { $_ }) + @("`"$probe`"")
+      $said = @(& cmd.exe /d /c "`"$($try.where)/clang++.exe`" $($arguments -join ' ') 2>&1")
+      if ($LASTEXITCODE -eq 0) { $chosen = $try; break }
+      $refused += "$($try.name): $(@($said | Where-Object { "$_" -match 'error' } | Select-Object -First 1) -join '')"
+    }
+    foreach ($line in $refused) { Say "build-windows: not taken: $line" }
+    if (-not $chosen) { Fail "no clang compiles C++ with this Visual Studio's library for ARM64 (tried: the Swift toolchain's, Visual Studio's own under $llvm, the Swift toolchain's with _ALLOW_COMPILER_AND_STL_VERSION_MISMATCH). Install Visual Studio's component 'C++ Clang tools for Windows'" }
+    $clang = $chosen.where
+    $version = "$(@(& "$clang/clang.exe" '--version') | Select-Object -First 1)"
+    $generator = "Ninja, $($chosen.name): $version"
+    Say "build-windows: llama-server for ARM64 is compiled by $($chosen.name): $version"
+    if ($chosen.more) { $flags = @($flags | ForEach-Object { if ("$_" -like '-DCMAKE_CXX_FLAGS=*') { "$_ $($chosen.more)" } else { $_ } }) }
     # (What the compiler defines with these switches: looked at before an hour is spent, and the proof where the result cannot run.)
     $defined = @(& "$clang/clang.exe" '--target=arm64-pc-windows-msvc' "-march=$LlamaArm" '-dM' '-E' '-x' 'c' 'NUL')
     foreach ($name in @('__ARM_NEON', '__aarch64__', '__ARM_FEATURE_DOTPROD')) {
       if (-not ($defined | Where-Object { "$_" -match "^#define $name 1\b" })) { Fail "clang does not define $name for ARM64 with -march=${LlamaArm}: llama-server would be built without its kernels for ARM" }
     }
+    # (The resource compiler and the linker that are beside the compiler; without them Visual Studio's, which its environment has.)
+    $tools = @()
+    if (Test-Path -LiteralPath "$clang/llvm-rc.exe") { $tools += "-DCMAKE_RC_COMPILER=$clang/llvm-rc.exe" }
+    if (Test-Path -LiteralPath "$clang/lld-link.exe") { $tools += '-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld' }
     Run 'configuring llama.cpp' $cmake (@('-S', (Join-Path $L 'src'), '-B', (Join-Path $L 'build'), '-G', 'Ninja', "-DCMAKE_MAKE_PROGRAM=$($ninja.Replace('\', '/'))", '-DCMAKE_BUILD_TYPE=Release',
       '-DCMAKE_SYSTEM_NAME=Windows', '-DCMAKE_SYSTEM_PROCESSOR=arm64', "-DCMAKE_C_COMPILER=$clang/clang.exe", "-DCMAKE_CXX_COMPILER=$clang/clang++.exe",
-      '-DCMAKE_C_COMPILER_TARGET=arm64-pc-windows-msvc', '-DCMAKE_CXX_COMPILER_TARGET=arm64-pc-windows-msvc', "-DCMAKE_RC_COMPILER=$clang/llvm-rc.exe",
-      '-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld') + $flags)
+      '-DCMAKE_C_COMPILER_TARGET=arm64-pc-windows-msvc', '-DCMAKE_CXX_COMPILER_TARGET=arm64-pc-windows-msvc') + $tools + $flags)
     Run 'building llama-server' $cmake @('--build', (Join-Path $L 'build'), '--target', 'llama-server', '-j', "$Jobs")
     $built = Join-Path $L 'build\bin\llama-server.exe'
     foreach ($item in (Get-ChildItem Env:)) { if (-not $environment.ContainsKey($item.Name)) { [Environment]::SetEnvironmentVariable($item.Name, $null, 'Process') } }
