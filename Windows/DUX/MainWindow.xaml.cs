@@ -52,6 +52,8 @@ public sealed partial class MainWindow : Window
         SplitterHost.Content = splitter;
         splitter.Moved += by => { editorHeight = Math.Max(60, EditorRow.ActualHeight + by); FitEditor(); };
         splitter.Settled += () => Core.Call("editorSet", ("editorHeight", (int)EditorRow.ActualHeight));
+        // (What the status line could not show in its two lines is under the pointer.)
+        SqlStatus.IsTextTrimmedChanged += (line, _) => ToolTipService.SetToolTip(line, line.IsTextTrimmed ? line.Text : null);
         SqlView.SizeChanged += (_, _) => FitEditor();
         AskView.Children.Add(askPane);
         askPane.OpenRequested += ChooseFile;
@@ -72,6 +74,8 @@ public sealed partial class MainWindow : Window
         Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); Render(); };
         CaptionButtons();
         AppWindow.Closing += OnClosing;
+        // (For the editor's log of what was typed: a key struck while another window is in front never arrives.)
+        Activated += (_, e) => SqlEditor.Note("window " + e.WindowActivationState);
 
         Core.Event += OnEvent;
         arguments = WithoutUpdateArguments(arguments, out var updateFailed);

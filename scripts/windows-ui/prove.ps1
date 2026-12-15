@@ -130,7 +130,11 @@ $scenes += @(
   # (A table's name dragged out of the sidebar into the editor; with a window state of its own: the sidebar is shown.)
   @{ steps = '28-sidebar-drag.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-drag') } },
   # (A copy that was not installed does not look for updates, and says so.)
-  @{ steps = '29-updates-off.txt'; arguments = @() }
+  @{ steps = '29-updates-off.txt'; arguments = @() },
+  # (Typed faster than anybody types: every character is in the text. The status line. A window with nothing in it.)
+  @{ steps = '30-typed-fast.txt'; arguments = @() },
+  @{ steps = '31-status-line.txt'; arguments = @() },
+  @{ steps = '32-first-table.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-first') } }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
