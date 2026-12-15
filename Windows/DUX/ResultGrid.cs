@@ -184,7 +184,10 @@ internal sealed class ResultGrid : UserControl
     private void FitHeight()
     {
         if (fitMost <= 0) return;
-        var height = HeaderHeight + Math.Min(Math.Max(rowsHeight, RowHeight), fitMost * RowHeight) + BarSize + 2;
+        // (What stands around the rows is measured, not assumed: the header, the bar that scrolls sideways when
+        // there is one, and the line under the rows that says what is selected.)
+        var around = ActualHeight > 0 && body.ActualHeight > 0 ? ActualHeight - body.ActualHeight : HeaderHeight + BarSize;
+        var height = around + Math.Min(Math.Max(rowsHeight, RowHeight), fitMost * RowHeight) + 2;
         if (double.IsNaN(Height) || Math.Abs(Height - height) > 0.5) Height = height;
     }
 
