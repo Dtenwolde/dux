@@ -226,7 +226,8 @@ final class Core {
         if case .failed(let why) = model.phase { status = why }
         if model.phase == .opening { status = "Opening the database…" }
         // The editor's own line about the preview: what it waits for, why there is none.
-        if let note = editing.note(of: tab), !pane.isRunning { status = note }
+        // (Not over the result of a run of this very text: "not previewed, Ctrl+Enter to run" under "Table created".)
+        if let note = editing.note(of: tab), !pane.isRunning, !tab.showsTheRunOfItsText { status = note }
         if let note = editing.note, !pane.isRunning { status = note }
         // The statement as it is now is not previewed (it changes something, the preview is paused, statements above it
         // have not been run): the rows that are there are those of the last preview. They say so, and are dimmed as

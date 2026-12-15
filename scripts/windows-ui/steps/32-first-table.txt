@@ -11,6 +11,8 @@ theme light
 wait Sql.EditorPaint 5 theme light
 set Sql.Editor create table ships (name varchar, tonnage integer);
 click Sql.Run
+# (The line says what the run did, not that such a statement is not previewed.)
+wait Sql.Status 20 ^Run · Table created
 wait Sidebar.Item.memory.main.ships 20 ^Table ships
 wait Sidebar.Toggle 5 ^Hide Sidebar$
 shot first-table-light
