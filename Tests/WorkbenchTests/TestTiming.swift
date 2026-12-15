@@ -11,6 +11,17 @@
 // their own, short one.
 import DuckDBEngine
 import Foundation
+import Testing
+
+/// Windows, where a few tests are left out or expect something else: each says why.
+enum OnWindows {
+    #if os(Windows)
+    static let isIt = true
+    #else
+    static let isIt = false
+    #endif
+    static let names: Comment = "a file's name cannot have ? * \" or a tab in it on Windows"
+}
 
 enum TestTiming {
     static let isLoaded = ProcessInfo.processInfo.environment["DUCKDB_APP_TESTS_LOADED"] == "1"

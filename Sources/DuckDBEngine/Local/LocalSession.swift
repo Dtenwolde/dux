@@ -300,6 +300,17 @@ final class LocalSession: Session, @unchecked Sendable {
     private static let diskError = SQLError(kind: .resources, type: "Out of Disk Space",
                                             message: "The result was stopped: keeping it would leave too little free space on the disk. Add a LIMIT, aggregate, or write it to a file with COPY.")
 
+    /// Whether a path begins with a drive, as a file's path on Windows does ("C:\data\a.duckdb", "C:/data/a.duckdb").
+    /// Elsewhere never: there a ":" in what is attached belongs to a scheme or a setting.
+    static func hasDrive(_ path: String) -> Bool {
+        #if os(Windows)
+        let start = Array(path.unicodeScalars.prefix(3))
+        return start.count == 3 && start[1] == ":" && (start[2] == "/" || start[2] == "\\") && (("a"..."z").contains(start[0]) || ("A"..."Z").contains(start[0]))
+        #else
+        return false
+        #endif
+    }
+
     /// An ATTACH of a file that another instance of the engine has (its own database, or
     /// attached there): refused before DuckDB sees it, which would let both write the file.
     private func attachedElsewhere(_ statement: StatementSpan) -> SQLError? {
@@ -308,7 +319,7 @@ final class LocalSession: Session, @unchecked Sendable {
         var path = text.substring(with: NSRange(literal.range))
         guard path.count >= 2, path.hasPrefix("'") else { return nil }
         path = String(path.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'")
-        guard !path.isEmpty, !path.contains("://"), !path.hasPrefix(":"), !path.contains(":") || path.hasPrefix("/") else { return nil }
+        guard !path.isEmpty, !path.contains("://"), !path.hasPrefix(":"), !path.contains(":") || path.hasPrefix("/") || Self.hasDrive(path) else { return nil }
         let file = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
         guard instance.otherHolder(of: file) != nil else { return nil }
         let range = (literal.range.lowerBound + statement.range.lowerBound)..<(literal.range.upperBound + statement.range.lowerBound)
