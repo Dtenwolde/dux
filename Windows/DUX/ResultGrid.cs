@@ -940,7 +940,9 @@ internal sealed class ResultGrid : UserControl
         view.Band.Width = width;
         view.Band.Height = height;
         view.GutterBack.Width = gutter;
-        view.GutterBack.Height = height;
+        // (The tint of a selected row's number ends where the row's own lines end: beside a map under the row it
+        // would read as one tinted block with the map's sea.)
+        view.GutterBack.Height = Math.Max(0, height - view.MapHeight);
     }
 
     /// <summary>The map under a row: the panel the core has for it, or what there is to say while there is none.</summary>
