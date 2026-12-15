@@ -54,6 +54,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(outline.set(WorkbenchSettings.Key.autoClosePairs, to: "false") && !WorkbenchSettings(store: store).autoClosePairs)
         #expect(outline.set(WorkbenchSettings.Key.autoinstallExtensions, to: "false") && !WorkbenchSettings(store: store).autoinstallExtensions)
         #expect(outline.set(AskSettings.Key.hidesQueryLog, to: "true") && AskSettings(store: store).hidesQueryLog)
+        #expect(outline.set(WorkbenchSettings.Key.showColumnExplorer, to: "false") && !WorkbenchSettings(store: store).showColumnExplorer)
         // The lines read back what was set.
         let rows = SettingsPane.allCases.flatMap { outline.rows(for: $0) }
         func value(_ key: String) -> String? { rows.first { $0.key == key }?.value }
@@ -80,7 +81,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(titles(.general) == ["Appearance", "Text size", "Open new windows in", "Confirm before closing a running session"])
         #expect(titles(.ask) == ["Models", "Hide the query log in Ask", "Unpacked files"])
         #expect(titles(.editor) == ["Format SQL", "Keywords:", "Format pasted statements", "Close brackets and quotes automatically"])
-        #expect(titles(.data) == ["Keep previous results up to", "Install core extensions automatically when a query needs them"])
+        #expect(titles(.data) == ["Show the Column Explorer beside results", "Keep previous results up to", "Install core extensions automatically when a query needs them"])
         // What it leaves out, each with why.
         let out = outline.leftOut()
         #expect(out.map(\.row.title).contains("Font") && out.map(\.row.title).contains("Keep results between launches") && out.map(\.row.title).contains("Preview queries while typing"))
@@ -151,9 +152,13 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         let edit = try #require(menus[2]["items"] as? [[String: Any]])
         let find = try #require(edit.last?["items"] as? [[String: Any]])
         #expect(edit.last?["title"] as? String == "Find" && find.map { $0["id"] as? String } == ["edit.find", "edit.replace"])
+        // The Column Explorer is in View, where the Mac has it, with a key the window listens for.
+        let view = try #require(menus[4]["items"] as? [[String: Any]])
+        #expect(view.map { $0["id"] as? String }.prefix(6) == ["view.ask", "view.editor", "view.terminal", "view.sidebar", "view.columnExplorer", "view.hideQueryLog"])
+        #expect(AppCommands.command("view.columnExplorer")?.windowsKeys == ["Ctrl+I"] && AppCommands.command("view.columnExplorer")?.macKeys == "⌘I")
         // The window listens only for the keys nothing else in it has.
         func listens(_ id: String) -> Bool? { (menus.flatMap { $0["items"] as? [[String: Any]] ?? [] }).first { $0["id"] as? String == id }?["listens"] as? Bool }
-        #expect(listens("app.settings") == true && listens("help.help") == true && listens("file.newTab") == false)
+        #expect(listens("app.settings") == true && listens("help.help") == true && listens("file.newTab") == false && listens("view.columnExplorer") == true)
         // The updater's command has its place, which is empty until the updater is there.
         let app = try #require(menus[0]["items"] as? [[String: Any]])
         #expect(app.map { $0["id"] as? String } == ["app.about", "app.settings"])

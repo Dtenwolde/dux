@@ -62,6 +62,8 @@
 #
 # The ids are the window's own (Windows/DUX): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor, Sql.Run, Sql.ChartToggle,
 # Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error, Sql.Tabs.Summary; Terminal.Screen, Terminal.Banner;
+# Sql.ExplorerToggle, Sql.Explorer with its .Title, .Basis, .Notice, .List and, of the card of column <n>, Sql.Explorer.Card.<n>
+# and its .Name, .Type, .Nulls, .Distinct, .Mean, .Range, .Low, .High, .Value.<m> and .Count.<m>;
 # Ask.Input, Ask.Send, Ask.Stop, Ask.Progress, Ask.Model, Ask.New, Ask.Conversations, Ask.Start and Ask.Start.Open,
 # .Sample, .Suggestion.<n>; of the turn <t> of a conversation Ask.Question.<t>, Ask.Edit.<t>, Ask.Log.<t>,
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>

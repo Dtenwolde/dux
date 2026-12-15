@@ -69,6 +69,7 @@ public sealed partial class MainWindow : Window
         if (File.Exists(picture)) TitleIcon.Source = new BitmapImage(new Uri(picture)); else TitleIcon.Visibility = Visibility.Collapsed;
         AddKeys();
         AddAround();
+        AddExplorer();
         Root.Loaded += (_, _) => { PassModesThrough(); CaptionButtons(); Render(); };
         Root.SizeChanged += (_, _) => PassModesThrough();
         Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); MapWindow.ThemeChanged(); Render(); };
@@ -99,10 +100,11 @@ public sealed partial class MainWindow : Window
     private void OnEvent(JsonElement e)
     {
         // (What a grid is told goes to the grid that shows the result: the editor's, an answer's, a summary's.)
-        if (ResultGrid.Route(e)) return;
+        if (ResultGrid.Route(e)) { ExplorerHeard(e); return; }
         switch (e.Text("event"))
         {
             case "state": Render(); break;
+            case "explorer": ExplorerHeard(e); break;
             case "chart": if (e.Text("target").StartsWith("ask:")) askPane.Chart(e); else ShowChart(e); break;
             case "alert": Alert(e.Text("title"), e.Text("text")); break;
             case "terminal": terminal.Changed(); break;
@@ -127,6 +129,7 @@ public sealed partial class MainWindow : Window
             askPane.Show(state.Part("ask")!.Value);
             RenderSidebar(state);
             RenderAround(state);
+            RenderExplorer(state);
             var banner = state.Part("terminal")!.Value.Text("banner");
             TerminalBanner.Message = banner;
             TerminalBanner.IsOpen = banner.Length > 0;

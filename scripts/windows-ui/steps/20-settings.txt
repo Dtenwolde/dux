@@ -74,6 +74,9 @@ focused Setting.AutoCloseBracketsAndQuotes
 key Tab
 focused Settings.Help.data
 key Tab
+focused Setting.ShowColumnExplorer
+is Setting.ShowColumnExplorer on
+key Tab
 focused Setting.AutoinstallExtensions
 is Setting.AutoinstallExtensions on
 inside Setting.AutoinstallExtensions

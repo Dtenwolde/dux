@@ -6,8 +6,9 @@ import Testing
 @testable import DuxCore
 import Workbench
 
+// (In the suite that has the one core of the tests: its tests run one after another.)
+extension CoreTests {
 @MainActor
-@Suite(.serialized)
 struct GridCoreTests {
     static func call(_ core: Core, _ command: String, _ arguments: [String: Any] = [:]) -> [String: Any] {
         var all = arguments
@@ -114,5 +115,6 @@ struct GridCoreTests {
         _ = Self.call(core, "gridFit", ["column": 1, "first": 0, "count": 30])
         #expect(((Self.call(core, "gridState")["columns"] as? [[String: Any]])?[1]["width"] as? Double ?? 300) < 200)
     }
+}
 }
 #endif

@@ -165,6 +165,8 @@
                      AutomationProperties.AutomationId="Sql.Message" />
           <InfoBar x:Name="SqlError" Severity="Error" IsOpen="False" IsClosable="False" Margin="16,12,16,0" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="760" AutomationProperties.AutomationId="Sql.Error" />
         </Grid>
+        <!-- The Column Explorer (ColumnExplorer.cs, MainWindow.Explorer.cs): at the right of the result, which makes room for it. -->
+        <ContentControl x:Name="SqlExplorerHost" Grid.Row="3" Margin="0,44,0,0" HorizontalAlignment="Right" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
         <!-- The summary of a table (SummaryPane.cs): in the place of the editor and the result while its tab is in front. -->
         <Grid x:Name="SummaryHost" Grid.RowSpan="4" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}" />
       </Grid>

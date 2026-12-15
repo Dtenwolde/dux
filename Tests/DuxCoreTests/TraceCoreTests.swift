@@ -7,8 +7,9 @@ import Testing
 @testable import DuxCore
 import Workbench
 
+// (In the suite that has the one core of the tests: its tests run one after another.)
+extension CoreTests {
 @MainActor
-@Suite(.serialized)
 struct TraceCoreTests {
     static func brief(_ core: Core) -> [String: Any] { Fixture.sql(core)["execution"] as? [String: Any] ?? [:] }
     static func call(_ core: Core, _ command: String, _ arguments: [String: Any] = [:]) -> [String: Any] {
@@ -125,5 +126,6 @@ struct TraceCoreTests {
         _ = Self.call(core, "executionShow", ["shown": false])
         #expect(Self.brief(core)["shown"] as? Bool == false)
     }
+}
 }
 #endif

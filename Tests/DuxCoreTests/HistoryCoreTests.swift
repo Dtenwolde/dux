@@ -6,8 +6,9 @@ import Testing
 @testable import DuxCore
 import Workbench
 
+// (In the suite that has the one core of the tests: its tests run one after another.)
+extension CoreTests {
 @MainActor
-@Suite(.serialized)
 struct HistoryCoreTests {
     static func strip(_ core: Core, width: Double = 1200) -> [String: Any] { core.call(["cmd": "history", "width": width]) }
     static func entries(_ core: Core) -> [[String: Any]] { strip(core)["entries"] as? [[String: Any]] ?? [] }
@@ -85,5 +86,6 @@ struct HistoryCoreTests {
         #expect(core.model.resultBudget.limit == nil)
         _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.resultCacheMegabytes, "value": "1024"])
     }
+}
 }
 #endif

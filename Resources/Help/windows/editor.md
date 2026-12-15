@@ -24,6 +24,10 @@ A geometry has a small drawing of its shape in its cell. A click on the drawing,
 
 Every run leaves a card in the strip over the result. A click on a card shows that result again, and Esc in the grid goes back to the latest one; {{menu:Query > Show Older Result}}, {{menu:Query > Show Newer Result}} and {{menu:Query > Show Latest Result}} step through them. The menu of a card runs its statement again, copies its SQL, puts it into the editor, pins it (a pinned result stays when the others are cleared) or removes it. {{menu:Query > Clear Results}} removes all but the pinned ones. The earlier results are kept while the window is open.
 
+## Column statistics {#columns}
+
+{{menu:View > Show Column Explorer}}, or {{ui:Columns}} over the editor, opens a panel beside the result with one card for each column: how many values are missing, how many are distinct, the range, the most common values and a small histogram. Click a card to select its column. The panel needs room: in a narrow window it goes, and comes back when the window is wider.
+
 ## Formatting {#format}
 
 {{menu:Query > Format SQL}} lays out the statement of the cursor, or those of the selection; {{menu:Query > Format All SQL}} the whole tab. The editor can also format by itself: while you type, when a statement ends, or when it is run. The menu of the {{ui:Format}} button and [Settings](help:settings#sql-editor) choose when, and how keywords are written.

@@ -225,6 +225,7 @@ public sealed partial class MainWindow
             case "view.editor": SwitchTo("sql"); break;
             case "view.terminal": SwitchTo("terminal"); break;
             case "view.sidebar": Core.Call("sidebarToggle"); break;
+            case "view.columnExplorer": ToggleExplorer(); break;
             case "view.bigger": case "view.smaller": case "view.defaultSize":
                 var size = Core.Call("state").Part("editor")!.Value.Number("fontSize");
                 editor.SetFontSize(id == "view.bigger" ? size + 1 : id == "view.smaller" ? size - 1 : 0);
