@@ -119,6 +119,11 @@ $scenes += @(
   @{ steps = '26-models-kept.txt'; arguments = @(); environment = $downloads; server = $true },
   @{ steps = '27-around-layout.txt'; clean = $true; arguments = @(); environment = $around }
 )
+# The result grid: nested values and geometries folded out in place, the selection and what is copied, sorting,
+# the widths of columns, a value shown whole, and a result of a hundred thousand rows.
+$scenes += @(
+  @{ steps = '30-grid-nested.txt'; clean = $true; arguments = @(); environment = $around }
+)
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })

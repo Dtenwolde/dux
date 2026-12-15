@@ -96,13 +96,11 @@ public sealed partial class MainWindow : Window
 
     private void OnEvent(JsonElement e)
     {
+        // (What a grid is told goes to the grid that shows the result: the editor's, an answer's, a summary's.)
+        if (ResultGrid.Route(e)) return;
         switch (e.Text("event"))
         {
             case "state": Render(); break;
-            case "rows":
-                var target = e.Text("target");
-                if (target.StartsWith("ask:")) askPane.Rows(e); else if (target == "summary") summaryPane.Rows(e); else sqlGrid.Rows(e);
-                break;
             case "chart": if (e.Text("target").StartsWith("ask:")) askPane.Chart(e); else ShowChart(e); break;
             case "alert": Alert(e.Text("title"), e.Text("text")); break;
             case "terminal": terminal.Changed(); break;
@@ -208,6 +206,8 @@ public sealed partial class MainWindow : Window
         SqlError.IsOpen = body == "error";
         if (body == "error") { SqlError.Title = sql.Text("errorTitle"); SqlError.Message = sql.Text("message"); }
         SqlMessage.Text = body is "empty" or "message" or "running" ? sql.Text("message") : chart ? sqlChartNote : "";
+        // (With nothing to say it is not there: a text that can be selected takes the pointer over all of its place, above the grid.)
+        SqlMessage.Visibility = SqlMessage.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         sqlKey = result?.Text("key") ?? "";
         if (chart) RequestChart("sql", sqlKey, SqlResultArea, ref sqlChartFor); else sqlChartFor = "";
     }
@@ -255,7 +255,7 @@ public sealed partial class MainWindow : Window
         }
         else image.Source = null;
         sqlChartNote = note;
-        if (SqlChartToggle.IsChecked == true) SqlMessage.Text = note;
+        if (SqlChartToggle.IsChecked == true) { SqlMessage.Text = note; SqlMessage.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
     }
 
     private void OnSqlChartToggled(object sender, RoutedEventArgs e) { sqlChartFor = ""; Render(); }
