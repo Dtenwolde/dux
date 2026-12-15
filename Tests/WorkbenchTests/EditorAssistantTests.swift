@@ -251,7 +251,7 @@ import DuckDBEngine
         await desk.move(to: 11)
         for _ in 0..<4 { await desk.backspace() }
         await desk.type("nme")
-        await desk.key(.dismiss)
+        desk.key(.dismiss)
         await desk.pause(1)
         let mark = try #require(desk.session.liveError)
         #expect((desk.text as NSString).substring(with: mark.range) == "nme")

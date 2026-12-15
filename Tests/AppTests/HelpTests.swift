@@ -63,7 +63,7 @@ private enum TheApp {
     static let settings: [SettingsPane: Set<String>] = {
         let store = UserDefaults(suiteName: untouchedSuite)!
         let rows = WorkbenchSettingsRows(settings: WorkbenchSettings(store: store), askSettings: AskSettings(store: store))
-        func names(in view: NSView) -> [String] {
+        @MainActor func names(in view: NSView) -> [String] {
             var own: [String] = []
             if let button = view as? NSButton, !(view is NSPopUpButton), !button.title.isEmpty { own.append(button.title) }
             if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty { own.append(field.stringValue) }

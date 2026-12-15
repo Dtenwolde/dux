@@ -37,7 +37,7 @@ func note(_ object: [String: Any]) {
     guard !state.isEmpty else { return }
     let file = state + "/requests.jsonl"
     lock.withLock {
-        if !FileManager.default.fileExists(atPath: file) { FileManager.default.createFile(atPath: file, contents: nil) }
+        if !FileManager.default.fileExists(atPath: file), !FileManager.default.createFile(atPath: file, contents: nil) { return }
         guard let handle = FileHandle(forWritingAtPath: file) else { return }
         handle.seekToEndOfFile()
         handle.write(Data((json(object) + "\n").utf8))
@@ -174,4 +174,4 @@ do { server = try LoopbackServer(port: port) } catch {
     exit(1)
 }
 say("srv  server_on_li: listening on http://\(host):\(server.port)")
-server.serve(answer)
+server.serve { answer($0) }

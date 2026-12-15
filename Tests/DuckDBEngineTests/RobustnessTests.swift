@@ -56,7 +56,7 @@ import DuckDBEngineMock
     static func afterRelease(_ engine: Engine, options: InstanceOptions) async throws {
         var instance: Instance? = try await engine.open(.memory, options: options)
         let catalog = instance!.catalog, completion = instance!.completion, extensions = instance!.extensions
-        weak var gone: AnyObject? = instance as AnyObject?
+        weak let gone: AnyObject? = instance as AnyObject?
         instance = nil
         #expect(gone == nil)
         #expect(await completion.suggestions(for: "SELECT c", cursor: 8, limit: 5).isEmpty)
@@ -221,7 +221,7 @@ import DuckDBEngineMock
         let owner = Owner()
         let file = scratch.directory.appendingPathComponent("open.duckdb")
         owner.instance = try await scratch.engine.open(.file(file), options: scratch.options())
-        weak var gone: AnyObject? = owner.instance as AnyObject?
+        weak let gone: AnyObject? = owner.instance as AnyObject?
         // (Another file that is there: the engine then asks every open instance whether it has that file under another name.)
         let other = scratch.directory.appendingPathComponent("other.duckdb")
         try Data("not a database".utf8).write(to: other)

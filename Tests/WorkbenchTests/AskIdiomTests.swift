@@ -305,7 +305,7 @@ private let leftAlone: [String] = [
         var callers: Set<String> = []
         var read = 0
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
-        for case let file as URL in files where file.pathExtension == "swift" {
+        for file in files.allObjects.compactMap({ $0 as? URL }) where file.pathExtension == "swift" {
             let text = try String(contentsOf: file, encoding: .utf8)
             read += 1
             if text.contains("idiomatic(") || text.contains("fromFirst(") || text.contains("lowerCaseFunctions(") { callers.insert(String(file.path.dropFirst(sources.path.count + 1))) }

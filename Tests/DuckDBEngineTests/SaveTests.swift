@@ -138,7 +138,7 @@ import DuckDBEngineMock
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let held = folder.appendingPathComponent("busy.duckdb")
         let process = Process()
-        process.executableURL = try #require(KeptResults.helper)
+        process.executableURL = KeptResults.helper
         process.arguments = ["--engine-check", "--exit-while-busy", folder.path, "20000", "halt"]
         process.environment = ["HOME": scratch.directory.appendingPathComponent("home").path]
         let said = Pipe()

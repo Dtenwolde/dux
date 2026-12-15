@@ -384,7 +384,7 @@ import Testing
         let instance = try await scratch.open()
         let many = scratch.file("many")
         try FileManager.default.createDirectory(at: many, withIntermediateDirectories: true)
-        for index in 0..<3000 { FileManager.default.createFile(atPath: many.appendingPathComponent("f\(index).txt").path, contents: nil) }
+        #expect((0..<3000).allSatisfy { FileManager.default.createFile(atPath: many.appendingPathComponent("f\($0).txt").path, contents: nil) })
         let started = Date()
         let listing = try await instance.listDirectory(many.path)
         #expect(listing.entries.count == 1000 && !listing.isComplete)
@@ -431,7 +431,7 @@ import Testing
         // (Not on Windows: what a file may be done with is not said with the permissions of POSIX there, and a file made without them can be read.)
         #if !os(Windows)
         let locked = home.appendingPathComponent("locked.csv")
-        FileManager.default.createFile(atPath: locked.path, contents: Data("x".utf8), attributes: [.posixPermissions: 0o000])
+        #expect(FileManager.default.createFile(atPath: locked.path, contents: Data("x".utf8), attributes: [.posixPermissions: 0o000]))
         #expect(await message(locked.path).hasPrefix("Permission denied"))
         #endif
         await instance.close()

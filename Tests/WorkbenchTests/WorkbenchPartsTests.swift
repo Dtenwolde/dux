@@ -924,17 +924,26 @@ import DuckDBEngineMock
     @Test func aChangeMadeThroughAnotherObjectOverTheSameStoreIsHeard() {
         let store: UserDefaults = MemoryDefaults()
         let ofTheWindows = WorkbenchSettings(store: store), ofSettings = WorkbenchSettings(store: store), elsewhere = WorkbenchSettings(store: MemoryDefaults())
-        var heard = 0, others = 0
-        let observer = NotificationCenter.default.addObserver(forName: WorkbenchSettings.didChange, object: nil, queue: nil) { notification in
-            if ofTheWindows.isChanged(by: notification) { heard += 1 } else { others += 1 }
+        // (A change is heard on the thread that makes it, and other tests make theirs meanwhile: what is counted is
+        // behind a lock, with the settings that are asked whose change it was.)
+        final class Heard: @unchecked Sendable {
+            private let lock = NSLock()
+            private let settings: WorkbenchSettings
+            private var own = 0, foreign = 0
+            init(_ settings: WorkbenchSettings) { self.settings = settings }
+            func note(_ notification: Notification) { lock.withLock { if settings.isChanged(by: notification) { own += 1 } else { foreign += 1 } } }
+            var heard: Int { lock.withLock { own } }
+            var others: Int { lock.withLock { foreign } }
         }
+        let changes = Heard(ofTheWindows)
+        let observer = NotificationCenter.default.addObserver(forName: WorkbenchSettings.didChange, object: nil, queue: nil) { changes.note($0) }
         defer { NotificationCenter.default.removeObserver(observer) }
         ofSettings.previewRowLimit = 50
-        #expect(heard == 1 && ofTheWindows.previewRowLimit == 50)
+        #expect(changes.heard == 1 && ofTheWindows.previewRowLimit == 50)
         ofTheWindows.livePreview = false
-        #expect(heard == 2)
+        #expect(changes.heard == 2)
         elsewhere.previewRowLimit = 7
-        #expect(heard == 2 && others >= 1)
+        #expect(changes.heard == 2 && changes.others >= 1)
     }
 
     @Test func settingsHaveTheirDefaultsAndRecentFilesAreKeptInOrder() {
@@ -943,8 +952,8 @@ import DuckDBEngineMock
         #expect(settings.defaultMode == .editor && settings.livePreview && settings.showColumnExplorer && settings.autoinstallExtensions)
         #expect(settings.previewPolicy == PreviewPolicy(rowLimit: 1_000, timeBudget: 0.4) && settings.remotePreviews == .on)
         #expect(settings.resultCacheLimit == 1 << 30 && settings.keepResultsBetweenLaunches)
-        var notified = 0
-        let observer = NotificationCenter.default.addObserver(forName: WorkbenchSettings.didChange, object: settings, queue: nil) { _ in notified += 1 }
+        let notified = Counter()
+        let observer = NotificationCenter.default.addObserver(forName: WorkbenchSettings.didChange, object: settings, queue: nil) { _ in notified.next() }
         defer { NotificationCenter.default.removeObserver(observer) }
         settings.defaultMode = .terminal
         settings.livePreview = false
@@ -955,7 +964,7 @@ import DuckDBEngineMock
         settings.keepResultsBetweenLaunches = false
         settings.remotePreviews = .ask
         #expect(settings.defaultMode == .terminal && !settings.livePreview && settings.previewRowLimit == 10 && settings.previewTimeBudget == 10)
-        #expect(settings.resultCacheLimit == nil && !settings.autoinstallExtensions && !settings.keepResultsBetweenLaunches && notified == 8)
+        #expect(settings.resultCacheLimit == nil && !settings.autoinstallExtensions && !settings.keepResultsBetweenLaunches && notified.value == 8)
         #expect(settings.previewPolicy.remotePreviews == .ask)
 
         // The editor's settings: what the editor itself starts with, until chosen otherwise.
@@ -968,7 +977,7 @@ import DuckDBEngineMock
         settings.showSignatureHelp = false
         settings.autoClosePairs = false
         #expect(settings.autoFormat == .onRun && !settings.formatOnPaste && settings.formatOptions.keywordCase == .lower && settings.formatOptions.indent == SQLFormatOptions.standard.indent)
-        #expect(!settings.showHoverDocumentation && !settings.showSignatureHelp && !settings.autoClosePairs && notified == 14)
+        #expect(!settings.showHoverDocumentation && !settings.showSignatureHelp && !settings.autoClosePairs && notified.value == 14)
         #expect(WorkbenchSettings(store: store).autoFormat == .onRun && WorkbenchSettings(store: store).keywordCase == .lower)
         settings.autoFormat = .asYouType
         settings.keywordCase = .upper

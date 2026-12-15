@@ -239,7 +239,7 @@ private func tool(_ path: String, _ arguments: [String], in directory: URL) -> I
         #expect(asked.contains("the app has unpacked it. Its 3 files are in the folder \(unpacked)") && asked.contains("ducks.csv") && asked.contains("ponds.parquet") && asked.contains("notes.json"), "\(asked)")
         #expect(ask.subjects.first?.chipDetail == "zip · 3 files · unpacked" && ask.subjects.first?.path == zip)
         // What is inside is read where it was unpacked; the archive is as it was, with nothing beside it.
-        let tools = AskTools(instance: try #require(window.instance), session: session, syntax: window.engine.syntax, policy: AskPolicy.policy(from: .standard), knowledge: nil)
+        let tools = AskTools(instance: window.instance, session: session, syntax: window.engine.syntax, policy: AskPolicy.policy(from: .standard), knowledge: nil)
         let rows = await tools.call(ToolCall(id: "c1", name: ToolName.runQuery, arguments: ["sql": "SELECT count(*) AS n FROM '\(unpacked)/ducks.csv'"]))
         #expect(!rows.isError && rows.text.hasSuffix("50"), "\(rows.text)")
         #expect(Set(try FileManager.default.contentsOfDirectory(atPath: scratch.file("x").deletingLastPathComponent().path)).isSuperset(of: ["in", "pond data.zip", "Unpacked"]))
