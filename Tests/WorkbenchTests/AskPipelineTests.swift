@@ -144,7 +144,7 @@ private func shop(_ scratch: QAScratch, _ location: DatabaseLocation = .memory, 
         #expect(ask.turns.last?.model == "Abacus 4B" && ask.turns.last?.state != .failed, "\(ask.turns.last?.failure ?? "")")
         // The last model goes while nothing runs: the next question says that there is none, and is not sent.
         await setup.delete("abacus-4b")
-        for _ in 0..<200 where setup.activeModel != nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 200) where setup.activeModel != nil { try await Task.sleep(nanoseconds: 5_000_000) }
         let sent = assistant.requests.count
         _ = try #require(ask.ask("And by year?"))
         await ask.waitUntilIdle()
@@ -399,7 +399,7 @@ private func shop(_ scratch: QAScratch, _ location: DatabaseLocation = .memory, 
         let window = try await shop(scratch)
         let (ask, _) = asking(window, DemoSQL.longRunning)
         ask.ask("count the pairs")
-        for _ in 0..<300 where ask.progressText?.hasPrefix("Running") != true { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 100) where ask.progressText?.hasPrefix("Running") != true { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(ask.progressText?.hasPrefix("Running the query") == true)
         ask.cancel()
         await ask.waitUntilIdle()

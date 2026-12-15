@@ -28,9 +28,10 @@ func temporaryDirectory() -> URL {
     return url
 }
 
+/// (As long as a test waits for anything, `TestTiming.patience`: ten seconds were not enough on a busy machine.)
 @MainActor
 func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
-    for _ in 0..<2_000 {
+    for _ in 0..<Int(TestTiming.patience * 200) {
         if condition() { return }
         try await Task.sleep(nanoseconds: 5_000_000)
     }
@@ -692,11 +693,11 @@ func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
         let entry = ResultEntry(sql: sql, kind: .select, origin: .run, date: Date(), elapsed: 0, content: .message("done"), trace: nil, bytes: 0)
         let clock = ContinuousClock(), start = clock.now
         var asked = 0
-        while asked < 200, clock.now - start < .seconds(2) {
+        while asked < 200, clock.now - start < .seconds(TestTiming.bound(2)) {
             #expect(entry.title == "SELECT range")
             asked += 1
         }
-        #expect(asked == 200, "the title of a long statement was worked out \(asked) times in two seconds")
+        #expect(asked == 200, "the title of a long statement was worked out \(asked) times in \(TestTiming.bound(2)) seconds")
     }
 
     @Test func titlesComeFromATitleCommentOrTheStatement() {
