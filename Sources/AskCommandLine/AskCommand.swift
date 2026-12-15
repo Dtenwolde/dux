@@ -15,7 +15,9 @@
 //   --json <file>       also write the conversation as JSON (for evaluation: every turn with its steps as the
 //                       model read them, the answer, the results with up to --json-rows rows (default 200), the proposals;
 //                       a step of the plot tool with the chart as it was asked for, a result that is shown as a chart
-//                       with its spec, mark, channels, the rows it is drawn from and its line of text)
+//                       with its spec, mark, channels, the rows it is drawn from and its line of text; a step of the
+//                       map tool with the columns it named, a result that is shown on a map with its columns, its
+//                       shapes, the lines under it and its line of text)
 //
 // Where things are, for a run that is not on the Mac the app is installed on (each is also an
 // environment variable, see LlamaRuntime.swift; nothing below changes what the model is asked
