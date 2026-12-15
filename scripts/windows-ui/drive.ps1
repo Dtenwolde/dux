@@ -747,6 +747,10 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       'wheel' {
         $id, $notches, $with = $rest -split ' '
         $x, $y = Reach $id
+        # (The wheel turns in the window under the pointer: another program's window that lies there is put behind,
+        # as for a click, and one that stays is said.)
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { [Drive]::Raise($main); Start-Sleep -Milliseconds 200 }
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { throw "$id is covered by another program's window, or not on the screen: the wheel would turn there" }
         if ($with -eq 'Ctrl') { [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 60 }
         try { [Drive]::Wheel($x, $y, [int]$notches) } finally { if ($with -eq 'Ctrl') { Start-Sleep -Milliseconds 120; [Drive]::Hold(0x11, $false) } }
         Start-Sleep -Milliseconds 700
