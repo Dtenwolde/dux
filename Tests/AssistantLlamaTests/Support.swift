@@ -155,9 +155,11 @@ func call(_ sql: String, say: String? = nil) -> [String: Any] {
 }
 
 extension Rig {
-    func events(_ request: AskRequest, tools: ToolExecutor) async -> [AssistantEvent] {
+    /// `meanwhile`: with what is passed on while the model writes (`.drafting`, `.answering`), which says nothing that the
+    /// events after it do not say.
+    func events(_ request: AskRequest, tools: ToolExecutor, meanwhile: Bool = false) async -> [AssistantEvent] {
         var out: [AssistantEvent] = []
-        for await event in assistant.ask(request, tools: tools) { out.append(event) }
+        for await event in assistant.ask(request, tools: tools) where meanwhile || !event.isMeanwhile { out.append(event) }
         return out
     }
     func rawMessages(_ request: Int) -> [[String: Any]] {
@@ -167,5 +169,11 @@ extension Rig {
 
 extension AssistantEvent {
     var isStatus: Bool { if case .status = self { return true } else { return false } }
+    var isMeanwhile: Bool {
+        switch self {
+        case .drafting, .answering: return true
+        default: return false
+        }
+    }
     var said: String? { if case .text(let text) = self { return text } else { return nil } }
 }
