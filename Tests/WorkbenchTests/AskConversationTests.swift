@@ -286,7 +286,7 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         let (_, window) = try await mockWindow()
         let (ask, _) = conversation(on: window, DemoScripts.neverEnds)
         ask.ask("every customer")
-        for _ in 0..<200 where ask.turns[0].steps.count < 3 { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 100) where ask.turns[0].steps.count < 3 { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(ask.isRunning && ask.ask("another") == nil)
         ask.cancel()
         await ask.waitUntilIdle()
@@ -383,7 +383,7 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         // A turn that is running when the app goes down.
         (ask, _) = conversation(on: window, DemoScripts.neverEnds)
         ask.ask("every customer")
-        for _ in 0..<200 where ask.turns[1].steps.count < 3 { try await Task.sleep(nanoseconds: 10_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 100) where ask.turns[1].steps.count < 3 { try await Task.sleep(nanoseconds: 10_000_000) }
         ask.draft = "and by month, with SECRET 'abc'"
         window.saveNow()
         let conversationID = ask.id
@@ -470,14 +470,14 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         setup.start()
         var changes = 0
         setup.onChange = { changes += 1 }
-        for _ in 0..<200 where !setup.isLoaded { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 200) where !setup.isLoaded { try await Task.sleep(nanoseconds: 5_000_000) }
         setup.download("slide-rule-12b")
-        for _ in 0..<400 where setup.activeModel == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 200) where setup.activeModel == nil { try await Task.sleep(nanoseconds: 5_000_000) }
         #expect(setup.activeModel?.id == "slide-rule-12b" && setup.offer == nil && changes >= 3)
         #expect(setup.rows[1].status == "In use" && AskSettings(store: store).chosenModel == "slide-rule-12b")
         // A second ready model does not take the choice away; choosing it does.
         library.set(.ready, for: "abacus-4b")
-        for _ in 0..<200 where setup.rows[0].state != .ready { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 200) where setup.rows[0].state != .ready { try await Task.sleep(nanoseconds: 5_000_000) }
         #expect(setup.activeModel?.id == "slide-rule-12b" && setup.rows[0].status == "Ready")
         setup.choose("abacus-4b")
         #expect(setup.activeModel?.id == "abacus-4b")
@@ -491,7 +491,7 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         // The chosen model is deleted: the other ready one answers from now on.
         await setup.delete("abacus-4b")
         #expect(setup.problem == nil)
-        for _ in 0..<200 where setup.activeModel?.id != "slide-rule-12b" { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 200) where setup.activeModel?.id != "slide-rule-12b" { try await Task.sleep(nanoseconds: 5_000_000) }
         #expect(setup.activeModel?.id == "slide-rule-12b")
         // After a relaunch the choice is the same.
         let again = ModelSetupModel(library: library, settings: AskSettings(store: store))
@@ -505,10 +505,10 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         await setup.reload()
         setup.start()
         library.set(.downloading(received: 3_100_000_000, total: 7_400_000_000, isPaused: false), for: "slide-rule-12b")
-        for _ in 0..<200 where setup.downloading == nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 200) where setup.downloading == nil { try await Task.sleep(nanoseconds: 5_000_000) }
         #expect(setup.downloading?.status == "3.1 GB of 7.4 GB · estimating the time left…" && setup.downloading?.state.fraction.map { abs($0 - 0.4189) < 0.001 } == true)
         library.set(.failed(.network("The network connection was lost."), received: 3_100_000_000), for: "slide-rule-12b")
-        for _ in 0..<200 where setup.downloading != nil { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 200) where setup.downloading != nil { try await Task.sleep(nanoseconds: 5_000_000) }
         #expect(setup.rows[1].status == "The download stopped: The network connection was lost. 3.1 GB are kept.")
     }
 }
