@@ -81,7 +81,13 @@ public sealed partial class MainWindow
                 if (Accelerator(key.GetString() ?? "") is not KeyboardAccelerator accelerator) continue;
                 // (A mark is no key for an accelerator, and Tab is the text box's before it is an accelerator's.)
                 if ((int)accelerator.Key >= 186 || accelerator.Key == VirtualKey.Tab) { marks[(accelerator.Key, accelerator.Modifiers)] = id; continue; }
-                accelerator.Invoked += (_, args) => { Do(id); args.Handled = true; };
+                accelerator.Invoked += (_, args) =>
+                {
+                    // (Over a page, Alt+Left is the page's way back, not the result before this one.)
+                    if (page != null && id is "query.older" or "query.newer" or "query.latest") return;
+                    Do(id);
+                    args.Handled = true;
+                };
                 Root.KeyboardAccelerators.Add(accelerator);
             }
         }

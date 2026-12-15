@@ -14,7 +14,7 @@ wait About.Version 5 ^Version \d
 wait About.Credits 5 With DuckDB \d+\.\d+\.\d+ inside
 wait About.Credits 5 SwiftTerm
 wait About.Credits 5 llama\.cpp
-count About.Licence. 8
+count About.Licence. 9
 wait About.Licence.0 5 ^Licence of DuckDB$
 wait About.Source 5 github\.com/duckdb/dux
 shot about-light
