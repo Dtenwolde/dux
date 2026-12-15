@@ -927,6 +927,8 @@ internal sealed class ResultGrid : UserControl
         {
             view.MapHost.Child = null;
             view.MapHost.Visibility = view.Grip.Visibility = Visibility.Collapsed;
+            // (A map that was shut is given back by the core: opened again, it is another one.)
+            if (mapIds.Remove(view.RowId, out var shut)) { maps.Remove(view.RowId); mapNotes.Remove(shut); }
         }
     }
 
