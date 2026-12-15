@@ -178,6 +178,37 @@ Things that were learned the hard way:
 - A button's access key (Alt+F) also answers to Shift+Alt+F. A key of the editor with Alt in it must not share
   its letter with an access key.
 
+### The map panel
+
+Geometries on the world's outlines, as on the Mac: `Windows/DUX/MapPanel.cs` (the control `MapPanel`, and
+`MapWindow`, a window with one panel), `Sources/DuxCore/MapCore.swift` (`MapPanels`: the panels of the core) and
+`MapPicture.swift` (the drawing). What is on the map is not decided on this side: `Sources/Geometry` has the
+panel as values (`MapSession`: the geometries, the view, fit, pan and zoom; `MapScene`: the picture as a list of
+drawing operations; `ARCHITECTURE.md`, "Geometries and the map"), tested on the Mac against the Mac's own
+drawing. `MapPicture` follows that list with GDI+ into a PNG, as the charts are drawn, with Segoe UI for the
+names. The world's outlines are the app's map file, `Map\world.duxmap` beside the program (`DUX_MAP` names
+another); without it the geometries stand on a graticule with a line that says so. No map service, no tiles
+from a server, no web view.
+
+A panel is opened in the core for an id (`MapPanels.open(id:items:crs:title:)`, by whoever has the geometries:
+the result grid) and shown by a `MapPanel` made for the same id. The control tells the core its size, the
+display's scale and whether it is dark (`mapView`), and the picture arrives as the event `map`; the head of
+`MapCore.swift` has the commands and the event. A picture of the whole world is some ten thousand line pieces
+and is drawn on a queue of its own, never on the window's thread. While a gesture runs, the control moves and
+scales the picture it has (within the limits the core sent with it) and sends the gesture's steps when it has
+settled (`MapPanel.SettleDelay`, the Mac's 0.18 s; at once when the button is let go, or for a key or a
+button); only the newest picture asked for is drawn and shown. The read-out under the pointer is asked of the
+core for each move (`mapReadout`): it is arithmetic, not a drawing.
+
+Hands and keys: drag moves; Ctrl and the wheel zoom around the pointer (in a window the wheel alone does; a
+panel inside something that scrolls, `Inline`, leaves the plain wheel to that); a double click zooms in by
+two, with Shift out; with the keyboard on the map + and − zoom, 0 fits, the arrows move by 80, and Escape is
+the host's (`EscapePressed`; a `MapWindow` closes). The buttons are Zoom Out, Zoom In, Zoom to Fit and, in an
+inline panel, Open in a Window (`OpenInWindow` is the host's too). For a screen reader the panel is an image
+named by what it shows ("3 geometries: 1 line, 2 points, from … to …, shown on a map of the world"), with
+where the view is as its help text; its ids are the one the host gives and, after it, `.ZoomOut`, `.ZoomIn`,
+`.ZoomToFit`, `.OpenInWindow` and `.Readout`.
+
 ## Building
 
 On Windows 10 or 11 with Visual Studio's C++ tools, Swift and .NET's SDK 8 (the head of the script says how to get
