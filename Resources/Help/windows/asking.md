@@ -16,6 +16,16 @@ An answer has up to {{ask.seconds}} seconds, and each statement in it {{ask.stat
 
 The numbers in a table are DuckDB's. The sentences are the model's: read them against the table.
 
+## Places on a map {#maps}
+
+Ask where things are, "where are our stations?", "show the delivery areas on a map", and the answer shows the rows on a map of the world. The map is drawn by {{app}} from a map that comes with it: nothing is fetched while you look at it.
+
+A result can go on the map when it has a GEOMETRY column, or a longitude and a latitude as two number columns. Points can have their names beside them and a size that follows a number. Drag the map to move it, hold Ctrl and turn the wheel to zoom, drag its lower edge to make it higher or lower; the buttons in its corner zoom, fit the shapes again, and open the map in a window of its own. Hold the pointer over a shape to read its name and position.
+
+The rows are still there: switch {{ui:Map}} off under the map to see them. A result that could be shown on a map has the {{ui:Map}} switch also when the model did not draw one. When a result has no positions, the answer says so and shows the rows.
+
+A map is drawn from up to {{map.rows}} rows; a line under it says when there are more.
+
 ## Changes {#changes}
 
 The model only reads. When you ask for something that changes data, it proposes the statement, and nothing happens until you press {{ui:Run This}}.
