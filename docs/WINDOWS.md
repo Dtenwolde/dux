@@ -228,6 +228,14 @@ Things that were learned the hard way:
   `ActualTheme` fixes it: it then stays light when the system goes dark.
 - Foundation on Windows writes the preferences when it is told to (`synchronize`), not when the program ends:
   the core does so whenever the state changed.
+- Foundation says that a file is not there (`FileManager.fileExists`) when a program has opened it for itself
+  alone, which is how DuckDB has a database that is open, also in the same process. Ask `FilePresence.exists`
+  (`Sources/Workbench/OpenDecision.swift`), which asks Windows for the file's attributes; nothing can be read of
+  such a file either, so its name says what it is.
+- A path is one file in any case on Windows: a database's key (`TabStore.key(forFile:)`) is made of the path in
+  lower case there.
+- The settings are read anew (`Preferences.fresh()`) before a list that several windows add to is read or added
+  to: every window is a program, and each has its own copy of the preferences in memory.
 - A button's access key (Alt+F) also answers to Shift+Alt+F. A key of the editor with Alt in it must not share
   its letter with an access key.
 
@@ -465,5 +473,11 @@ double click does (`shell start`).
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
 `ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
 graphics card).
+
+`shot` is a picture of the window itself, whole at any size, without menus and tips (they are windows of their
+own); `screenshot` copies what is on the screen where the window is, with them. For a `screenshot` the window must
+be on the screen entirely (`size 800 560` on a small screen): `drive.ps1` moves a larger one about. A window on a
+database file shows the file's path, so the folder of the data files is in the pictures; `-Under <folder>` makes
+it in another place than the temporary folder.
 
 `theme dark` and `theme light` switch the system's setting; take pictures in both.
