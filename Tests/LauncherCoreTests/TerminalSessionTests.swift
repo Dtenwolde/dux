@@ -78,10 +78,12 @@ private final class Session: @unchecked Sendable {
 
     func type(_ text: String) { process.write(Array(text.utf8)) }
 
-    /// Seconds a test waits, at most, for a program to print or to end when it does not say how long: ten on a machine
-    /// that is free, a minute with DUCKDB_APP_TESTS_LOADED=1 (a machine that is busy or small, as a hosted runner's
-    /// three cores with many tests side by side: a shell that takes milliseconds took more than ten seconds there).
-    static let patience: Double = ProcessInfo.processInfo.environment["DUCKDB_APP_TESTS_LOADED"] == "1" ? 60 : 10
+    /// Seconds a test waits, at most, for a program to print or to end when it does not say how long: what takes
+    /// milliseconds on a machine that is free took more than ten seconds on a hosted runner's three cores, and
+    /// more than a minute on a machine with a hundred runnable threads per core. The wait ends the moment the
+    /// thing has happened; the time is only what tells a program that never does it from one that is slow, so it
+    /// is the same on every machine, and that of the other tests.
+    static let patience: Double = 120
 
     /// Waits (up to `seconds`) until what was printed since `mark` contains `text`.
     @discardableResult

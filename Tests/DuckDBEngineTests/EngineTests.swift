@@ -489,10 +489,12 @@ func substring(_ text: String, _ range: UTF16Range?) -> String? {
             try await Task.sleep(nanoseconds: 500_000_000)
             let asked = Date()
             session.interrupt()
-            let rescue = Task { try await Task.sleep(nanoseconds: 8_000_000_000); while !Task.isCancelled { poke(); try await Task.sleep(nanoseconds: 50_000_000) } }
+            // (The rescue comes only after what a test waits for anything: a statement the rescue ended has read the
+            // pipe to its end and is not "interrupted", which is what is asked below. No number of seconds is.)
+            let rescue = Task { try await Task.sleep(nanoseconds: UInt64(TestTiming.patience * 1e9) / 2); while !Task.isCancelled { poke(); try await Task.sleep(nanoseconds: 50_000_000) } }
             let outcome = await running
             rescue.cancel()
-            #expect(Date().timeIntervalSince(asked) < TestTiming.bound(3), "\(statement): ended \(Date().timeIntervalSince(asked)) s after the interrupt")
+            #expect(Date().timeIntervalSince(asked) < TestTiming.patience / 2, "\(statement): ended \(Date().timeIntervalSince(asked)) s after the interrupt")
             #expect(outcome.isInterrupted, "\(statement): \(outcome.status)")
             #expect(!session.isBusy)
         }
@@ -502,11 +504,11 @@ func substring(_ text: String, _ range: UTF16Range?) -> String? {
         async let last = session.run("SELECT * FROM read_csv('\(pipe)')", onProgress: nil)
         try await Task.sleep(nanoseconds: 500_000_000)
         let closing = Date()
-        let rescue = Task { try await Task.sleep(nanoseconds: 8_000_000_000); while !Task.isCancelled { poke(); try await Task.sleep(nanoseconds: 50_000_000) } }
+        let rescue = Task { try await Task.sleep(nanoseconds: UInt64(TestTiming.patience * 1e9) / 2); while !Task.isCancelled { poke(); try await Task.sleep(nanoseconds: 50_000_000) } }
         await instance.close()
         rescue.cancel()
         _ = await last
-        #expect(Date().timeIntervalSince(closing) < TestTiming.bound(3))
+        #expect(Date().timeIntervalSince(closing) < TestTiming.patience / 2)
     }
 
     /// The interrupt comes at any moment of the statement's beginning: before DuckDB has it, while the pipe is
@@ -579,8 +581,10 @@ func substring(_ text: String, _ range: UTF16Range?) -> String? {
         let asked = Date()
         session.interrupt()
         let outcome = await running
+        // (The statement would run for many minutes: that it came back interrupted, within what a test waits for
+        // anything, is the interrupt's doing. How soon is not measured: two seconds were not enough on a busy machine.)
         #expect(outcome.isInterrupted)
-        #expect(Date().timeIntervalSince(asked) < TestTiming.bound(2))
+        #expect(Date().timeIntervalSince(asked) < TestTiming.patience)
         #expect(!session.isBusy)
         let reports = seen.all
         #expect(reports.count >= 3)
