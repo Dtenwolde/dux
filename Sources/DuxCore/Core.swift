@@ -53,6 +53,7 @@ final class Core {
     var terminalIsRunning: Bool { terminal?.isRunning ?? false }
     /// The result grids (GridCore.swift).
     lazy var grids = GridCore(core: self)
+    lazy var maps = MapPanels(scratch: scratch, environment: environment) { [weak self] event in self?.emit(event) }
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -350,7 +351,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]

@@ -7,6 +7,8 @@ absent Sql.Results.Latest
 set Sql.Editor SELECT i AS id, 'duck ' || i AS name FROM range(1, 4) t(i);
 click Sql.Run
 wait Sql.Status 30 ^Run · 3 rows
+sleep 1000
+ids Sql.Results
 wait Sql.Results.Latest 5 ^Latest result, shown$
 count Sql.Results.Card. 1
 set Sql.Editor SELECT i * 2 AS twice FROM range(10) t(i);

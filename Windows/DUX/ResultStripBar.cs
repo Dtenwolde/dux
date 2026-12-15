@@ -69,7 +69,7 @@ internal sealed class ResultStripBar : Grid
         BorderBrush = Ui.Brush("DividerStrokeColorDefaultBrush");
 
         // (The card that has the keyboard has it again after the cards were made anew.)
-        var focused = (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) as FrameworkElement) is { } has && cards.Children.Contains(has) ? AutomationProperties.GetAutomationId(has) : null;
+        var focused = XamlRoot != null && (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) as FrameworkElement) is { } has && cards.Children.Contains(has) ? AutomationProperties.GetAutomationId(has) : null;
         cards.Children.Clear();
         var entries = state.Part("entries")!.Value.EnumerateArray().ToList();
         var viewed = state.Part("viewed")!.Value.GetInt32();
@@ -161,7 +161,7 @@ internal sealed class ResultStripBar : Grid
             // (The result on screen: the accent around its card, as a chosen item has it.)
             button.BorderBrush = accent;
             button.BorderThickness = new Thickness(1.5);
-            button.Background = Ui.Brush("AccentFillColorSelectedTextBackgroundBrush") is SolidColorBrush fill ? new SolidColorBrush(fill.Color) { Opacity = 0.16 } : button.Background;
+            button.Background = Ui.Brush("AccentFillColorDefaultBrush") is SolidColorBrush fill ? new SolidColorBrush(fill.Color) { Opacity = 0.16 } : button.Background;
             button.Resources["ButtonBorderBrushPointerOver"] = accent;
             button.Resources["ButtonBackgroundPointerOver"] = button.Background;
         }

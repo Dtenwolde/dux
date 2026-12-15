@@ -309,11 +309,11 @@ let appTargets: [Target] = [
     // GDI+'s flat C interface (the system's header for it is C++ only).
     .target(name: "CWinGraphics", path: "Sources/CWinGraphics", linkerSettings: [.linkedLibrary("gdiplus")]),
     .target(name: "DuxCore",
-            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity", "AppBasics",
+            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity", "AppBasics", "Geometry",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/DuxCore", swiftSettings: engineSwift),
     // The core without its window: commands in, state and events out, against the real engine.
-    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
+    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench", "Geometry"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
 ]
 #else
 let appDependencies: [Package.Dependency] = []

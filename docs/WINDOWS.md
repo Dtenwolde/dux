@@ -28,8 +28,52 @@ the process's main thread and the core's main actor:
 
 The window holds no state of its own beyond what is on screen. The core says `{"event": "state"}` when something
 changed; the window then asks for the state (`{"cmd": "state"}`) and shows it (`MainWindow.Render`). What is large
-or slow comes as an event of its own: `rows` (a page of a result), `chart` (a picture file), `terminal`. A result
-is named by its target: `sql` (the editor's), `ask:<id>` (one of an answer's), `summary` (a table's rows).
+or slow comes as an event of its own: `grid` (a result's rows or widths changed), `chart` (a picture file),
+`map`, `terminal`. A result is named by its target: `sql` (the editor's), `ask:<id>` (one of an answer's),
+`summary` (a table's rows).
+
+### The result grid
+
+`ResultGrid.cs` is a grid of its own, not a list control: it has views only for the rows in sight (a pool of
+row views that are filled again as the grid moves, and only the columns in sight in each), scrolls by row and
+not by pixel height (a result of millions of rows has no tall panel behind it), and rows are as high as what
+is folded out under them. What it shows and what the keyboard and the pointer do is not decided in C#: the
+core holds, for each target, a `Workbench.GridSession` (`Sources/DuxCore/GridCore.swift`), which is the Mac
+grid's rules without a view: the pages of rows (`ResultPageCache`), the selection as one rectangle
+(`GridSelection`), the widths (fitted to the first rows, grown as more are seen, kept once set by hand), what
+is folded out (`InlineNestedGrid`, `GeometryCells`), the selection's numbers for the status line, and what a
+key does. The window asks for the rows in sight (`gridRows`), tells what was pressed (`gridPointer`, `gridKey`,
+`gridToggle`, `gridWidth`, `gridFit`) and draws the answer. The head of `GridCore.swift` lists the commands.
+
+- **Nested values.** A list, a struct, a map or a VARIANT is a summary in its cell
+  (`NestedFormatter.summary`) with a mark that folds it out under its row, line by line, a list's first fifty
+  items and a line that shows more. A click on the cell or a line, Space or Enter, Right and Left fold; Alt
+  with the click or the key folds all levels; Up and Down go through the lines.
+- **Geometries.** A geometry's cell has a small drawing of its shape (`GeometrySketch`, drawn as a XAML path)
+  and what it is. A click on the drawing, or Space, opens the map under the row (`MapPanel`, below); its lower
+  edge is dragged to make it higher; it opens in a window of its own; "Show on Map" in the grid's menu shows
+  the selected cells' geometries on one map.
+- **Selection and copying.** A click, Shift with a click or the arrows, a drag, the row's number, Ctrl+A,
+  Ctrl with an arrow to the edge, Page Up and Down, Home and End. The menu has the Mac's commands: Copy
+  (Ctrl+C, tab-separated), Copy with Column Names (Ctrl+Shift+C), as CSV, as Markdown, as SQL INSERT, as an
+  IN (…) list, Inspect Value, Show on Map. The text is made by `SelectionCopy` and put on the clipboard by
+  the core (it can be hundreds of megabytes, and does not travel through the window); a long copy shows its
+  progress and can be cancelled.
+- **Sorting and widths.** A click on a header sorts by the engine: ascending, descending, as it came. A
+  divider is dragged; a double click fits the column to the rows in sight.
+- **A value whole.** A double click, Space or Enter on a cell that does not fold: a flyout with the value as
+  text, or as an outline for a nested one, with "Copy value" and "Copy path" (`Workbench.CellInspection`,
+  `CellInspector.cs`).
+- **Earlier results.** Every run leaves a card in the strip over the result (`ResultStripBar.cs`; the entries
+  and their words are `Workbench.ResultHistory` and `ResultStrip`, `Sources/DuxCore/HistoryCore.swift`
+  describes them): "Latest" first, then the newest the strip has room for, and the list of all at its end.
+  A click shows that result again, Escape in the grid goes back to the latest; a card's menu runs its
+  statement again, copies its SQL, inserts it into the editor, pins or removes it. Query > Show Older Result,
+  Show Newer Result and Show Latest Result are Ctrl+Alt+Left, Ctrl+Alt+Right and Ctrl+Alt+Up. Settings >
+  "Keep previous results up to" is the memory they may use. They are kept while the window is open.
+
+With `DUX_GRID_TIMING` set to a file's name the grid writes a line for each layout and for each frame that
+came late while it moved; scene 32 uses it for a result of a hundred thousand rows.
 
 What a view shows is made in `Workbench`, as values, by code that both the Mac's tests and the Windows tests
 run: `AskOutline` (a conversation: questions, steps with their statements, text, results, proposals, what
@@ -403,15 +447,15 @@ The Mac's window is ahead in places. In the editor: completion, signatures, docu
 Rename, Go to Definition and the live preview are not there yet (their logic is in `Workbench`). In Ask: the
 Column Explorer of a result ("Columns"), the recent files on the start page, sources that open the
 documentation, renaming and reordering conversations, colours in the statements. In the sidebar: dragging a name into the editor, and
-the summary's distribution of a column's values. Among the rest: a value that is a list, a struct or a map is shown in the grid as
-DuckDB writes it (`[1, 2, 3]`, `{'a': 1, 'b': [x, NULL]}`), in one cell; it does not open in place as on the Mac.
+the summary's distribution of a column's values.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for): New
 Database File…, Save Database… and Save Database As…, Reopen Closed Window, Reopen Windows from Last Session,
-Use Selection for Find, Keep Result and the earlier results of a tab, Clear (the terminal's screen), and
+Use Selection for Find, Keep Result (which keeps a live preview's result), Clear (the terminal's screen), and
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
 are not there, because what they are about is not: the font, bringing windows and tabs back at launch,
-reattaching databases, scratch databases on disk, the Column Explorer, kept results. Windows and tabs are not
-kept between launches.
+reattaching databases, scratch databases on disk, the Column Explorer, keeping results between launches.
+Windows and tabs are not kept between launches. In the result: the Query menu has no list of the earlier
+results (the strip's button has it), and a line of that list has no menu of its own.
 `docs/DEVELOPING.md`, "The shared code on Windows", lists what the shared code itself does differently there.
 
 ## Looking at the window

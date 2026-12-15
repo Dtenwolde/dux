@@ -84,6 +84,17 @@ internal sealed class MapGrip : Grid
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeNorthSouth);
     }
+
+    /// <summary>(Known to a screen reader, and to what proves the window, as the edge that sizes the map.)</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new GripPeer(this);
+
+    private sealed class GripPeer : FrameworkElementAutomationPeer
+    {
+        public GripPeer(FrameworkElement owner) : base(owner) { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Thumb;
+        protected override bool IsControlElementCore() => true;
+        protected override bool IsContentElementCore() => false;
+    }
 }
 
 /// <summary>One row in sight. To a screen reader it is an item of the grid that says its cells.</summary>
@@ -163,11 +174,6 @@ internal sealed class ResultGrid : UserControl
     private static readonly Dictionary<string, WeakReference<ResultGrid>> Grids = new();
     private static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     private static readonly string? TimingFile = Environment.GetEnvironmentVariable("DUX_GRID_TIMING");
-
-    /// <summary>Makes the view of a map (MapPanel.cs) for a panel of the core's: the grid puts it under the row.</summary>
-    public static Func<string, FrameworkElement>? MakeMap;
-    /// <summary>The core says that a map is to have a window of its own.</summary>
-    public static Action<string, string>? OpenMapWindow;
 
     /// <summary>Escape with nothing of the grid's to give up.</summary>
     public event Action? Escaped;
@@ -311,7 +317,15 @@ internal sealed class ResultGrid : UserControl
     public static bool Route(JsonElement e)
     {
         var name = e.Text("event");
-        if (name == "mapWindow") { OpenMapWindow?.Invoke(e.Text("id"), e.Text("title")); return true; }
+        if (name == "mapWindow")
+        {
+            // A map in a window of its own; the core's panel goes with the window.
+            var panelId = e.Text("id");
+            var window = new MapWindow(panelId, e.Text("title"), "Map.Window");
+            window.Closed += (_, _) => Core.Call("mapClose", ("id", panelId));
+            window.Activate();
+            return true;
+        }
         if (name is not ("grid" or "gridMap" or "inspect")) return false;
         if (Grids.TryGetValue(e.Text("target"), out var reference) && reference.TryGetTarget(out var grid)) grid.Told(name, e);
         return true;
@@ -873,6 +887,8 @@ internal sealed class ResultGrid : UserControl
             view.Grip.Width = Math.Max(0, width - gutter);
             view.Grip.Visibility = Visibility.Visible;
             AutomationProperties.SetAutomationId(view.MapHost, $"{id}.Map.{row}");
+            AutomationProperties.SetAutomationId(view.Grip, $"{id}.MapGrip.{row}");
+            AutomationProperties.SetName(view.Grip, "Height of the map");
         }
         else
         {
@@ -908,8 +924,12 @@ internal sealed class ResultGrid : UserControl
         if (mapNotes.TryGetValue(mapId, out var note)) return Note(note, row);
         if (!maps.TryGetValue(rowId, out var panel))
         {
-            if (MakeMap == null) return Note("", row);
-            panel = MakeMap(mapId);
+            var made = new MapPanel(mapId, $"{id}.MapPanel.{row}", inline: true) { TrailingInset = BarSize + 6 };
+            var column = view.MapColumn;
+            made.OpenInWindow += () => Core.Call("gridMapWindow", ("target", target), ("row", row), ("column", column));
+            // (Escape in the map gives the keyboard back to the grid, at the map's cell.)
+            made.EscapePressed += () => Focus(FocusState.Keyboard);
+            panel = made;
             maps[rowId] = panel;
         }
         // (A panel that was under this row before it left the screen is the same one again.)
@@ -1144,7 +1164,8 @@ internal sealed class ResultGrid : UserControl
         args.Handled = true;
         Apply(answer);
         if (outcome == "inspect") { Inspect(); return; }
-        Reveal();
+        // (All of it selected: the grid stays where it is.)
+        if (name != "A") Reveal();
     }
 
     // MARK: the menu, copying, a value whole

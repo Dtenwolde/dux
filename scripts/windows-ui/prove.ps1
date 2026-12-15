@@ -125,7 +125,8 @@ $scenes += @(
   @{ steps = '30-grid-nested.txt'; clean = $true; arguments = @(); environment = $around },
   @{ steps = '31-grid-select-copy.txt'; clean = $true; arguments = @(); environment = $around },
   @{ steps = '32-grid-large.txt'; clean = $true; arguments = @(); environment = $around + @{ DUX_GRID_TIMING = (Join-Path $Shots 'grid-timing.txt') } },
-  @{ steps = '35-results-kept.txt'; clean = $true; arguments = @(); environment = $around }
+  @{ steps = '35-results-kept.txt'; clean = $true; arguments = @(); environment = $around },
+  @{ steps = '36-grid-geometry.txt'; clean = $true; arguments = @(); environment = $around }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)

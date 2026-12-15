@@ -187,6 +187,7 @@ function Element([string]$id) {
     # (A menu is a window of its own, beside the app's.)
     if ($i -ge 2) {
       $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$process.Id)
+      $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
       foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
         $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
         if ($found) { return $found }

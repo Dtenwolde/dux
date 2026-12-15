@@ -358,9 +358,11 @@ final class GridCore {
 extension Core {
     /// Hands geometries to the map's side (MapCore.swift) under a panel's id.
     func openMap(id: String, items: [(geometry: Geometry, title: String)], crs: String?, title: String) {
+        maps.open(id: id, items: items.map { MapItem(geometry: $0.geometry, title: $0.title) }, crs: crs, title: title)
     }
 
     func closeMap(id: String) {
+        maps.close(id: id)
     }
 }
 #endif

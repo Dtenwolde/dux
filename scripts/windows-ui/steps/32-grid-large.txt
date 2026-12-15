@@ -15,7 +15,7 @@ wheel Sql.Grid -40
 wait Sql.Grid.State 10 rows=100000 realized=([1-3]?\d) shown=([1-2]?\d) top=[1-9]\d*
 report Sql.Grid.State grid-large-wheel.txt
 # Pages with the keyboard.
-clickat Sql.Grid.Cell.0.1
+clickat Sql.Grid.Cell.362.1
 key PageDown
 key PageDown
 key PageDown

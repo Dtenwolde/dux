@@ -70,7 +70,7 @@ public sealed partial class MainWindow : Window
         AddAround();
         Root.Loaded += (_, _) => { PassModesThrough(); CaptionButtons(); Render(); };
         Root.SizeChanged += (_, _) => PassModesThrough();
-        Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); Render(); };
+        Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); MapWindow.ThemeChanged(); Render(); };
         CaptionButtons();
         AppWindow.Closing += OnClosing;
 
@@ -434,6 +434,7 @@ public sealed partial class MainWindow : Window
         args.Cancel = true;
         closed = true;
         Placement.Save(this, handle);
+        foreach (var map in System.Linq.Enumerable.ToList(MapWindow.Open)) map.Close();
         SidebarPane.Save(sidebarWidth, sidebarDecided, !sidebarShown);
         AppWindow.Hide();
         Core.Call("close");
