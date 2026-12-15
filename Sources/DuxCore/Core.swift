@@ -205,9 +205,11 @@ final class Core {
         self.setup = setup
         setup.onChange = { [weak self] in self?.modelsChanged() }
         setup.start()
-        // Where the model computes, behind "In use" in the list, as the helper says it.
+        // Where the model computes, behind "In use" in the list: as the helper says it once it has loaded the
+        // model, and until then (and after it has stopped) what is expected, said as an expectation.
+        setup.expectation = LlamaRuntime.expectation(home: home, environment: environment)
         runtime.assistant.helper.onAcceleration { [weak setup] found in
-            Task { @MainActor in setup?.runs(on: found?.words) }
+            Task { @MainActor in setup?.runs(on: found?.words, again: found?.expected()) }
         }
     }
 

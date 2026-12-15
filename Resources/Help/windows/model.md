@@ -31,3 +31,5 @@ Models are stored in `{{model.folder}}`. {{ui:Delete}} in the list deletes a mod
 ## Memory and speed {#memory}
 
 The model is loaded when you first ask, which takes a moment, and stays loaded while you use it. After some minutes without a question it is unloaded, and the memory is free again. Closing the window ends it too.
+
+Where the model is computed decides how fast it answers. On a computer with a 64-bit Intel or AMD processor, the helper computes the model on a graphics card when Windows has a graphics driver for it that supports Vulkan. Otherwise, and on ARM computers, the model is computed on the processor, which is slower. The list of models says which it is for the model in use: before the model is loaded, where it is expected to run, for example “In use · will run on the processor”; once it is loaded, where it does run.

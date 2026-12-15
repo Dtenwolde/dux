@@ -7,8 +7,9 @@
 #
 #   -App     default: build\windows\DUX of this checkout
 #   -Shots   where the pictures go. Default: build\windows\shots
-#   -Ask     also asks a question (steps\5-ask.txt). It needs a model on this computer (the app's Ask mode offers
-#            the download) and takes minutes on a computer without a graphics card
+#   -Ask     also asks a question (steps\5-ask.txt), and looks at where Settings says the model computes
+#            (steps\53-model-where.txt). They need a model on this computer (the app's Ask mode offers the
+#            download; 53 the smallest of the list) and take minutes on a computer without a graphics card
 #   -Associations  also opens a database through what Windows has for it (steps\45-association.txt). It needs dux
 #            installed from the installer, and -App naming the installed folder
 #   -Only    only these scenes, by the numbers their files begin with: -Only 7,9
@@ -190,7 +191,11 @@ $scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
 # (The question before the last window closes with tables in memory: each of its answers, and it is asked once.)
 $scenes += @{ steps = '52-close-asks-once.txt'; arguments = @(); environment = $files }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
-if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
+if ($Ask) {
+  $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true }
+  # (Where the model computes, in the list of Settings: what is expected before it is loaded, and what its helper says after.)
+  $scenes += @{ steps = '53-model-where.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } }
+}
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($Only.Count -gt 0) { $scenes = @($scenes | Where-Object { $Only -contains ($_.steps -split '-')[0] }) }

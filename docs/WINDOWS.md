@@ -668,7 +668,13 @@ How the helper is started, and what the log says about it:
 - *Where the model computes* is read from the helper's own lines once the model is loaded, never assumed from
   the build: `using device …`, `offloaded N/M layers to GPU`, `system_info: …`. The app writes it into the log in
   plain words (`the model runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers`, or
-  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models. A helper
+  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models
+  (`In use · runs on the processor (AVX2)`). While no helper has the model loaded (before the first question,
+  and after the helper has stopped) the line says what is expected, as an expectation: `In use · will run on
+  the processor`, with the reason when the helper for graphics cards is there and cannot start; `will run on
+  <card>` when that helper found a card the last time it loaded a model (kept beside its log,
+  `llama-server.runs-on.json`, and for the model in use in the window's memory); and `will run on a graphics
+  card if one can be used, otherwise on the processor` before its first loading (`LlamaRuntime.expectation`). A helper
   for a graphics card that computes on the processor says why (no card it can use, none of the layers went
   there, or it did not start), and the helper's lines about it follow in the log.
 - *A model that the memory has room for three times* stays loaded for half an hour after the last question,
@@ -797,8 +803,8 @@ of their own (`DUX_SESSION`). Scene 45 needs the app installed and is run with
 double click does (`shell start`).
 
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
-`ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
-graphics card).
+`ask-script.json`. `-Ask` adds the scenes with the model on the computer: 5 asks it a question, 53 looks at
+where Settings says the model computes, before it is loaded and after (minutes without a graphics card).
 
 `shot` is a picture of the window itself, whole at any size, without menus and tips (they are windows of their
 own); `screenshot` copies what is on the screen where the window is, with them. For a `screenshot` the window must

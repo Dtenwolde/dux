@@ -442,6 +442,47 @@ import Testing
         #expect(!LlamaAcceleration.isOfInterest("llama_model_loader: - kv   3: general.name str = Pond"))
     }
 
+    /// Before a helper has loaded the model, the list of models says where it is expected to compute, as an
+    /// expectation: from what the system names (a Mac), from what the helper for graphics cards found the last
+    /// time (Windows), or both ways it can go.
+    @Test func whereTheModelWillComputeIsSaidAsAnExpectation() throws {
+        // What the build and the system say: a Mac's graphics processor, part of a model on one, the processor.
+        let chip = ModelCompute.graphics(.init(name: "Apple M3 Max"))
+        #expect(chip.expected == "will run on Apple M3 Max" && LlamaRuntime.expectation(compute: chip) == "will run on Apple M3 Max")
+        #expect(ModelCompute.graphics(.init(name: "Apple M3 Max", layers: .some)).expected == "will run partly on Apple M3 Max, the rest on the processor")
+        #expect(ModelCompute.sharedGraphics.expected == "will run on the graphics processor")
+        #expect(ModelCompute.processor.expected == "will run on the processor" && ModelCompute.graphics(.init(name: "Apple M3 Max", layers: .none)).expected == "will run on the processor")
+        #expect(LlamaRuntime.expectation(compute: .processor) == "will run on the processor")
+        // No layers for a graphics card, whatever there is: the processor.
+        #expect(LlamaRuntime.expectation(compute: chip, layers: 0) == "will run on the processor")
+        #expect(LlamaRuntime.expectation(compute: .processor, layers: 0, graphics: .chosen) == "will run on the processor")
+
+        // The helper for graphics cards. This computer has nothing it could start with: the processor, and why.
+        #expect(LlamaRuntime.expectation(compute: .processor, graphics: .cannotStart) == "will run on the processor: no graphics card it can use was found")
+        // It will be started and has never loaded a model here: it may find a card, or not.
+        #expect(LlamaRuntime.expectation(compute: .processor, graphics: .chosen) == "will run on a graphics card if one can be used, otherwise on the processor")
+        // It has: what it found then is expected again, without the layers, which were one model's.
+        let card = LlamaAcceleration(device: "NVIDIA GeForce RTX 4050 Laptop GPU", offloaded: 25, layers: 33, processor: "AVX2")
+        #expect(card.expected() == "will run on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers")
+        #expect(LlamaRuntime.expectation(compute: .processor, graphics: .chosen, remembered: card) == "will run on NVIDIA GeForce RTX 4050 Laptop GPU")
+        let none = LlamaAcceleration(processor: "AVX2", why: "no graphics card it can use was found")
+        #expect(LlamaRuntime.expectation(compute: .processor, graphics: .chosen, remembered: none) == "will run on the processor (AVX2): no graphics card it can use was found")
+        // (Not asked of the plain helper: what the other one found is not this one's.)
+        #expect(LlamaRuntime.expectation(compute: .processor, graphics: .none, remembered: card) == "will run on the processor")
+
+        // What a helper found is kept beside its log, under its name, for the next launch.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("runs-on-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(LlamaAcceleration.remembered(in: folder, helper: LlamaRuntime.graphicsHelperName) == nil)
+        card.remember(in: folder, helper: LlamaRuntime.graphicsHelperName)
+        #expect(LlamaAcceleration.remembered(in: folder, helper: LlamaRuntime.graphicsHelperName) == card)
+        #expect(LlamaAcceleration.remembered(in: folder, helper: "llama-server.exe") == nil)
+        none.remember(in: folder, helper: LlamaRuntime.graphicsHelperName)
+        #expect(LlamaAcceleration.remembered(in: folder, helper: LlamaRuntime.graphicsHelperName) == none)
+        try Data("not what was written".utf8).write(to: try #require(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first))
+        #expect(LlamaAcceleration.remembered(in: folder, helper: LlamaRuntime.graphicsHelperName) == nil)
+    }
+
     @Test func howManyThreadsTheHelperIsGiven() {
         // Twelve cores of one kind: all of them. Eight cores, each with two halves, are eight entries: eight.
         #expect(LlamaThreads.choose(classes: Array(repeating: 0, count: 12))?.count == 12)
