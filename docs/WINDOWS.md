@@ -639,6 +639,40 @@ The app starts the helper with `-lv 4` and keeps what it says in `%LOCALAPPDATA%
 and the machine, and a last one about how it ended. A helper that ends while it starts is reported in Ask
 with its exit code and its last lines.
 
+How the helper is started, and what the log says about it:
+
+- *At full speed.* Windows slows a program down that has no window in front, most of all on battery
+  ("power throttling"), and the helper never has a window. The app switches that off for the helper
+  (`SetProcessInformation`, `ProcessPowerThrottling`, execution speed: never throttled) and starts it at normal
+  priority. The log's line `speed:` says what Windows answered when asked afterwards.
+- *With a said number of threads.* As many as the processor has cores; on a processor with fast and efficient
+  cores, the fast ones only (four or more of them). Left alone, the helper takes every core, and its threads
+  wait for the slowest. The same line says the count and why.
+- *Where the model computes* is read from the helper's own lines once the model is loaded, never assumed from
+  the build: `using device …`, `offloaded N/M layers to GPU`, `system_info: …`. The app writes it into the log in
+  plain words (`the model runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers`, or
+  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models. A helper
+  for a graphics card that computes on the processor says why (no card it can use, none of the layers went
+  there, or it did not start), and the helper's lines about it follow in the log.
+- *A model that the memory has room for three times* stays loaded for half an hour after the last question,
+  others for five minutes: loading a model and reading the first prompt again are the slow part without a
+  graphics card.
+
+**The helper for graphics cards** (x64, `LLAMA_GPU=vulkan` when the helper is built): a second program,
+`llama-server-vulkan.exe`, beside the plain one, built from the same sources with `-DGGML_VULKAN=ON`. It is
+built with the Vulkan SDK that `scripts/build-inputs.lock` pins (headers, `vulkan-1.lib`, `glslc.exe`), which
+the build downloads, checks and unpacks into `build\windows\vulkan-sdk` without an administrator; nothing of
+the SDK is in the app, and nothing has to be installed where the app runs. The helper needs Windows'
+`vulkan-1.dll`, which every current graphics driver brings. The app starts it only where that library loads
+from `System32`; else, and when it does not come up, the plain helper is started as before (the log says
+which program runs, and why). `DUCKDB_APP_GPU=off` keeps to the plain helper.
+
+The helper is not told how many layers go to the card (`-ngl auto`): llama.cpp measures the card's free
+memory and puts there what fits beside the context, leaving a gigabyte free, and the rest of the model
+computes on the processor. With a discrete card and one in the processor, llama.cpp takes the discrete one.
+A machine without a card that Vulkan can use computes on the processor with this helper as with the plain
+one; `build-windows.ps1 test-helper` runs both where it can and prints what each said.
+
 A signed run has four jobs after the tests. `plan` says what the run makes and, for a tag, stops unless the
 tag is `v` + `APP_VERSION` of `release/release.env`, `Windows/DUX/DUX.csproj` has the same `<Version>`, the
 commit is on `main` and `release/notes/<version>.md` is there. `build` makes the app's folder for each

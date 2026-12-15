@@ -40,7 +40,7 @@ final class Rig: @unchecked Sendable {
     }()
 
     init(mode: String = "ok", answers: [Any]? = nil, idleSeconds: Double = 0, executable: URL? = nil, context: Int = 16_384,
-         gpuLayers: Int = LlamaHelperConfiguration.allLayers, startTimeout: Double = 20, loadCeiling: Double = 1_800, loadSeconds: Double? = nil) throws {
+         gpuLayers: Int = LlamaHelperConfiguration.allLayers, startTimeout: Double = 20, loadCeiling: Double = 1_800, loadSeconds: Double? = nil, plain: URL? = nil) throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("assistant-llama-\(Foundation.UUID().uuidString)", isDirectory: true)
         state = folder.appendingPathComponent("state", isDirectory: true)
         try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
@@ -53,9 +53,11 @@ final class Rig: @unchecked Sendable {
             try JSONSerialization.data(withJSONObject: answers).write(to: file)
             environment["FAKE_LLAMA_ANSWERS"] = file.path
         }
-        helper = LlamaHelper(configuration: LlamaHelperConfiguration(executable: executable ?? Self.fake, idleSeconds: idleSeconds, startTimeout: startTimeout, loadCeiling: loadCeiling,
-                                                                     stateDirectory: folder.appendingPathComponent("run"), environment: environment,
-                                                                     gpuLayers: gpuLayers))
+        var configuration = LlamaHelperConfiguration(executable: executable ?? Self.fake, idleSeconds: idleSeconds, startTimeout: startTimeout, loadCeiling: loadCeiling,
+                                                     stateDirectory: folder.appendingPathComponent("run"), environment: environment,
+                                                     gpuLayers: gpuLayers)
+        configuration.plainExecutable = plain
+        helper = LlamaHelper(configuration: configuration)
         assistant = LlamaAssistant(helper: helper, models: Models(file: modelFile, context: context), cheatSheet: Self.cheatSheet)
     }
 

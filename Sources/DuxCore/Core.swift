@@ -205,6 +205,10 @@ final class Core {
         self.setup = setup
         setup.onChange = { [weak self] in self?.modelsChanged() }
         setup.start()
+        // Where the model computes, behind "In use" in the list, as the helper says it.
+        runtime.assistant.helper.onAcceleration { [weak setup] found in
+            Task { @MainActor in setup?.runs(on: found?.words) }
+        }
     }
 
     /// The model that answers is the chosen one that is ready; with none, Ask shows the models that can be downloaded.
