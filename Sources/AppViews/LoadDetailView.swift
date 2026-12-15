@@ -69,7 +69,7 @@ public final class LoadDetailViewController: NSViewController {
     static let inset: CGFloat = 16
     static let rowHeight: CGFloat = 73
 
-    private struct Row {
+    @MainActor private struct Row {
         let title: String
         let value = NSTextField(labelWithString: "")
         let note = NSTextField(labelWithString: "")
