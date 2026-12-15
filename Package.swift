@@ -319,7 +319,7 @@ let appTargets: [Target] = [
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/DuxCore", swiftSettings: engineSwift),
     // The core without its window: commands in, state and events out, against the real engine.
-    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench", "Geometry"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
+    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench", "Assistant", "Geometry"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
 ]
 #else
 let appDependencies: [Package.Dependency] = []

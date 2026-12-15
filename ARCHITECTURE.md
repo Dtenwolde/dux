@@ -1199,6 +1199,69 @@ picture of a statement's geometries, `show` opens the panel in a window, `measur
 what a cell and a drawing cost, `build-map` writes the map file (what `dux-map-build` does,
 which the builds use because it needs no AppKit).
 
+### A map in an answer
+
+In Ask the model can show a result on the map, the way it can draw a chart: the tool `map`
+beside `plot` (`AskTools.map`, `ToolName.map`). It is `run_query` in every respect (the
+gate, the row limit, the rows the model reads), and then the rows go on the map:
+
+- **What is drawn** is decided by `AskMaps.plan`: the columns the call names (`geometry`, or
+  `lon` and `lat`; `label` for the names of the rows, `size` for a number that sizes the
+  points), and for what it leaves out, what the result has: its first GEOMETRY column, else a
+  pair of number columns that are a longitude and a latitude by their names
+  (`AskMaps.positionColumns`: `longitude`/`latitude`, `lon`/`lat`, `lng`, `long`, also as a
+  word of a longer name such as `pickup_lon` with `pickup_lat`, and `x` with `y`), else a
+  BLOB or text column whose values are WKB or WKT. A text column called `name`, `label` or
+  `title` names the rows when the call does not. No extension is needed for any of it.
+- **The scene** is `AskMaps.scene`: one `AskMapShape` a row (its geometry, its row, its name,
+  the radius of its point, its colour), the coordinate system and where the shapes are placed
+  (`GeometryPlacement`), a summary ("8 points at lon, lat, named by name") and the notes that
+  stand under the map: that only the first rows are drawn when the statement has more than
+  the result holds or more than `AskMaps.maxRows`, and how many rows have no position. Points
+  have one colour and are told apart by their names; lines and areas take the palette's
+  colours in turn. The area of a point grows with its number (`AskMaps.radii`).
+- **What cannot be drawn** is an `AskMaps.Failure` with one sentence (`sentence`) and what
+  the model can do (`advice`): no rows, nothing to place, a column that is not there or holds
+  something else, one of longitude and latitude without the other, numbers that are not
+  degrees or are the wrong way round, positions that are all missing, geometries of several
+  coordinate systems. A call that named the wrong columns is an error the model repairs, as
+  a chart that does not fit; otherwise the statement's rows are a result like any other, the
+  model is told why there is no map, and if its answer does not say so the app adds the
+  sentence under it (`AskConversationModel.settle`, `AskMaps.saysThereIsNoMap`).
+- **In the answer** the map stands where the result is cited: the block's `map` (an `AskMap`:
+  the columns, and whether it is shown) and the style `.map`, which is also what
+  `{{result:r3|map}}` asks for. It is kept with the conversation as a chart is, and drawn
+  again from the rows that were kept. A result with a GEOMETRY column or a longitude and a
+  latitude has a "Map" switch (`AskMaps.mayHaveMap`, `AskConversationModel.showMap`), also
+  when the model did not ask for a map.
+- **What the model knows**: a paragraph of the working method that goes with the tool
+  (`LlamaAgentPrompt.maps`), a section of the cheat-sheet about GEOMETRY values, and two
+  passages of the app's own that `search_documentation` finds before the pack's
+  (`AskNotes`: how rows get onto a map, and what DuckDB does with geometries with and without
+  the spatial extension). A test holds what they say to DuckDB (`AskMapTests`).
+
+On the Mac the map is the panel of the grid's maps (`AskMapBox` around `InlineMapView`: zoom,
+pan, fit, a window of its own, the names beside the points and in the read-out). `MapPanelItem`
+has a name, a radius and a place in the palette for that; the names of the world leave the
+names of the shapes their room. `duckdb-ask` prints a map as its line and has its facts in
+`--json`. Pictures: `--render-shots <dir> --ask --only maps`.
+
+Another platform shows the same block with its own panel. The conversation as values
+(`AskOutline`) says for a result `map` (the map is shown), `mapOffered` (the switch is there)
+and `mapColumns` (what it is drawn from); a `.map` block whose map is shown has no grid. The
+view calls `AskConversationModel.showMap` for the switch (the answer is the sentence to show
+when there is no map) and draws `AskMaps.scene` of the result's rows: the shapes with their
+names, radii and colours, the title for the window, the notes under the map. Until a platform
+has that view its program says so to every conversation (`AskConversationModel.drawsMaps`,
+handed to `AskTools.drawsMaps`): the tool is not offered to the model there, and the
+paragraph and the passages go with the tool. The shared rules themselves draw a map wherever
+they are not told otherwise, so their tests are the same on every platform. The core of the
+Windows app says no for now (a test of the core states it) and has the switch and the
+scene's words as commands (`askMap`, `askMapScene`).
+
+Not built: colouring the shapes by a column (it needs a legend); a click on a shape that
+selects its row; a map in the SQL editor's results beyond the grid's own.
+
 Not built: reprojection (a geometry in a projected system is shown on a plane, not moved
 onto the map); a more detailed map as a download; counties outside the United States
 (Natural Earth has none); the sketch in the Quick Look preview's table; "Show on Map" with
