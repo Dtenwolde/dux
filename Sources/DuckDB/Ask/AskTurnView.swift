@@ -489,7 +489,7 @@ final class AskTurnView: NSView {
         // The trace: one line when closed, its steps when open; not there when nothing was done.
         let summary = new.traceSummary
         let working = new.isRunning && summary.isEmpty && new.pipeline != true
-        if new.pipeline == true, new.isRunning, new.dataBlocks.isEmpty, let sql = new.steps.last?.sql {
+        if let sql = new.pendingStatement {
             pending.show(sql, isSQL: true)
             pending.isHidden = false
         } else {

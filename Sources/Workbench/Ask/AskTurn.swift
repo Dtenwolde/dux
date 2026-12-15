@@ -199,6 +199,16 @@ public struct AskTurn: Codable, Equatable, Sendable, Identifiable {
     /// The turn went through the fixed pipeline (question, statement, result): its steps are
     /// the drafts of the statement. `nil` for a turn of the tool session.
     public var pipeline: Bool?
+    /// The statement the model is writing at this moment, as far as it is written (the tool session); `nil` at any other time.
+    public var writing: String?
+
+    /// The statement to show while nothing has come of it yet: the pipeline's draft while it is checked and run, the
+    /// tool session's while the model writes it.
+    public var pendingStatement: String? {
+        guard isRunning else { return nil }
+        if pipeline == true { return dataBlocks.isEmpty ? steps.last?.sql : nil }
+        return writing.flatMap { $0.isEmpty ? nil : $0 }
+    }
 
     public init(id: UUID = UUID(), question: String, askedAt: Date = Date()) {
         self.id = id

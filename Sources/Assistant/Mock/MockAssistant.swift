@@ -13,6 +13,10 @@ public enum MockStep: Sendable, Equatable {
     case say(String)
     /// A tool call; the app carries it out.
     case call(String, [String: String])
+    /// A tool call whose statement is seen while it is written (`.drafting`, in pieces), then made as `.call` makes it.
+    case write(String, [String: String])
+    /// Words that are seen while they are written (`.answering`, in pieces) and are not the answer: what follows says what they were.
+    case muse(String)
     /// Only when the last tool call failed: think this, then call `run_query` with the SQL
     /// (how a model repairs a statement after reading the binder's error).
     case repair(thought: String, sql: String)
@@ -197,6 +201,23 @@ public final class MockAssistant: Assistant, @unchecked Sendable {
                         }
                     case .call(let name, let arguments):
                         guard await call(name, arguments) else { break }
+                    case .write(let name, let arguments):
+                        emit(.drafting(tool: name, sql: ""))
+                        let sql = arguments["sql"] ?? ""
+                        var written = 0
+                        while written < sql.count, !Task.isCancelled {
+                            written = min(sql.count, written + pieceLength)
+                            emit(.drafting(tool: name, sql: String(sql.prefix(written))))
+                            if pace > 0 { _ = await rest(pace) }
+                        }
+                        guard await call(name, arguments) else { break }
+                    case .muse(let text):
+                        var written = 0
+                        while written < text.count, !Task.isCancelled {
+                            written = min(text.count, written + pieceLength)
+                            emit(.answering(String(text.prefix(written))))
+                            if pace > 0 { _ = await rest(pace) }
+                        }
                     case .repair(let thought, let sql):
                         guard lastFailed else { continue }
                         emit(.thinking(thought))

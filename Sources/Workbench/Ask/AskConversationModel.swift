@@ -801,9 +801,42 @@ public final class AskConversationModel {
         return (step, progress)
     }
 
+    /// The turn's answer is what the model has written so far of a generation that may yet be something else (`.answering`).
+    private var answerIsProvisional = false
+
     private func take(_ event: AssistantEvent, in id: UUID) {
+        // What was shown while the model wrote gives way to what it came to.
+        let wasProvisional = answerIsProvisional
+        switch event {
+        case .thinking, .drafting, .toolCall, .finished:
+            if wasProvisional || turns.first(where: { $0.id == id })?.writing != nil {
+                update(id) { turn in
+                    if case .drafting = event {} else { turn.writing = nil }
+                    if wasProvisional {
+                        turn.answer = ""
+                        self.layOut(&turn, streaming: true)
+                    }
+                }
+            }
+            answerIsProvisional = false
+        case .text, .cancelled, .failed:
+            // (The answer takes the place of the words in one step; stopped half-way, what there is of them stays.)
+            answerIsProvisional = false
+        default: break
+        }
         switch event {
         case .status(let text): progress(text)
+        case .drafting(let tool, let sql):
+            update(id) { $0.writing = AskSQL.scrubbed(sql) }
+            progress(tool == ToolName.proposeStatement ? "Writing a statement for you…" : sql.isEmpty ? "Working…" : "Writing a query…")
+        case .answering(let words):
+            answerIsProvisional = true
+            update(id) { turn in
+                turn.writing = nil
+                turn.answer = words
+                self.layOut(&turn, streaming: true)
+            }
+            progress("Answering…")
         case .thinking(let text):
             update(id) { turn in
                 if let last = turn.steps.indices.last, turn.steps[last].kind == .thought {
@@ -879,6 +912,8 @@ public final class AskConversationModel {
             progress("Thinking…")
         case .text(let piece):
             update(id) { turn in
+                turn.writing = nil
+                if wasProvisional { turn.answer = "" }
                 turn.answer += piece
                 self.layOut(&turn, streaming: true)
             }
@@ -975,9 +1010,11 @@ public final class AskConversationModel {
         known = known.filter { entry in turns.first { $0.id == id }?.steps.contains { $0.resultID == entry.id } ?? false } + known.filter { entry in !(turns.first { $0.id == id }?.steps.contains { $0.resultID == entry.id } ?? false) }
         defer { reusable = [:] }
         let read = tools.readSources
+        answerIsProvisional = false
         update(id) { turn in
             turn.state = state
             turn.seconds = seconds
+            turn.writing = nil
             if !read.isEmpty { turn.read = (turn.read ?? []) + read.filter { !(turn.read ?? []).contains($0) } }
             for index in turn.steps.indices { turn.steps[index].isRunning = false }
             AskDrop.takeSuggestions(&turn)

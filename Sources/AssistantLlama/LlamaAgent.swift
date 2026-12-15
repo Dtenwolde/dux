@@ -139,6 +139,41 @@ public enum LlamaAgentPrompt {
     static let nothingChanged = "(Nothing has been changed: I can only read. A statement that changes something is shown with a Run button, for you to run.)"
 
     /// A tool call the model wrote as text when it had no tools left ("<tool_call>...") is not part of an answer.
+    /// The statement in the arguments of a call that is still being written (`{"sql":"SELECT count(*) FROM ord`): what
+    /// there is of the value of `sql`, with its escapes read; `nil` before the value has begun or when there is none.
+    static func statementSoFar(inArguments written: String) -> String? {
+        guard let key = written.range(of: "\"sql\"") else { return nil }
+        var rest = written[key.upperBound...].drop { $0 == " " || $0 == "\n" || $0 == "\t" }
+        guard rest.first == ":" else { return nil }
+        rest = rest.dropFirst().drop { $0 == " " || $0 == "\n" || $0 == "\t" }
+        guard rest.first == "\"" else { return nil }
+        var out = ""
+        var index = rest.index(after: rest.startIndex)
+        while index < rest.endIndex {
+            let character = rest[index]
+            if character == "\"" { break }
+            guard character == "\\" else { out.append(character); index = rest.index(after: index); continue }
+            // An escape; one that is not whole yet waits for the next piece.
+            let next = rest.index(after: index)
+            guard next < rest.endIndex else { break }
+            switch rest[next] {
+            case "n": out.append("\n")
+            case "t": out.append("\t")
+            case "r": break
+            case "u":
+                let digits = rest[rest.index(after: next)...].prefix(4)
+                guard digits.count == 4, let value = UInt32(digits, radix: 16) else { return out }
+                // (Half of a pair, an emoji in a string: left out of what is shown meanwhile.)
+                if let scalar = Unicode.Scalar(value) { out.unicodeScalars.append(scalar) }
+                index = rest.index(next, offsetBy: 5)
+                continue
+            default: out.append(rest[next])
+            }
+            index = rest.index(after: next)
+        }
+        return out
+    }
+
     static func withoutCallText(_ text: String) -> String {
         guard let start = text.range(of: "<tool_call>") else { return text }
         return String(text[..<start.lowerBound])
@@ -285,7 +320,10 @@ extension LlamaAssistant {
     }
 
     /// One generation of the loop. A helper that died is started again once.
-    private func generate(_ chat: LlamaChat, model: LlamaModelFile, yield: @escaping @Sendable (AssistantEvent) -> Void) async throws -> Generation {
+    /// What the model writes is passed on while it writes, for the screen (`.answering`, `.drafting`): on a slow
+    /// computer a statement takes seconds to write and an answer many. `answers`: the words of this generation may be
+    /// the answer (not the statement that is written under a grammar).
+    private func generate(_ chat: LlamaChat, model: LlamaModelFile, answers: Bool = true, yield: @escaping @Sendable (AssistantEvent) -> Void) async throws -> Generation {
         for attempt in 0..<2 {
             let endpoint: LlamaEndpoint
             do {
@@ -305,6 +343,7 @@ extension LlamaAssistant {
             var pieces: [Int: LlamaToolCall] = [:]
             // (What was said while the model read the prompt is over when it writes.)
             var reading = false
+            var shownWords = "", shownStatement: String?
             do {
                 for try await piece in LlamaClient.chat(chat, at: endpoint) {
                     if case .reading(let done, let total, let seconds) = piece {
@@ -315,13 +354,26 @@ extension LlamaAssistant {
                     switch piece {
                     case .reading: break
                     case .reasoning(let text): yield(.thinking(text))
-                    case .content(let text): out.text += text
+                    case .content(let text):
+                        out.text += text
+                        if pieces.isEmpty {
+                            let words = LlamaAgentPrompt.withoutCallText(out.text).trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !words.isEmpty, words != shownWords {
+                                shownWords = words
+                                yield(answers ? .answering(words) : .drafting(tool: ToolName.proposeStatement, sql: words))
+                            }
+                        }
                     case .toolCall(let index, let id, let name, let arguments):
                         var call = pieces[index] ?? LlamaToolCall(id: "", name: "", arguments: "")
                         if let id, !id.isEmpty { call.id = id }
                         if let name { call.name += name }
                         call.arguments += arguments
                         pieces[index] = call
+                        // (One call a step: the first is the one that is carried out.)
+                        if index == pieces.keys.min(), !call.name.isEmpty {
+                            let statement = LlamaAgentPrompt.statementSoFar(inArguments: call.arguments) ?? ""
+                            if shownStatement != statement { shownStatement = statement; yield(.drafting(tool: call.name, sql: statement)) }
+                        }
                     case .done(let usage): out.usage = usage
                     }
                 }
@@ -415,7 +467,7 @@ extension LlamaAssistant {
                 mustCall = false
                 var generation: Generation
                 do {
-                    generation = try await generate(chat, model: model, yield: yield)
+                    generation = try await generate(chat, model: model, answers: !forced, yield: yield)
                 } catch AgentFailure.ended(.failed(.contextFull)) where !compactedAll && !request.history.isEmpty && compacted < request.history.count {
                     // The helper counted more than the estimate: everything earlier goes to its summary, this turn's steps stay.
                     compactedAll = true

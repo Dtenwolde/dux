@@ -205,6 +205,13 @@ public enum AssistantEvent: Sendable, Equatable {
     case toolResult(id: String, ToolResult)
     /// The answer's prose, in pieces as it is generated (`AnswerMarkup` says what it may hold).
     case text(String)
+    /// The statement of a call the model is writing, as far as it is written (whole each time; empty while only the
+    /// tool is known). For the screen only: nothing is carried out before the `.toolCall`, which replaces it.
+    case drafting(tool: String, sql: String)
+    /// The words the model is writing, as far as they are written (whole each time), from a runtime that only knows
+    /// at the end of a generation what they are. For the screen only: the `.text` that follows is the answer and
+    /// replaces them; a `.thinking`, `.drafting` or `.toolCall` that follows says they were not the answer.
+    case answering(String)
     /// Older turns were left out of the prompt to make room (how many).
     case contextTrimmed(turns: Int)
     case finished(AskUsage)
