@@ -51,6 +51,7 @@ extension Core {
         if setup == nil { disabled.append("duckdb.models") }
         var titles: [String: String] = ["duckdb.version": "DuckDB " + (engine.libraryVersion.hasPrefix("v") ? String(engine.libraryVersion.dropFirst()) : engine.libraryVersion), "file.newTab": mode == "ask" ? "New Conversation" : "New Query Tab"]
         if let shown = sidebarState()["shown"] as? Bool { titles["view.sidebar"] = shown ? "Hide Sidebar" : "Show Sidebar" }
+        explorer.menu(titles: &titles, disabled: &disabled)
         return ["menus": AppCommands.menu(Core.features), "checked": checked, "disabled": disabled, "titles": titles]
     }
 

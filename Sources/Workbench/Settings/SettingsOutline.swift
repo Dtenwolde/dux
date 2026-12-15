@@ -209,7 +209,7 @@ public struct SettingsOutline {
                     tip: "Off, a new unsaved database is in memory: fast, and its tables are gone when the app ends (File > Save Database As… keeps them). On, it is a file of the app’s: its tables come back, and loading much data is slower.",
                     availability: .macOnly("A new database is always in memory on Windows; it is not kept between launches yet.")),
                 Row(key: WorkbenchSettings.Key.showColumnExplorer, label: "Results:", title: "Show the Column Explorer beside results", control: .toggle,
-                    value: Self.flag(workbench.showColumnExplorer), availability: .macOnly("The Column Explorer is not built on Windows yet.")),
+                    value: Self.flag(workbench.showColumnExplorer)),
                 Row(key: WorkbenchSettings.Key.resultCacheMegabytes, label: nil, title: "Keep previous results up to",
                     control: .choice(WorkbenchSettings.resultCacheChoices.map { Choice(title: Self.title(megabytes: $0), value: String($0)) }), value: String(workbench.resultCacheMegabytes),
                     availability: .macOnly(history)),

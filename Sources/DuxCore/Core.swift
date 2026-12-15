@@ -53,6 +53,8 @@ final class Core {
     var terminalIsRunning: Bool { terminal?.isRunning ?? false }
     /// The result grids (GridCore.swift).
     lazy var grids = GridCore(core: self)
+    /// The Column Explorer beside the editor's result (ExplorerCore.swift).
+    lazy var explorer = ExplorerCore(core: self)
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -115,6 +117,7 @@ final class Core {
     func flush() {
         sidebarTick()
         grids.flush()
+        explorer.flush()
         if stateChanged {
             stateChanged = false
             // (Foundation on Windows writes the preferences when it is told to, not when the program ends.)
@@ -260,7 +263,7 @@ final class Core {
                 "tabs": model.tabs.map { ["id": $0.id.uuidString, "title": $0.title] }, "selected": model.selectedIndex,
                 "tabId": model.selectedTab?.id.uuidString ?? "", "text": model.selectedTab?.text ?? "",
                 "sql": sqlState(), "ask": askState(), "sidebar": sidebarState(), "summary": summaryState(),
-                "editor": editing.state(hasFormatter: true), "around": aroundState(),
+                "editor": editing.state(hasFormatter: true), "around": aroundState(), "explorer": explorer.state(),
                 "terminal": ["running": terminal?.isRunning ?? false, "banner": terminalBanner]]
     }
 
@@ -349,7 +352,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) ?? explorer.command(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]

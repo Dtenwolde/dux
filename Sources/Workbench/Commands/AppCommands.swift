@@ -136,7 +136,7 @@ public enum AppCommands {
             AppCommand("view.editor", ["View", "Editor"], "⌘1", own("Ctrl+2"), as: ["View", "SQL"]),
             AppCommand("view.terminal", ["View", "Terminal"], "⌘2", own("Ctrl+3")),
             AppCommand("view.sidebar", ["View", "Show Sidebar"], "⌃⌘S", own("Ctrl+B"), group: true),
-            AppCommand("view.columnExplorer", ["View", "Show Column Explorer"], "⌘I", .notYet("The Column Explorer is not built on Windows yet.")),
+            AppCommand("view.columnExplorer", ["View", "Show Column Explorer"], "⌘I", keys("Ctrl+I")),
             AppCommand("view.hideQueryLog", ["View", "Hide Query Log in Ask"], nil, plain),
             AppCommand("view.bigger", ["View", "Bigger"], "⌘+", own("Ctrl+Plus"), group: true),
             AppCommand("view.smaller", ["View", "Smaller"], "⌘-", own("Ctrl+Minus")),

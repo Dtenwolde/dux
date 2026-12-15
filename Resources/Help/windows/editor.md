@@ -16,6 +16,10 @@ A result is a grid that reads rows as you scroll. A click on a column's head sor
 
 A value that is a list, a struct or a map is shown as DuckDB writes it, in one cell.
 
+## Column statistics {#columns}
+
+{{menu:View > Show Column Explorer}}, or {{ui:Columns}} over the editor, opens a panel beside the result with one card for each column: how many values are missing, how many are distinct, the range, the most common values and a small histogram. Click a card to select its column. The panel needs room: in a narrow window it goes, and comes back when the window is wider.
+
 ## Formatting {#format}
 
 {{menu:Query > Format SQL}} lays out the statement of the cursor, or those of the selection; {{menu:Query > Format All SQL}} the whole tab. The editor can also format by itself: while you type, when a statement ends, or when it is run. The menu of the {{ui:Format}} button and [Settings](help:settings#sql-editor) choose when, and how keywords are written.
