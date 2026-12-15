@@ -41,6 +41,17 @@ public func dux_start(_ arguments: UnsafePointer<CChar>?, _ callback: DuxEventCa
     }
 }
 
+/// Before there is a window: what this program becomes (SessionCore.swift). 1: nothing, another window has taken
+/// its files and it ends; 0: a window, and `dux_start` follows.
+@_cdecl("dux_launch")
+public func dux_launch(_ arguments: UnsafePointer<CChar>?) -> Int32 {
+    MainActor.assumeIsolated {
+        let list = arguments.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String] ?? []
+        let environment = ProcessInfo.processInfo.environment
+        return SessionCore.launch(arguments: list, home: FileManager.default.homeDirectoryForCurrentUser.path, environment: environment) ? 1 : 0
+    }
+}
+
 @_cdecl("dux_call")
 public func dux_call(_ command: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>? {
     // (The text leaves the main actor, and is copied for the caller here: a pointer may not be handed out of it.)

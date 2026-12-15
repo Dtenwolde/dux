@@ -3,18 +3,22 @@
 # (drive.ps1, with the steps in steps\) and takes pictures of the window. Every step that waits for something
 # fails when it does not come, so the script's exit status says whether everything worked.
 #
-#   powershell -ExecutionPolicy Bypass -File scripts\windows-ui\prove.ps1 [-App <folder of DUX.exe>] [-Shots <folder>] [-Ask] [-Only <numbers>]
+#   powershell -ExecutionPolicy Bypass -File scripts\windows-ui\prove.ps1 [-App <folder of DUX.exe>] [-Shots <folder>] [-Ask] [-Only <numbers>] [-Under <folder>]
 #
 #   -App     default: build\windows\DUX of this checkout
 #   -Shots   where the pictures go. Default: build\windows\shots
 #   -Ask     also asks a question (steps\5-ask.txt). It needs a model on this computer (the app's Ask mode offers
 #            the download) and takes minutes on a computer without a graphics card
+#   -Associations  also opens a database through what Windows has for it (steps\45-association.txt). It needs dux
+#            installed from the installer, and -App naming the installed folder
 #   -Only    only these scenes, by the numbers their files begin with: -Only 7,9
+#   -Under   the folder in which the folder of data files is made (a window on a database file shows the file's
+#            path, so it is in the pictures). Default: the temporary folder
 #
 # It has to run in a desktop session (not over ssh, not as a service): the window must be on a screen.
 # It makes its own small data files in a temporary folder (or in the folder DUX_PROOF_DATA names) and removes
 # them; it switches the system's setting for dark and light apps back and forth and leaves it at light.
-param([string]$App = '', [string]$Shots = '', [switch]$Ask, [string[]]$Only = @())
+param([string]$App = '', [string]$Shots = '', [switch]$Ask, [switch]$Associations, [string[]]$Only = @(), [string]$Under = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $here = $PSScriptRoot
@@ -27,8 +31,9 @@ foreach ($file in @($program, $client)) { if (-not (Test-Path -LiteralPath $file
 New-Item -ItemType Directory -Force -Path $Shots | Out-Null
 
 # The data: six towns as CSV and as Parquet, and a database with them and five thousand orders.
-# (DUX_PROOF_DATA names another folder for them: the pictures show its name in the editor.)
-$data = if ($env:DUX_PROOF_DATA) { $env:DUX_PROOF_DATA } else { Join-Path ([IO.Path]::GetTempPath()) "dux-proof-$PID" }
+# (DUX_PROOF_DATA names another folder for them, -Under the folder it is made in: the pictures show its name.)
+if (-not $Under) { $Under = [IO.Path]::GetTempPath() }
+$data = if ($env:DUX_PROOF_DATA) { $env:DUX_PROOF_DATA } else { Join-Path $Under "dux-proof-$PID" }
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 $slashed = $data.Replace('\', '/')
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -132,21 +137,18 @@ $scenes += @(
   # (A copy that was not installed does not look for updates, and says so.)
   @{ steps = '29-updates-off.txt'; arguments = @() }
 )
-# The result grid: nested values and geometries folded out in place, the selection and what is copied, sorting,
-# the widths of columns, a value shown whole, a result of a hundred thousand rows, and the earlier results of a tab.
+# The result grid (30 to 36): nested values and geometries folded out in place, the selection and what is copied,
+# sorting, the widths of columns, a value shown whole, a result of a hundred thousand rows, the Column Explorer
+# beside the editor's result, the Execution side of a result (the operators of the statement as boxes in a tree,
+# where the time went), the earlier results of a tab, and geometries with their maps.
 $scenes += @(
   @{ steps = '30-grid-nested.txt'; arguments = @(); environment = $around },
   @{ steps = '31-grid-select-copy.txt'; arguments = @(); environment = $around },
   @{ steps = '32-grid-large.txt'; arguments = @(); environment = $around + @{ DUX_GRID_TIMING = (Join-Path $Shots 'grid-timing.txt') } },
+  @{ steps = '33-column-explorer.txt'; arguments = @(); environment = $around },
+  @{ steps = '34-execution.txt'; arguments = @(); environment = $around },
   @{ steps = '35-results-kept.txt'; arguments = @(); environment = $around },
   @{ steps = '36-grid-geometry.txt'; arguments = @(); environment = $around }
-)
-# The Execution side of a result: the operators of the statement as boxes in a tree, where the time went, the
-# size of the tree, the copy as text, and what stands there without a trace.
-$scenes += @(
-  @{ steps = '34-execution.txt'; arguments = @(); environment = $around },
-  # The Column Explorer beside the editor's result.
-  @{ steps = '33-column-explorer.txt'; arguments = @(); environment = $around }
 )
 # (Typed faster than anybody types: every character is in the text. The status line. A window with nothing in it.)
 $scenes += @(
@@ -154,8 +156,22 @@ $scenes += @(
   @{ steps = '38-status-line.txt'; arguments = @() },
   @{ steps = '39-first-table.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-first') } }
 )
+# Files, windows and what is kept between launches (40 to 44): each with a folder of its own for what its windows
+# keep, which the copies of the app that the scene starts share.
+[IO.File]::WriteAllText((Join-Path $data 'query.sql'), "SELECT city, count(*) AS orders FROM orders GROUP BY ALL ORDER BY ALL;`n", $utf8)
+$files = @{ DUX_WINDOW_STATE = $state; DUX_ASK_SCRIPT = $script }
+$scenes += @(
+  @{ steps = '40-kept-quit.txt'; arguments = @(); environment = $files },
+  @{ steps = '41-kept-kill.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $files },
+  @{ steps = '42-open-outside.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = $files },
+  @{ steps = '43-save-database.txt'; arguments = @(); environment = $files },
+  @{ steps = '44-close-questions.txt'; arguments = @(); environment = $files }
+)
+# (The rows under an answer grow with what is folded out under them.)
+$scenes += @{ steps = '46-ask-grid-grows.txt'; arguments = @(); environment = $played }
 # (The window's icons follow the system's two settings for light and dark, and a change of them.)
 $scenes += @{ steps = '47-icons.txt'; arguments = @() }
+if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
@@ -166,10 +182,14 @@ $failed = @()
 foreach ($scene in $scenes) {
   Write-Output "== $($scene.steps)"
   $steps = Join-Path $data $scene.steps
-  [IO.File]::WriteAllText($steps, ([IO.File]::ReadAllText((Join-Path $here "steps\$($scene.steps)"), $utf8)).Replace('{data}', $slashed), $utf8)
+  [IO.File]::WriteAllText($steps, ([IO.File]::ReadAllText((Join-Path $here "steps\$($scene.steps)"), $utf8)).Replace('{data}', $slashed).Replace('{back}', $data).Replace('{app}', $App), $utf8)
   # (What a scene sets in the environment is the app's alone: it is taken back after the start.)
   $set = @{ DUX_SETTINGS = $apart }
   if ($scene.environment) { foreach ($name in $scene.environment.Keys) { $set[$name] = $scene.environment[$name] } }
+  # (What a window keeps between launches is kept in a folder of the scene's own, not in the person's: a scene
+  # begins without the windows and tabs of the scene before it, unless it says which scene's it goes on with.)
+  $session = if ($scene.session) { $scene.session } else { $scene.steps -replace '\.txt$', '' }
+  if (-not $set.ContainsKey('DUX_SESSION')) { $set['DUX_SESSION'] = Join-Path $data "kept\$session" }
   # (The settings as they come: what the scene before left set is taken away. Foundation keeps a suite of
   # preferences as a file of its name among the account's local application data.)
   if (-not $scene.kept) { Remove-Item -Force -LiteralPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "$apart.plist") -ErrorAction SilentlyContinue }
@@ -182,12 +202,19 @@ foreach ($scene in $scenes) {
   $started = if ($scene.arguments.Count -gt 0) { Start-Process -FilePath $program -ArgumentList ($scene.arguments | ForEach-Object { '"' + $_ + '"' }) -PassThru } else { Start-Process -FilePath $program -PassThru }
   foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $null, 'Process') }
   Start-Sleep -Seconds 4
+  $env:DUX_SCENE_ENVIRONMENT = ($set.Keys | ForEach-Object { "$_=$($set[$_])" }) -join '|'
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'drive.ps1') $steps $Shots
+  $env:DUX_SCENE_ENVIRONMENT = $null
   if ($LASTEXITCODE -ne 0) {
     $failed += $scene.steps
     # (The picture of where it failed, under the scene's name: the next scene that fails would write over it.)
     $picture = Join-Path $Shots 'failed.png'
     if (Test-Path -LiteralPath $picture) { Move-Item -Force -LiteralPath $picture -Destination (Join-Path $Shots ("failed-" + ($scene.steps -replace '\.txt$', '') + ".png")) }
+  }
+  # (Copies of the app that the scene started itself and left: they are closed the same way, and ended if they stay.)
+  foreach ($other in @(Get-Process -Name DUX -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $started.Id -and $_.Path -eq $program })) {
+    $other.CloseMainWindow() | Out-Null
+    if (-not $other.WaitForExit(5000)) { Stop-Process -Id $other.Id -Force -ErrorAction SilentlyContinue }
   }
   # The model's helper is the app's child and goes with it, however the app goes. The scene with the model ends
   # the app outright, as a crash would: what then ends the helper is the system (a job the helper is in).

@@ -82,6 +82,14 @@
 #   toggled <id> <on|off>            fails unless the switch, or the ticked menu item, is so
 #   gone <seconds>                   with a number alone: until the app has ended (it was told to: an update is being installed)
 #   attach <seconds>                 until another copy of the app has a window, and goes on with that one
+#   kill                             ends the app's program at once, as a crash or the Task Manager would: nothing is asked or written
+#   launch [<arguments>]             starts the app again (the same program, with the scene's environment); `attach` goes on with it
+#   shell <command line>             runs a command line with cmd (start "" "<file>": the file is opened by what Windows has for it)
+#   copies <number> [<seconds>]      fails unless so many copies of the app have a window (within the seconds)
+#   file <path> <seconds> [<regex>]  until the file is there (and its text matches); fails after the seconds
+#   nofile <path>                    fails if the file or folder is there
+#   registry <key> [<value name>]    fails unless the key (and the value in it) is in the registry; prints the value
+#   noregistry <key> [<value name>]  fails if it is
 #
 # The ids are the window's own (Windows/DUX): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor, Sql.Run, Sql.ChartToggle,
 # Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error, Sql.Tabs.Summary; Terminal.Screen, Terminal.Banner;
@@ -290,6 +298,11 @@ public static class DriveDrag {
 [Drive]::SetProcessDPIAware() | Out-Null
 $process = Get-Process -Name DUX -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1
 if (-not $process) { Write-Output 'failed: dux is not running'; exit 1 }
+# (For `launch` and `shell`: the program, and what the scene's app has in its environment, which prove.ps1 names
+# in DUX_SCENE_ENVIRONMENT as NAME=VALUE with | between.)
+$program = $process.Path
+$sceneEnvironment = @{}
+foreach ($pair in ("$env:DUX_SCENE_ENVIRONMENT" -split '\|')) { $name, $value = $pair -split '=', 2; if ($name) { $sceneEnvironment[$name] = $value } }
 $main = [IntPtr]::Zero
 for ($i = 0; $i -lt 100 -and $main -eq [IntPtr]::Zero; $i++) { $main = [Drive]::MainWindow([uint32]$process.Id); if ($main -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
 if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: dux has no window'; exit 1 }
@@ -560,7 +573,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Home = 0x24; End = 0x23; Escape = 0x1B; Back = 0x08; Delete = 0x2E
                     PageUp = 0x21; PageDown = 0x22; Space = 0x20; F1 = 0x70; F2 = 0x71; F3 = 0x72; F5 = 0x74; F6 = 0x75; F12 = 0x7B; Slash = 0xBF; Period = 0xBE; Backslash = 0xDC; Plus = 0xBB; Minus = 0xBD }
         # (The keys of the menu, the pages and the window.)
-        $codes += @{ F10 = 0x79; F11 = 0x7A; Comma = 0xBC }
+        $codes += @{ F4 = 0x73; F10 = 0x79; F11 = 0x7A; Comma = 0xBC }
         $held = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12 }
         $parts = $rest -split '\+'
         $name = $parts[-1]
@@ -855,6 +868,59 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if (($state -eq 'On') -ne ($wanted -eq 'on')) { throw "$id is $state" }
         Write-Output "ok: $id is $wanted"
       }
+      'kill' {
+        Stop-Process -Id $process.Id -Force
+        $process.WaitForExit(10000) | Out-Null
+        Start-Sleep -Milliseconds 500
+        Write-Output 'ok: the app was ended at once'
+      }
+      'launch' {
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = $program; $info.Arguments = $rest; $info.UseShellExecute = $false
+        foreach ($pair in $sceneEnvironment.GetEnumerator()) { $info.EnvironmentVariables[$pair.Key] = $pair.Value }
+        [System.Diagnostics.Process]::Start($info) | Out-Null
+        Write-Output "ok: started the app $rest"
+      }
+      'shell' {
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = "$env:SystemRoot\System32\cmd.exe"; $info.Arguments = "/c $rest"; $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+        foreach ($pair in $sceneEnvironment.GetEnumerator()) { $info.EnvironmentVariables[$pair.Key] = $pair.Value }
+        $ran = [System.Diagnostics.Process]::Start($info)
+        $ran.WaitForExit(20000) | Out-Null
+        Write-Output "ok: cmd /c $rest"
+      }
+      'copies' {
+        $wanted, $seconds = $rest -split ' '; if (-not $seconds) { $seconds = 15 }
+        $until = (Get-Date).AddSeconds([double]$seconds); $have = -1
+        while ($have -ne [int]$wanted -and (Get-Date) -lt $until) {
+          $have = @(Get-Process -Name DUX -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $program -and [Drive]::MainWindow([uint32]$_.Id) -ne [IntPtr]::Zero }).Count
+          if ($have -ne [int]$wanted) { Start-Sleep -Milliseconds 500 }
+        }
+        if ($have -ne [int]$wanted) { throw "$have copies of the app have a window, not $wanted" }
+        Write-Output "ok: $have copies of the app have a window"
+      }
+      'file' {
+        $path, $seconds, $pattern = $rest -split ' ', 3
+        $until = (Get-Date).AddSeconds([double]$seconds); $ok = $false
+        while (-not $ok -and (Get-Date) -lt $until) {
+          $ok = (Test-Path -LiteralPath $path) -and (-not $pattern -or ([IO.File]::ReadAllText($path) -match $pattern))
+          if (-not $ok) { Start-Sleep -Milliseconds 300 }
+        }
+        if (-not $ok) { throw "$path is not there$(if ($pattern) { ", or does not say $pattern" })" }
+        Write-Output "ok: $path is there"
+      }
+      'nofile' {
+        if (Test-Path -LiteralPath $rest) { throw "$rest is there" }
+        Write-Output "ok: there is no $rest"
+      }
+      { $_ -in 'registry', 'noregistry' } {
+        $key, $name = $rest -split ' ', 2
+        $there = Test-Path -LiteralPath "Registry::$key"
+        $value = $null
+        if ($there -and $name) { $item = Get-ItemProperty -LiteralPath "Registry::$key" -ErrorAction SilentlyContinue; $there = $null -ne $item -and $null -ne $item.PSObject.Properties[$name]; if ($there) { $value = $item.$name } }
+        if ($word -eq 'registry') { if (-not $there) { throw "$rest is not in the registry" }; Write-Output "ok: $rest is in the registry$(if ($null -ne $value) { ": $value" })" }
+        else { if ($there) { throw "$rest is in the registry" }; Write-Output "ok: $rest is not in the registry" }
+      }
       'attach' {
         $before = $process.Id; $until = (Get-Date).AddSeconds([double]$rest); $main = [IntPtr]::Zero
         while ($main -eq [IntPtr]::Zero) {
@@ -865,7 +931,8 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $process = $next
         $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
         Start-Sleep -Seconds 3
-        Write-Output "ok: going on with $($process.Path)"
+        $at = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$at) | Out-Null
+        Write-Output "ok: going on with $($process.Path), its window at $($at.L),$($at.T) to $($at.R),$($at.B)"
       }
       'items' {
         $id, $seconds, $pattern = $rest -split ' ', 3
