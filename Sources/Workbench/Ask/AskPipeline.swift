@@ -238,6 +238,18 @@ extension AskTools: StatementBinder {
         return parts
     }
 
+    /// The tables and columns a conversation's prompt may have, in characters, where the model computes on the
+    /// processor alone: every 1,000 tokens of prompt are read for 12 to 25 seconds there before the first word, and
+    /// 2,000 characters of tables are about 1,100 tokens. Enough for a database of a few tables in full; of a
+    /// larger one the first tables are told with their columns and the others by name.
+    public static let processorSchemaCharacters = 4_000
+
+    /// What `AskConversationModel.schemaCharacters` is to be for a model that computes on `compute`: the cap above
+    /// on the processor alone, and no cap of its own (`nil`) where a graphics processor has a part in it.
+    public static func schemaCharacters(for compute: ModelCompute) -> Int? {
+        compute.isProcessorOnly ? processorSchemaCharacters : nil
+    }
+
     public func schemaDigest(maxCharacters: Int = 12_000, sampledTables: Int = 16, question: String = "") async -> String {
         let all = (try? await instanceCatalog()) ?? .empty
         var parts: [String] = []

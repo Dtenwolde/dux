@@ -586,8 +586,14 @@ a field of a list of structs, UNNEST, a decimal comma, a date in another notatio
 question that names a file or a folder comes with what the app sees of it (`AskFileFacts`)
 and the columns of the files (`AskTools.columnFacts`: of a folder, every kind of file in it). The conversation accumulates: every request carries the turns
 before it as they happened (`ConversationTurn.steps`: the statements with what the model
-read), behind an unchanging head (the working method, the cheat-sheet, what there is), so
-the helper evaluates only what is new; when it no longer fits, the oldest turns are replaced
+read), behind an unchanging head (the working method, two sections of the cheat-sheet, what
+there is), so the helper evaluates only what is new. The head is kept short, because it is read
+before the first word of the first answer, and on a computer whose processor computes the
+model that is 12 to 25 seconds for every 1,000 tokens: of the cheat-sheet a conversation gets
+what DuckDB 2.0 changed and how files are read (`LlamaAgentPrompt.sheetSections`; the rest is
+reference the model looks up with `search_documentation`, and the fixed pipeline, which has no
+tool, keeps the whole sheet), and a program can hold the tables it is told of to fewer
+characters (`AskConversationModel.schemaCharacters`, `AskTools.schemaCharacters(for:)`); when it no longer fits, the oldest turns are replaced
 by the summaries the app wrote (`ConversationTurn.summary`), never dropped. The runtime
 holds the loop: at most `AskConversationModel.maxToolCalls` (8) statements and
 `LlamaAssistant.agentSeconds` (180) a question; a statement that ran already is not run
@@ -1235,7 +1241,8 @@ gate, the row limit, the rows the model reads), and then the rows go on the map:
   latitude has a "Map" switch (`AskMaps.mayHaveMap`, `AskConversationModel.showMap`), also
   when the model did not ask for a map.
 - **What the model knows**: a paragraph of the working method that goes with the tool
-  (`LlamaAgentPrompt.maps`), a section of the cheat-sheet about GEOMETRY values, and two
+  (`LlamaAgentPrompt.maps`), a section of the cheat-sheet about GEOMETRY values (which the
+  fixed pipeline is given; a conversation looks it up), and two
   passages of the app's own that `search_documentation` finds before the pack's
   (`AskNotes`: how rows get onto a map, and what DuckDB does with geometries with and without
   the spatial extension). A test holds what they say to DuckDB (`AskMapTests`).
