@@ -195,7 +195,7 @@ final class Core {
             return
         }
         guard let runtime = LlamaRuntime.make(home: home, environment: environment) else {
-            unavailable = "Asking is not part of this build: the model's helper (\(LlamaRuntime.helperName)) is not beside the program.\n\nSQL and Terminal work without it."
+            unavailable = "Ask is not available in this build: the model's helper program (\(LlamaRuntime.helperName)) is missing from the app's folder.\n\nSQL and Terminal work without it."
             return
         }
         self.runtime = runtime

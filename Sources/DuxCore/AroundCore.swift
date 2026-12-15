@@ -166,7 +166,7 @@ extension Core {
         case "about":
             return aboutState()
         case "models":
-            guard let setup else { return ["unavailable": unavailable ?? "This copy of \(Core.appName) has no model to ask: its window is the SQL editor and the terminal."] }
+            guard let setup else { return ["unavailable": unavailable ?? "Ask is not available in this copy of \(Core.appName). The SQL editor and the terminal work without it."] }
             return ModelsOutline.list(setup, platform: Core.platform, message: importProblem)
         case "modelAction":
             guard let setup else { return ["done": false] }
