@@ -345,22 +345,26 @@ enum AskShots {
             // downloaded: the library is the stand-in, with the catalogue's entries and a memory size of its own).
             if options.only.contains("tiers") {
                 let catalogue = LlamaCatalogue.models.map(\.entry)
-                for gigabytes: UInt64 in [16, 32, 48, 64] {
+                // (The last one is a computer whose helper computes on the processor: the smallest model is the offer there.)
+                let computers: [(gigabytes: UInt64, compute: ModelCompute, name: String)] =
+                    [(16, .sharedGraphics, "16gb"), (32, .sharedGraphics, "32gb"), (48, .sharedGraphics, "48gb"), (64, .sharedGraphics, "64gb"), (64, .processor, "64gb-processor")]
+                for (gigabytes, compute, name) in computers {
                     let memory = gigabytes << 30
                     let library = MockModelLibrary(physicalMemory: memory, entries: ModelChoice.listed(catalogue, physicalMemory: memory))
+                    library.compute = compute
                     let controller = try await window(environment, assistant: MockAssistant.demo(library: library), surface: nil)
                     let offered = controller.surfaces.services.setup?.offer?.id
                     guard let offered, offered == ModelChoice.recommended(among: catalogue, on: library.hardware)?.id else {
-                        throw Shots.Failure(description: "a Mac with \(gigabytes) GB is offered \(offered ?? "nothing")")
+                        throw Shots.Failure(description: "a computer with \(name) is offered \(offered ?? "nothing")")
                     }
                     controller.surfaces.show(.ask)
                     await Shots.pause(0.2)
-                    try Shots.capture(controller.window, "tiers-\(gigabytes)gb-start" + suffix, in: options)
+                    try Shots.capture(controller.window, "tiers-\(name)-start" + suffix, in: options)
                     controller.showModels()
                     await Shots.pause(0.6)
                     guard let sheet = controller.window.attachedSheet else { throw Shots.Failure(description: "the list of models did not open") }
-                    try Shots.capture(sheet, "tiers-\(gigabytes)gb-models" + suffix, in: options)
-                    print("tiers: \(gigabytes) GB is offered \(offered) and listed \(await library.entries().map(\.id).joined(separator: ", "))")
+                    try Shots.capture(sheet, "tiers-\(name)-models" + suffix, in: options)
+                    print("tiers: \(name) is offered \(offered) and listed \(await library.entries().map(\.id).joined(separator: ", "))")
                     await close(controller)
                 }
                 if options.only.count == 1 { continue }

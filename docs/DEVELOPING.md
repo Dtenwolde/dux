@@ -1504,6 +1504,7 @@ an argument: `--args -Appearance dark -TerminalFontSize 13 -ConfirmBeforeClosing
 What a Mac of another memory size is offered: `DuckDB --render-shots <dir> --ask --home <dir>
 --only tiers` draws the start page of Ask and the list of models as Macs with 16, 32, 48 and
 64 GB see them (`tiers-<size>gb-start-…png`, `tiers-<size>gb-models-…png`, light and dark),
+and as a computer with 64 GB whose helper computes on the processor sees them (`tiers-64gb-processor-…`),
 with the real catalogue and no model downloaded, and fails when a size is offered another
 model than `ModelChoice.recommended` says.
 
