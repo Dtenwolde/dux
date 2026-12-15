@@ -104,6 +104,9 @@ final class Core {
         model.onCatalogChange = { [weak self] in self?.catalogChanged() }
         model.summary.onChange = { [weak self] in self?.changed() }
         sample = AskSample.penguins(resources: Bundle.main.executableURL?.deletingLastPathComponent(), environment: environment)
+        // (What the window was in when it was last there; nothing for a new one. Asked now: the state is written
+        // with the mode of the moment as soon as something changes.)
+        let kept = session.window.mode
         Task { @MainActor in
             if let missing = begun.missingFile {
                 // (A database file that is gone is never made anew in its place.)
@@ -118,7 +121,6 @@ final class Core {
             let rest = launch.files + launch.missing
             if !rest.isEmpty { _ = open(rest) }
             // (File > New Terminal Window, Settings > General > New windows, and a window that was in its terminal.)
-            let kept = session.window.mode
             if launch.terminal || kept == WindowMode.terminal.rawValue || (kept == nil && rest.isEmpty && Core.outline.workbench.defaultMode == .terminal) { switchMode(to: "terminal") }
             changed()
             await sweepScratchFiles()
