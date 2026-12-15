@@ -180,6 +180,8 @@ public struct LlamaHelperConfiguration: Sendable {
     public var environment: [String: String]
     /// How often a port that turned out to be taken is replaced by another.
     public var portAttempts: Int
+    /// Which port a helper is started on (tests); `nil`: one that the system says is free.
+    public var pickPort: (@Sendable () -> Int?)?
     /// How many of the model's layers the helper puts on the GPU (`-ngl`). `allLayers`: the
     /// whole model, which is what the app does. 0: none; then, where the GPU is CUDA's, the
     /// helper is started without seeing a GPU at all (it would otherwise still take memory there).
@@ -539,7 +541,7 @@ public actor LlamaHelper {
         endStaleHelper()
         var lastError = AssistantError.runtime("The model's helper could not be started.")
         for _ in 0..<max(1, configuration.portAttempts) {
-            guard let port = Self.freePort() else { throw AssistantError.runtime("No local port is free for the model's helper.") }
+            guard let port = configuration.pickPort.map({ $0() }) ?? Self.freePort() else { throw AssistantError.runtime("No local port is free for the model's helper.") }
             do {
                 return try await launch(model: model, context: context, port: port, onLoading: onLoading)
             } catch let error as StartFailure {
@@ -682,6 +684,13 @@ public actor LlamaHelper {
         // so it is waited for, however slow the disk: a large model off a slow disk takes minutes. A helper that
         // neither answers nor writes anything for `startTimeout` is stuck, and one that is not ready after
         // `loadCeiling` is given up whatever it says.
+        //
+        // /health is answered to anyone, so it does not say who answers. The port was free when it was picked, and
+        // is the helper's only once the helper listens on it: in between another program may have taken it, a
+        // second window's helper among them, and where two programs may listen on one port (Windows lets them)
+        // this helper would not even notice. So a helper counts as ready only when it also answers a request that
+        // needs this launch's key, which no other program has. Whoever answers otherwise is not this helper: it is
+        // ended, and the next one is started on another port.
         var lastSign = began
         var told = began
         while true {
@@ -696,6 +705,12 @@ public actor LlamaHelper {
             }
             let health = await Self.health(endpoint)
             if health == .ready { break }
+            if health == .stranger {
+                box.note("port \(port) is answered by another program, which does not know this helper's key: ended, to be started on another port")
+                box.kill()
+                removePidFile()
+                throw StartFailure.portInUse
+            }
             let now = Date()
             if health == .loading { lastSign = now }
             lastSign = max(lastSign, box.lastHeard)
@@ -814,22 +829,38 @@ public actor LlamaHelper {
     }
 
     private enum Health {
+        /// The model is there, and it is this launch's helper that says so: it knows the key.
         case ready
         /// It answers, and says that the model is not there yet.
         case loading
         /// No answer.
         case silent
+        /// The port is answered by a program that is not this launch's helper.
+        case stranger
     }
 
     private static func health(_ endpoint: LlamaEndpoint) async -> Health {
-        var request = URLRequest(url: endpoint.base.appendingPathComponent("health"))
-        request.timeoutInterval = 2
-        request.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
-        guard let (_, response) = try? await LlamaClient.data(for: request) else { return .silent }
-        switch (response as? HTTPURLResponse)?.statusCode {
-        case 200: return .ready
+        func ask(_ path: String) async -> (status: Int, body: Data)? {
+            var request = URLRequest(url: endpoint.base.appendingPathComponent(path))
+            request.timeoutInterval = 2
+            request.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
+            guard let (data, response) = try? await LlamaClient.data(for: request), let status = (response as? HTTPURLResponse)?.statusCode else { return nil }
+            return (status, data)
+        }
+        switch await ask("health")?.status {
+        case 200: break
         case 503: return .loading
         default: return .silent
+        }
+        // Who it is: the list of models is given only to a request with the key (the helper says 401 to any
+        // other), and is a list. A program that says yes to everything does not give one.
+        guard let models = await ask("v1/models") else { return .silent }
+        switch models.status {
+        case 200:
+            let list = (try? JSONSerialization.jsonObject(with: models.body)) as? [String: Any]
+            return list?["data"] is [Any] ? .ready : .stranger
+        case 503: return .loading
+        default: return .stranger
         }
     }
 
