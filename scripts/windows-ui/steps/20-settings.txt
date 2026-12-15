@@ -55,7 +55,32 @@ is Setting.AskHideQueryLog on
 key Tab
 enabled Setting.ClearUnpackedFiles no
 shot settings-ask-dark
-# The SQL editor's section: when to format, how keywords are written, pasted statements, brackets.
+# The SQL editor's section. The live preview first: off, the lines about a preview under it rest; on again.
+focus Setting.LivePreview
+is Setting.LivePreview on
+enabled Setting.PreviewRowLimit yes
+chosen Setting.PreviewRowLimit ^1,000 rows$
+key Space
+is Setting.LivePreview off
+enabled Setting.PreviewRowLimit no
+enabled Setting.PreviewTimeBudgetMilliseconds no
+enabled Setting.RemotePreviews no
+key Space
+is Setting.LivePreview on
+enabled Setting.PreviewRowLimit yes
+key Tab
+focused Setting.PreviewRowLimit
+key Up
+chosen Setting.PreviewRowLimit ^100 rows$
+key Tab
+focused Setting.PreviewTimeBudgetMilliseconds
+chosen Setting.PreviewTimeBudgetMilliseconds ^400 ms$
+key Tab
+focused Setting.RemotePreviews
+chosen Setting.RemotePreviews ^On$
+absent Setting.ShowPreviewMarkers
+shot settings-preview-dark
+# When to format, how keywords are written, pasted statements; the card of a name and the signature; brackets.
 focus Setting.FormatSQLAutomatically
 chosen Setting.FormatSQLAutomatically ^While typing$
 key Down
@@ -69,6 +94,14 @@ key Tab
 focused Setting.FormatPastedSQL
 key Space
 is Setting.FormatPastedSQL off
+key Tab
+focused Setting.ShowHoverDocumentation
+is Setting.ShowHoverDocumentation on
+key Tab
+focused Setting.ShowSignatureHelp
+is Setting.ShowSignatureHelp on
+key Space
+is Setting.ShowSignatureHelp off
 key Tab
 focused Setting.AutoCloseBracketsAndQuotes
 key Tab
@@ -84,6 +117,20 @@ gone Page.Title
 focused Sql.Editor
 type select 1
 wait Sql.Editor 5 ^select 1$
+# The preview is the one that was set: on, of a hundred rows; and no signature comes inside a call's brackets.
+wait Sql.Status 20 ^Preview · 1 row
+is Sql.LivePreview on
+type , abs
+key Shift+9
+wait Sql.Editor 5 ^select 1, abs\(\)$
+sleep 1200
+absent Sql.Signature
+key Ctrl+A
+type from range(500)
+wait Sql.Status 20 ^Preview · first 100 rows
+key Ctrl+A
+type select 1
+wait Sql.Status 20 ^Preview · 1 row
 clickat Sql.Format
 is Sql.FormatOnRun on
 is Sql.FormatPasted off

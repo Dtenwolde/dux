@@ -51,6 +51,10 @@ for ($i = 1; $i -lt 5000; $i++) { [void]$long.Append("SELECT n, n * $i AS produc
 $timing = Join-Path $data 'timing.txt'
 $env:DUX_EDITOR_TIMING = $timing
 
+# The settings of every scene are kept under a name of their own (DUX_SETTINGS), not among the person's, and a
+# scene begins with the settings as they come, unless it says that it looks at what the scene before it left
+# (`kept`). So a scene does not depend on which scenes ran before it, or on what the person has set.
+$apart = "org.duckdb.dux.proof"
 $scenes = @(
   @{ steps = '1-sql.txt'; arguments = @() },
   @{ steps = '2-open-parquet.txt'; arguments = @((Join-Path $data 'cities.parquet')) },
@@ -59,8 +63,7 @@ $scenes = @(
   @{ steps = '6-real-input.txt'; arguments = @() },
   @{ steps = '7-editor.txt'; arguments = @() },
   @{ steps = '8-layout.txt'; arguments = @() },
-  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) },
-  @{ steps = '29-updates-off.txt'; arguments = @() }
+  @{ steps = '9-long-script.txt'; arguments = @((Join-Path $data 'long.sql')) }
 )
 # Ask with answers played from a file (ask-script.json) in place of a model, and the sidebar. The window's own
 # state (the sidebar's width, whether it is shown) is kept in the temporary folder for these, not in the person's.
@@ -78,21 +81,17 @@ $scenes += @(
   # (A folder for the app's own files with nothing in it: no model has been downloaded there.)
   @{ steps = '15-ask-models.txt'; arguments = @(); environment = @{ LOCALAPPDATA = $bare; DUX_WINDOW_STATE = $state } }
 )
-# What stands beside the editor's text: suggestions, signatures, the live preview, the cursor's ways, and a name
-# dragged out of the sidebar (with a window state of its own: the sidebar is shown).
+# What stands beside the editor's text: suggestions, signatures, the live preview, the cursor's ways.
 $scenes += @(
   @{ steps = '16-completion.txt'; arguments = @() },
   @{ steps = '17-signature-hover.txt'; arguments = @() },
   @{ steps = '18-live-preview.txt'; arguments = @() },
-  @{ steps = '19-navigation.txt'; arguments = @() },
-  @{ steps = '28-sidebar-drag.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-drag') } }
+  @{ steps = '19-navigation.txt'; arguments = @() }
 )
-# What is around the modes: Settings, the menu and its keys, the help, About, and the list of models. The settings
-# these scenes set are kept under a name of their own (DUX_SETTINGS), not among the person's; the models are a
-# list of the scenes' own (DUX_MODEL_CATALOGUE): small files that model-server.ps1 serves on this computer, one
-# slowly, one that breaks off, one that is not what the list says.
-$apart = "org.duckdb.dux.proof"
-$around = @{ DUX_SETTINGS = $apart; DUX_WINDOW_STATE = $state; LOCALAPPDATA = $bare }
+# What is around the modes: Settings, the menu and its keys, the help, About, and the list of models. The models
+# are a list of the scenes' own (DUX_MODEL_CATALOGUE): small files that model-server.ps1 serves on this computer,
+# one slowly, one that breaks off, one that is not what the list says.
+$around = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = $bare }
 $served = Join-Path $data 'served'
 $fresh = Join-Path $data 'fresh'
 New-Item -ItemType Directory -Force -Path $served, $fresh | Out-Null
@@ -118,16 +117,20 @@ $catalogue = Join-Path $data 'models.json'
 # (A file to import that is a model file by its beginning, and one that is not.)
 Copy-Item -LiteralPath (Join-Path $served 'quick-model.gguf') -Destination (Join-Path $data 'my-own-model.gguf')
 [IO.File]::WriteAllText((Join-Path $data 'not-a-model.gguf'), 'This is not a model.', $utf8)
-$downloads = @{ DUX_SETTINGS = $apart; DUX_WINDOW_STATE = $state; LOCALAPPDATA = $fresh; DUX_MODEL_CATALOGUE = $catalogue }
+$downloads = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = $fresh; DUX_MODEL_CATALOGUE = $catalogue }
 $scenes += @(
-  @{ steps = '20-settings.txt'; clean = $true; arguments = @(); environment = $around },
-  @{ steps = '21-settings-kept.txt'; arguments = @(); environment = $around },
-  @{ steps = '22-menu.txt'; clean = $true; arguments = @(); environment = $around },
-  @{ steps = '23-help.txt'; clean = $true; arguments = @(); environment = $around },
-  @{ steps = '24-about.txt'; clean = $true; arguments = @(); environment = $around },
-  @{ steps = '25-models.txt'; clean = $true; arguments = @(); environment = $downloads; server = $true },
-  @{ steps = '26-models-kept.txt'; arguments = @(); environment = $downloads; server = $true },
-  @{ steps = '27-around-layout.txt'; clean = $true; arguments = @(); environment = $around }
+  @{ steps = '20-settings.txt'; arguments = @(); environment = $around },
+  @{ steps = '21-settings-kept.txt'; kept = $true; arguments = @(); environment = $around },
+  @{ steps = '22-menu.txt'; arguments = @(); environment = $around },
+  @{ steps = '23-help.txt'; arguments = @(); environment = $around },
+  @{ steps = '24-about.txt'; arguments = @(); environment = $around },
+  @{ steps = '25-models.txt'; arguments = @(); environment = $downloads; server = $true },
+  @{ steps = '26-models-kept.txt'; kept = $true; arguments = @(); environment = $downloads; server = $true },
+  @{ steps = '27-around-layout.txt'; arguments = @(); environment = $around },
+  # (A table's name dragged out of the sidebar into the editor; with a window state of its own: the sidebar is shown.)
+  @{ steps = '28-sidebar-drag.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-drag') } },
+  # (A copy that was not installed does not look for updates, and says so.)
+  @{ steps = '29-updates-off.txt'; arguments = @() }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
@@ -141,10 +144,11 @@ foreach ($scene in $scenes) {
   $steps = Join-Path $data $scene.steps
   [IO.File]::WriteAllText($steps, ([IO.File]::ReadAllText((Join-Path $here "steps\$($scene.steps)"), $utf8)).Replace('{data}', $slashed), $utf8)
   # (What a scene sets in the environment is the app's alone: it is taken back after the start.)
-  $set = if ($scene.environment) { $scene.environment } else { @{} }
-  # (A scene that says so begins with the settings as they come: what a scene before it left set is taken away.
-  # Foundation keeps a suite of preferences as a file of its name among the account's local application data.)
-  if ($scene.clean) { Remove-Item -Force -LiteralPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "$apart.plist") -ErrorAction SilentlyContinue }
+  $set = @{ DUX_SETTINGS = $apart }
+  if ($scene.environment) { foreach ($name in $scene.environment.Keys) { $set[$name] = $scene.environment[$name] } }
+  # (The settings as they come: what the scene before left set is taken away. Foundation keeps a suite of
+  # preferences as a file of its name among the account's local application data.)
+  if (-not $scene.kept) { Remove-Item -Force -LiteralPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "$apart.plist") -ErrorAction SilentlyContinue }
   foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $set[$name], 'Process') }
   $server = $null
   if ($scene.server) {
