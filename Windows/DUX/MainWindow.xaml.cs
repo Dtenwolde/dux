@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
     private readonly Splitter splitter = new();
     private double editorHeight = 240;
     private readonly IntPtr handle;
+    private readonly WindowIcon windowIcon;
     private bool rendering, closed, reallyClosing;
     private string mode = "", tabsShown = "";
     private string sqlKey = "", sqlChartFor = "", textId = "";
@@ -63,15 +64,15 @@ public sealed partial class MainWindow : Window
         AddSidebar();
         TerminalHost.Content = terminal;
         Placement.Restore(this, handle);
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "DUX.ico");
-        if (File.Exists(icon)) AppWindow.SetIcon(icon);
-        var picture = Path.Combine(AppContext.BaseDirectory, "Assets", "DUX.png");
-        if (File.Exists(picture)) TitleIcon.Source = new BitmapImage(new Uri(picture)); else TitleIcon.Visibility = Visibility.Collapsed;
+        // (The icons follow the surfaces they are on, and a change of them: WindowIcon.cs.)
+        windowIcon = new WindowIcon(handle, Root, TitleIcon);
+        windowIcon.Update();
+        Placement.Message += message => { if (IconChoice.MayChangeTheIcon(message)) windowIcon.Changed(); };
         AddKeys();
         AddAround();
-        Root.Loaded += (_, _) => { PassModesThrough(); CaptionButtons(); Render(); };
+        Root.Loaded += (_, _) => { PassModesThrough(); CaptionButtons(); windowIcon.Update(); Root.XamlRoot.Changed += (_, _) => windowIcon.Changed(); Render(); };
         Root.SizeChanged += (_, _) => PassModesThrough();
-        Root.ActualThemeChanged += (_, _) => { sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); Render(); };
+        Root.ActualThemeChanged += (_, _) => { windowIcon.Update(); sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); Render(); };
         CaptionButtons();
         AppWindow.Closing += OnClosing;
         // (For the editor's log of what was typed: a key struck while another window is in front never arrives.)

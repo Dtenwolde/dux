@@ -134,7 +134,9 @@ $scenes += @(
   # (Typed faster than anybody types: every character is in the text. The status line. A window with nothing in it.)
   @{ steps = '30-typed-fast.txt'; arguments = @() },
   @{ steps = '31-status-line.txt'; arguments = @() },
-  @{ steps = '32-first-table.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-first') } }
+  @{ steps = '32-first-table.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-first') } },
+  # (The window's icons follow the system's two settings for light and dark, and a change of them.)
+  @{ steps = '33-icons.txt'; arguments = @() }
 )
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)

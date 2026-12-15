@@ -16,6 +16,9 @@ internal static class Placement
     [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
     private static SubclassProc? keep;
+    /// <summary>Every message to the window, by its number, after the window has had it: for what must know of a
+    /// change of the system's settings (the window's icons).</summary>
+    public static event Action<uint>? Message;
 
     private static string File_ => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DuckDB", "window.json");
 
@@ -35,6 +38,7 @@ internal static class Placement
                 Marshal.WriteInt32(lParam, 32, 16000);
                 Marshal.WriteInt32(lParam, 36, 16000);
             }
+            Message?.Invoke(message);
             return answer;
         };
         SetWindowSubclass(handle, keep, (IntPtr)1, IntPtr.Zero);

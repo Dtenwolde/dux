@@ -191,6 +191,41 @@ when the menu opens they are put into the DUX menu, where the list of commands h
 for Updates…, the switch, and this copy's version). The line of Settings "Check for updates automatically" is
 the same switch, read and written through the updater's own `UpdateSettings`, not through the preferences.
 
+### The icons
+
+The icon is DuckDB's, a disc with two shapes, in the logo's two colourings: the dark disc with yellow shapes,
+which is for a light surface, and the yellow disc with dark shapes, which is for a dark one (yellow on white is
+hard to see, and so is the dark disc on a dark taskbar). `scripts/make-windows-icon.swift` draws three files
+into `Windows/DUX/Assets`, each with every size from 16 to 256 pixels: `DUX-light.ico`, `DUX-dark.ico`, and
+`DUX.ico`, the dark disc with a thin yellow ring at its edge, which has an outline on any surface. Run it on a
+Mac when the logo changes; with a folder as its argument it also writes two sheets to look at.
+
+Windows has two settings (Settings > Personalization > Colors): "Windows mode" for its own surfaces, the taskbar
+among them, and "app mode" for the windows of apps. They can differ. The app is not packaged, so Windows knows
+one picture of it, the one in the program's file; only a window that runs can give another:
+
+| Where | Follows the setting | What it shows |
+| --- | --- | --- |
+| The taskbar's button of a window that is open, the window switcher (Alt+Tab) | yes, "Windows mode", at once when it changes | the window's two icons, small and large: `DUX-light.ico` on a light taskbar, `DUX-dark.ico` on a dark one |
+| The title bar | yes, the window's appearance ("app mode", or what Settings in the app says), at once | the same two, as a picture the window draws itself |
+| High contrast, both of the above | | `DUX.ico`: the colours are the person's own |
+| The program's file in Explorer, the Start menu, search, a button pinned to the taskbar while the app is not open, the file of a database (`.duckdb`), "Installed apps" | no | `DUX.ico`, from the program's file and the installer |
+
+`IconChoice.cs` is the rule (surface and setting in, icon out; `Windows/DUX.Tests` runs it), `WindowIcon.cs`
+reads the settings (`SystemUsesLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+for the taskbar, the window's own `ActualTheme` for the title bar, the system's high contrast) and gives the
+window its icons with `WM_SETICON`. Both of them, the large and the small, are the taskbar's kind, and they
+are given together, the small one last: the taskbar draws the large one, but looks at it again only when the
+window is given a small one (seen on Windows 11: a large icon given alone left the old picture on the button).
+The caption, where the small one would otherwise be, is drawn by the window. The window's
+procedure (`Placement.cs`) says when a setting changed (`WM_SETTINGCHANGE` and its kin), and the choice is made
+again. The picture in the title bar is the icon file's own picture of the size the screen's scale asks for,
+not a larger one scaled down. Scene 33 changes the two settings one at a time and looks at both icons.
+
+The pictures that do not follow the setting could only do so in a packaged app (one with an identity, installed
+as MSIX or registered beside the files): its manifest names pictures for a dark and for a light taskbar
+(`altform-unplated`, `altform-lightunplated`). A shortcut and a program's file have one icon.
+
 Things that were learned the hard way:
 
 - A control that takes clicks must say it handled the press (`args.Handled = true`). A press nobody handled goes
@@ -481,7 +516,8 @@ and the editor's text; 10 to 15 Ask and the sidebar; 16 to 19 what stands beside
 signatures and cards, the live preview, the cursor's ways); 20 to 27 Settings, the menu and its keys, the help,
 About and the list of models; 28 a name dragged out of the sidebar; 29 a copy that does not update itself; 30
 statements typed faster than anybody types; 31 the status line; 32 a new window, and the sidebar that comes with
-its first table; 5 is the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
+its first table; 33 the window's icons under the system's two settings for light and dark; 5 is the one with the
+model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
 are small files from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
@@ -490,4 +526,5 @@ The scenes of Ask and of the sidebar (10 to 14) run without a model: their answe
 `ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
 graphics card).
 
-`theme dark` and `theme light` switch the system's setting; take pictures in both.
+`theme dark` and `theme light` switch the system's two settings (`theme dark windows` and `theme dark apps`
+only one of them); take pictures in both.
