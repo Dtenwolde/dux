@@ -1052,7 +1052,7 @@ public final class AskConversationModel {
                 }
                 // {{result:r3|map}} of a result that `map` did not draw: from its columns, when they say where the rows are; else it is its table.
                 if block.style == .map, block.map == nil {
-                    let planned = try? await AskMaps.plan(for: slot.base)
+                    let planned = tools.drawsMaps ? try? await AskMaps.plan(for: slot.base) : nil
                     let drawable = planned != nil ? (try? await AskMaps.scene(of: slot.base, map: planned!, isCut: !block.isComplete)) != nil : false
                     self.updateBlock(block.id, in: id) { block in
                         if let planned, drawable { block.map = planned } else { block.style = .table }

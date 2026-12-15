@@ -730,7 +730,8 @@ public final class AskTools: ToolExecutor, @unchecked Sendable {
             switch call.name {
             case ToolName.runQuery: result = await query(ran, callID: call.id)
             case ToolName.plot: result = await plot(ran, chart: call.arguments["chart"], callID: call.id)
-            case ToolName.map: result = await map(ran, request: AskMaps.Request(arguments: call.arguments), callID: call.id)
+            // (Where no map is drawn the tool is not offered; a call of it all the same is a query.)
+            case ToolName.map: result = drawsMaps ? await map(ran, request: AskMaps.Request(arguments: call.arguments), callID: call.id) : await query(ran, callID: call.id)
             default: result = await propose(ran)
             }
             if ran != written { result.ranArguments = call.arguments.merging(["sql": ran]) { $1 } }
