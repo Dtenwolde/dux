@@ -197,7 +197,8 @@ struct CoreTests {
         events.removeAll()
         _ = core.call(["cmd": "chart", "target": "sql", "width": 600, "height": 300, "scale": 1, "dark": false])
         try await Fixture.wait("the note") { events.contains { $0["event"] as? String == "chart" } }
-        #expect((events.first { $0["event"] as? String == "chart" }?["note"] as? String ?? "").hasPrefix("There is no chart for this result"))
+        let note = events.first { $0["event"] as? String == "chart" }?["note"] as? String
+        #expect(note?.hasPrefix("There is no chart for this result") == true)
     }
 
     @Test func aDataFileOpensInATabOfItsOwnAndIsRun() async throws {
@@ -388,7 +389,8 @@ struct CoreTests {
         let table = (text as NSString).range(of: "ships", options: .backwards).location
         #expect(core.call(["cmd": "hoverSubject", "at": table + 1])["start"] as? Int == table)
         #expect(core.call(["cmd": "hover", "at": table + 1, "asked": true])["shown"] as? Bool == true)
-        #expect(((assist()["documentation"] as? [String: Any])?["signature"] as? String ?? "").contains("ships"))
+        let documented = (assist()["documentation"] as? [String: Any])?["signature"] as? String
+        #expect(documented?.contains("ships") == true)
         _ = core.call(["cmd": "hoverHide"])
         #expect(assist()["documentation"] == nil)
 

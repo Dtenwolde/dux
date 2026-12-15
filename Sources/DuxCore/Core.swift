@@ -524,9 +524,9 @@ final class Core {
             case .queryTabs, .newWindow:
                 mode = "sql"
                 for item in plan.forAsk {
-                    var isFolder: ObjCBool = false
-                    FileManager.default.fileExists(atPath: item.path, isDirectory: &isFolder)
-                    newTab(text: OpenPlan.query(for: item, isFolder: isFolder.boolValue), title: item.lastPathComponent, run: true)
+                    var isDirectory: ObjCBool = false
+                    let isFolder = FileManager.default.fileExists(atPath: item.path, isDirectory: &isDirectory) && isDirectory.boolValue
+                    newTab(text: OpenPlan.query(for: item, isFolder: isFolder), title: item.lastPathComponent, run: true)
                 }
             }
         }
@@ -567,7 +567,7 @@ final class Core {
         }
         guard machine.begin(to) else { return }
         changed()
-        Task { @MainActor in
+        Task { @MainActor [self] in
             if to == .terminal {
                 // A database file goes to the client: the editor's instance closes first. One in memory stays.
                 await model.suspend()
@@ -616,7 +616,8 @@ final class Core {
 enum Log {
     static let file: FileHandle? = {
         guard let path = ProcessInfo.processInfo.environment["DUX_LOG"], !path.isEmpty else { return nil }
-        FileManager.default.createFile(atPath: path, contents: nil)
+        // (Whether that made the file is not asked: the next line says whether there is one to write to.)
+        _ = FileManager.default.createFile(atPath: path, contents: nil)
         return FileHandle(forWritingAtPath: path)
     }()
     static func line(_ text: String) {
