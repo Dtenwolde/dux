@@ -185,6 +185,8 @@ $scenes += @(
   @{ steps = '48-download-list.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-list'); DUX_MODEL_CATALOGUE = $small }; server = $true },
   @{ steps = '49-download-ask.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-ask'); DUX_MODEL_CATALOGUE = $small }; server = $true }
 )
+# (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
+$scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
@@ -232,7 +234,7 @@ foreach ($scene in $scenes) {
   }
   # The model's helper is the app's child and goes with it, however the app goes. The scene with the model ends
   # the app outright, as a crash would: what then ends the helper is the system (a job the helper is in).
-  $helpers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($started.Id) AND Name='llama-server.exe'" | ForEach-Object { $_.ProcessId })
+  $helpers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($started.Id) AND Name LIKE 'llama-server%'" | ForEach-Object { $_.ProcessId })
   if ($scene.crash -and -not $started.HasExited) {
     if ($helpers.Count -eq 0) { $failed += "$($scene.steps): no helper of the model was running at its end" }
     Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue

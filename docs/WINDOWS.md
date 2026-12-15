@@ -448,7 +448,8 @@ another); without it the geometries stand on a graticule with a line that says s
 from a server, no web view.
 
 A panel is opened in the core for an id (`MapPanels.open(id:items:crs:title:)`, by whoever has the geometries:
-the result grid) and shown by a `MapPanel` made for the same id. The control tells the core its size, the
+the result grid, and an answer's result that is shown on a map) and shown by a `MapPanel` made for the same id.
+An item can have a name that is written beside it, a radius for its dot and a place in the palette (`MapItem`). The control tells the core its size, the
 display's scale and whether it is dark (`mapView`), and the picture arrives as the event `map`; the head of
 `MapCore.swift` has the commands and the event. A picture of the whole world is some ten thousand line pieces
 and is drawn on a queue of its own, never on the window's thread. While a gesture runs, the control moves and
@@ -465,6 +466,20 @@ inline panel, Open in a Window (`OpenInWindow` is the host's too). For a screen 
 named by what it shows ("3 geometries: 1 line, 2 points, from … to …, shown on a map of the world"), with
 where the view is as its help text; its ids are the one the host gives and, after it, `.ZoomOut`, `.ZoomIn`,
 `.ZoomToFit`, `.OpenInWindow` and `.Readout`.
+
+**In an answer.** A result that the model drew with its `map` tool, or whose "Map" switch is on, is shown on
+the same panel (`DataView` in `TurnView.cs`; `AskCore.swift` has the commands). The state of the result says
+`map` (the map is shown; a result that was asked for as a map then has no grid), `mapOffered` (the switch is
+there) and `mapColumns`. The view asks `askMapPanel` for the result's panel: the core reads the rows
+(`AskMaps.scene`: up to five thousand, the names, the sizes, one colour for points), opens a panel of the map's
+side with them and says so in the event `askMapPanel`, with the lines for under the map (rows beyond the limit,
+rows without a position) or the sentence that says why there is no map. The panel stands in a card of its own,
+320 high, with a divider under it to drag (120 to 900, `Ask.MapEdge.<place>`); it is an inline panel, so the
+plain wheel scrolls the conversation and "Open in a Window" (`askMapWindow`) shows the same shapes large. The
+"Map" switch is `askMap`; with it off the rows are in the grid again, and the core gives the panel back with
+its next state (also when another conversation comes in front). The ids are `Ask.Map.<place>` (the panel),
+`Ask.MapToggle.<place>`, `Ask.MapNotes.<place>`, `Ask.MapStatus.<place>` (what is said in the map's place) and
+`Ask.MapSaid.<place>` (why the switch brought no map); the paragraphs of an answer are `Ask.Prose.<turn>.<n>`.
 
 ## Building
 
@@ -639,6 +654,40 @@ The app starts the helper with `-lv 4` and keeps what it says in `%LOCALAPPDATA%
 and the machine, and a last one about how it ended. A helper that ends while it starts is reported in Ask
 with its exit code and its last lines.
 
+How the helper is started, and what the log says about it:
+
+- *At full speed.* Windows slows a program down that has no window in front, most of all on battery
+  ("power throttling"), and the helper never has a window. The app switches that off for the helper
+  (`SetProcessInformation`, `ProcessPowerThrottling`, execution speed: never throttled) and starts it at normal
+  priority. The log's line `speed:` says what Windows answered when asked afterwards.
+- *With a said number of threads.* As many as the processor has cores; on a processor with fast and efficient
+  cores, the fast ones only (four or more of them). Left alone, the helper takes every core, and its threads
+  wait for the slowest. The same line says the count and why.
+- *Where the model computes* is read from the helper's own lines once the model is loaded, never assumed from
+  the build: `using device …`, `offloaded N/M layers to GPU`, `system_info: …`. The app writes it into the log in
+  plain words (`the model runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers`, or
+  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models. A helper
+  for a graphics card that computes on the processor says why (no card it can use, none of the layers went
+  there, or it did not start), and the helper's lines about it follow in the log.
+- *A model that the memory has room for three times* stays loaded for half an hour after the last question,
+  others for five minutes: loading a model and reading the first prompt again are the slow part without a
+  graphics card.
+
+**The helper for graphics cards** (x64, `LLAMA_GPU=vulkan` when the helper is built): a second program,
+`llama-server-vulkan.exe`, beside the plain one, built from the same sources with `-DGGML_VULKAN=ON`. It is
+built with the Vulkan SDK that `scripts/build-inputs.lock` pins (headers, `vulkan-1.lib`, `glslc.exe`), which
+the build downloads, checks and unpacks into `build\windows\vulkan-sdk` without an administrator; nothing of
+the SDK is in the app, and nothing has to be installed where the app runs. The helper needs Windows'
+`vulkan-1.dll`, which every current graphics driver brings. The app starts it only where that library loads
+from `System32`; else, and when it does not come up, the plain helper is started as before (the log says
+which program runs, and why). `DUCKDB_APP_GPU=off` keeps to the plain helper.
+
+The helper is not told how many layers go to the card (`-ngl auto`): llama.cpp measures the card's free
+memory and puts there what fits beside the context, leaving a gigabyte free, and the rest of the model
+computes on the processor. With a discrete card and one in the processor, llama.cpp takes the discrete one.
+A machine without a card that Vulkan can use computes on the processor with this helper as with the plain
+one; `build-windows.ps1 test-helper` runs both where it can and prints what each said.
+
 A signed run has four jobs after the tests. `plan` says what the run makes and, for a tag, stops unless the
 tag is `v` + `APP_VERSION` of `release/release.env`, `Windows/DUX/DUX.csproj` has the same `<Version>`, the
 commit is on `main` and `release/notes/<version>.md` is there. `build` makes the app's folder for each
@@ -730,7 +779,8 @@ About and the list of models; 28 a name dragged out of the sidebar; 29 a copy th
 Execution side, the earlier results, geometries and their maps); 37 statements typed faster than anybody types; 38
 the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
 answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
-light and dark; 5 is
+light and dark; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing to
+place, which stay rows with a sentence that says why); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

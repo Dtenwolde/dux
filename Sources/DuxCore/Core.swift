@@ -45,6 +45,9 @@ final class Core {
     private var closing = false
     /// (For the files beside this one: AskCore.swift, SidebarCore.swift.)
     let chips = AskChipDetails()
+    /// The panels of the maps of an answer's results, by the result's id, and the number of the last one (AskCore.swift).
+    var askMapPanels: [String: AskMapPanel] = [:]
+    var askMapNumber = 0
     var sample: AskSample?
     var scripted: ScriptedAsk?
     var sidebar = SidebarCore()
@@ -92,9 +95,6 @@ final class Core {
         // (Text is written a moment after it changed, as the Mac's windows do with a session store.)
         model.saveDelay = 0.1
         if model.tabs.isEmpty { _ = model.newTab() }
-        // The window does not draw the map of an answer yet: the model is not given the `map` tool, and an answer
-        // that asks for a map has its rows. (The shared rules draw one wherever they are not told otherwise.)
-        model.forEveryConversation { $0.drawsMaps = false }
         if session.window.mode != WindowMode.terminal.rawValue, session.window.surface == WorkSurface.ask.rawValue { mode = "ask" }
         model.onTabChange = { [weak self] tab, change in
             if change != .text {
@@ -205,6 +205,10 @@ final class Core {
         self.setup = setup
         setup.onChange = { [weak self] in self?.modelsChanged() }
         setup.start()
+        // Where the model computes, behind "In use" in the list, as the helper says it.
+        runtime.assistant.helper.onAcceleration { [weak setup] found in
+            Task { @MainActor in setup?.runs(on: found?.words) }
+        }
     }
 
     /// The model that answers is the chosen one that is ready; with none, Ask shows the models that can be downloaded.

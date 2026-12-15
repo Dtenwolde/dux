@@ -115,11 +115,59 @@ private func runUnmasked(_ process: Process) throws {
 }
 #endif
 
+/// How many threads the helper computes with, where the app says so (Windows).
+public struct LlamaThreads: Sendable, Equatable {
+    public var count: Int
+    public var words: String
+
+    /// From the cores' efficiency classes, one a core (Windows gives a higher number to a faster kind): the cores
+    /// of the fastest kind when there are at least four of them, else every core. One thread a core, never two
+    /// for the two halves of one core. `nil`: nothing is known.
+    public static func choose(classes: [UInt8]) -> LlamaThreads? {
+        guard let top = classes.max() else { return nil }
+        let fast = classes.filter { $0 == top }.count
+        if fast == classes.count { return LlamaThreads(count: fast, words: "\(fast), one for each of the \(fast) cores") }
+        if fast >= 4 { return LlamaThreads(count: fast, words: "\(fast), one for each fast core (\(classes.count - fast) efficient cores are left out)") }
+        return LlamaThreads(count: classes.count, words: "\(classes.count), one for each core (\(fast) fast and \(classes.count - fast) efficient: too few fast ones to leave the others out)")
+    }
+
+    public static func forThisComputer() -> LlamaThreads? {
+        #if os(Windows)
+        // GetLogicalProcessorInformationEx, RelationProcessorCore (0): one record a core, of a size it names; the
+        // core's efficiency class is the second byte of what follows the record's two numbers.
+        var length: DWORD = 0
+        GetLogicalProcessorInformationEx(RelationProcessorCore, nil, &length)
+        guard length > 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: Int(length))
+        let read = bytes.withUnsafeMutableBytes { GetLogicalProcessorInformationEx(RelationProcessorCore, $0.baseAddress?.assumingMemoryBound(to: SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX.self), &length) }
+        guard read else { return nil }
+        var classes: [UInt8] = [], at = 0
+        while at + 10 <= Int(length) {
+            let size = Int(bytes[at + 4]) | Int(bytes[at + 5]) << 8 | Int(bytes[at + 6]) << 16 | Int(bytes[at + 7]) << 24
+            guard size >= 10, at + size <= Int(length) else { break }
+            classes.append(bytes[at + 9])
+            at += size
+        }
+        return choose(classes: classes)
+        #else
+        return nil
+        #endif
+    }
+}
+
 public struct LlamaHelperConfiguration: Sendable {
     /// The `llama-server` executable.
     public var executable: URL
     /// Stop the helper (and free the model's memory) after this long without a question.
     public var idleSeconds: Double
+    /// The same for a model that the computer's memory has room for three times over (`nil`: no difference is
+    /// made). Without a graphics card a model that was let go costs minutes at the next question: it is loaded
+    /// again and reads its first prompt again. Kept, it costs memory and nothing else.
+    public var roomyIdleSeconds: Double?
+    /// The helper that computes on the processor alone, where `executable` is one that also uses a graphics card:
+    /// when that one does not come up (a driver it cannot work with), this one is started in its place, and is
+    /// the helper until the app ends.
+    public var plainExecutable: URL?
     /// How long a helper that is starting may give no sign of itself before it is given up: it neither says that
     /// it is loading the model (its /health) nor writes anything. A helper that says it is loading is waited for,
     /// however long the file takes to come off the disk, up to `loadCeiling`.
@@ -139,7 +187,8 @@ public struct LlamaHelperConfiguration: Sendable {
     public static let allLayers = 99
 
     public init(executable: URL, idleSeconds: Double = 300, startTimeout: Double = 90, loadCeiling: Double = 1800, stateDirectory: URL? = nil, environment: [String: String] = [:],
-                portAttempts: Int = 3, gpuLayers: Int = LlamaHelperConfiguration.allLayers) {
+                portAttempts: Int = 3, gpuLayers: Int = LlamaHelperConfiguration.allLayers, roomyIdleSeconds: Double? = nil) {
+        self.roomyIdleSeconds = roomyIdleSeconds
         self.gpuLayers = gpuLayers
         self.executable = executable
         self.idleSeconds = idleSeconds
@@ -216,10 +265,25 @@ private final class ProcessBox: @unchecked Sendable {
             if log.utf8.count > 16_000 { log = String(log.suffix(8_000)) }
             heard = Date()
             write(text)
+            // (Whole lines only: what is cut off at the end of a piece waits for the rest.)
+            partial += text
+            // (A line's end on Windows is two characters that Swift reads as one: any kind of line end is looked for.)
+            guard partial.contains(where: \.isNewline) else { return }
+            var lines = partial.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+            partial = String((lines.removeLast()).suffix(4_000))
+            for line in lines where kept.count < 60 && LlamaAcceleration.isOfInterest(line) { kept.append(String(line.prefix(600))) }
         }
     }
     var logTail: String { lock.withLock { log } }
-    func clearLog() { lock.withLock { log = "" } }
+    func clearLog() { lock.withLock { log = ""; partial = ""; kept = [] } }
+    /// The helper's lines about where it computes (`LlamaAcceleration`), since its start.
+    var said: [String] { lock.withLock { kept } }
+    private var partial = ""
+    private var kept: [String] = []
+    /// Who is told where the model computes, when a helper is ready and when it is stopped.
+    private var listener: (@Sendable (LlamaAcceleration?) -> Void)?
+    func listen(_ handler: (@Sendable (LlamaAcceleration?) -> Void)?) { lock.withLock { listener = handler } }
+    func tell(_ acceleration: LlamaAcceleration?) { lock.withLock { listener }?(acceleration) }
     /// When the helper last wrote anything.
     var lastHeard: Date { lock.withLock { heard } }
     private var heard = Date()
@@ -339,12 +403,21 @@ public actor LlamaHelper {
     private let box = ProcessBox()
     private var endpoint: LlamaEndpoint?
     private var loaded: (model: URL, context: Int)?
+    /// The size of the model file the helper was last started with.
+    private var loadedBytes: Int64 = 0
+    /// The plain helper is used (`plainExecutable`), after the other one failed.
+    public private(set) var usesPlain = false
+    private var whyPlain = ""
     private var starting: Task<LlamaEndpoint, Error>?
     private var inFlight = 0
     /// Of those in flight: the ones that wait in `ready` for the others to end, before the model is changed.
     private var waitingHolders = 0
     private var idle: Task<Void, Never>?
     private var generation = 0
+    /// Where the loaded model computes, as the helper said when it started; none while no helper runs.
+    public private(set) var acceleration: LlamaAcceleration?
+    /// Called with the same when a helper is ready, and with nothing when it is stopped (from any thread).
+    public nonisolated func onAcceleration(_ handler: (@Sendable (LlamaAcceleration?) -> Void)?) { box.listen(handler) }
     /// Seconds the last start took, from launch to ready.
     public private(set) var lastLoadSeconds: Double?
     /// How many times a helper was started (tests; a restart after a death counts).
@@ -421,12 +494,18 @@ public actor LlamaHelper {
         inFlight = max(0, inFlight - 1)
         guard inFlight == 0, configuration.idleSeconds > 0 else { return }
         idle?.cancel()
-        let seconds = configuration.idleSeconds
+        let seconds = Self.idle(configuration, modelBytes: loadedBytes, memory: ProcessInfo.processInfo.physicalMemory)
         idle = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
             guard !Task.isCancelled else { return }
             await self?.stopIfIdle()
         }
+    }
+
+    /// How long the helper is kept after its last question: longer for a model the memory has room for three times.
+    static func idle(_ configuration: LlamaHelperConfiguration, modelBytes: Int64, memory: UInt64) -> Double {
+        guard let roomy = configuration.roomyIdleSeconds, modelBytes > 0, memory / 3 >= UInt64(modelBytes) else { return configuration.idleSeconds }
+        return max(roomy, configuration.idleSeconds)
     }
 
     private func stopIfIdle() {
@@ -445,6 +524,10 @@ public actor LlamaHelper {
         endpoint = nil
         loaded = nil
         generation += 1
+        if acceleration != nil {
+            acceleration = nil
+            box.tell(nil)
+        }
         if box.isRunning { box.note("stopped by the app") }
         box.kill()
         removePidFile()
@@ -462,7 +545,14 @@ public actor LlamaHelper {
             } catch let error as StartFailure {
                 switch error {
                 case .portInUse: lastError = .runtime("The port for the model's helper was taken by another program."); continue
-                case .failed(let reason): throw reason
+                case .failed(let reason):
+                    // The helper for the graphics card did not come up: the plain one, once, and from then on.
+                    guard let plain = configuration.plainExecutable, !usesPlain, !Task.isCancelled else { throw reason }
+                    usesPlain = true
+                    box.note("the helper for the graphics card did not come up; \(plain.lastPathComponent) is started in its place")
+                    whyPlain = reason.message
+                    lastError = reason
+                    continue
                 }
             }
         }
@@ -477,12 +567,25 @@ public actor LlamaHelper {
     private func launch(model: URL, context: Int, port: Int, onLoading: (@Sendable (Double) -> Void)?) async throws -> LlamaEndpoint {
         let key = Self.randomKey()
         let process = Helper()
-        process.executableURL = configuration.executable
-        process.arguments = ["-m", model.path, "--host", "127.0.0.1", "--port", String(port), "-c", String(context), "-np", "1", "-ngl", String(configuration.gpuLayers),
+        let program = usesPlain ? configuration.plainExecutable ?? configuration.executable : configuration.executable
+        process.executableURL = program
+        // On Windows the helper is left to say how many layers go to the graphics card ("auto"): it looks at the
+        // card's free memory and puts there what fits, the rest stays with the processor. Asked for all of them,
+        // it would take them all, and a model larger than the card's memory would fail or crawl.
+        #if os(Windows)
+        let layers = configuration.gpuLayers == LlamaHelperConfiguration.allLayers ? "auto" : String(configuration.gpuLayers)
+        #else
+        let layers = String(configuration.gpuLayers)
+        #endif
+        process.arguments = ["-m", model.path, "--host", "127.0.0.1", "--port", String(port), "-c", String(context), "-np", "1", "-ngl", layers,
                              "--jinja", "--no-webui", "--cache-ram", "0", "--offline",
                              // (One step more than it says by itself: which instructions of the processor it uses, how many
                              // threads, where the model's layers went. For the log; nothing of a question is in it.)
                              "-lv", "4"]
+        // How many threads compute: said, not left to the helper (on Windows it takes every core, the slow ones of
+        // a processor with two kinds among them, and its threads then wait for the slowest).
+        let threads = LlamaThreads.forThisComputer()
+        if let threads { process.arguments = (Optional(process.arguments).flatMap { $0 } ?? []) + ["-t", String(threads.count), "-tb", String(threads.count)] }
         #if os(Windows)
         // What a program on Windows cannot do without (SystemRoot: the system's own libraries,
         // sockets among them), where its temporary files go, and what a helper built for a GPU
@@ -517,10 +620,13 @@ public actor LlamaHelper {
         box.clearLog()
         let box = self.box
         let size = ((try? FileManager.default.attributesOfItem(atPath: model.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        loadedBytes = size
         // (Optional on a Mac, not optional in the Windows stand-in for Process.)
         let said: [String] = Optional(process.arguments).flatMap { $0 } ?? []
         box.openFile(logFile, header: ["\(ProcessBox.stamp()) starting the model's helper",
-                                       "program: \(configuration.executable.path)",
+                                       "program: \(program.path)"]
+                                      + (usesPlain ? ["the helper for the graphics card did not come up (\(whyPlain)): this is the plain one, which computes on the processor. What the other said is in llama-server.previous.log"] : [])
+                                      + [
                                        "model: \(model.path) (\(ByteText.size(size)))",
                                        "arguments: \(said.joined(separator: " "))",
                                        "processors: \(ProcessInfo.processInfo.activeProcessorCount), memory: \(ByteText.size(Int64(ProcessInfo.processInfo.physicalMemory)))"])
@@ -541,7 +647,9 @@ public actor LlamaHelper {
         do {
             started = try LlamaHelpers.start {
                 #if os(Windows)
+                process.fullSpeed = true
                 try process.run()
+                box.note("speed: \(process.speed)\(threads.map { "; threads: \($0.words)" } ?? "")")
                 // In place of the watcher: the job, which Windows ends with this process.
                 _ = HelperJob.take(process.processIdentifier)
                 box.set(process, watcher: nil, pipe: nil)
@@ -617,6 +725,18 @@ public actor LlamaHelper {
         }
         lastLoadSeconds = Date().timeIntervalSince(began)
         box.note("ready after \(Self.seconds(since: began))")
+        // Where it computes, in its own words and in plain ones: for the log, and for the list of models.
+        var forGraphics = configuration.plainExecutable != nil && !usesPlain
+        #if canImport(Darwin)
+        forGraphics = configuration.gpuLayers != 0
+        #endif
+        let found = LlamaAcceleration.read(box.said, forGraphics: forGraphics, fellBack: usesPlain)
+        acceleration = found
+        box.note("the model \(found.words)")
+        if forGraphics, !found.usesGraphics {
+            for line in box.said where !line.contains("system_info:") { box.note("  the helper said: \(line.trimmingCharacters(in: .whitespaces))") }
+        }
+        box.tell(found)
         return endpoint
     }
 
@@ -785,7 +905,7 @@ public actor LlamaHelper {
     /// names, when it is this helper program and not something else that has its number now.
     private func endStaleHelper() {
         guard let pidFile, let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return }
-        if let program = Self.program(of: pid), Self.isSameFile(program, configuration.executable) {
+        if let program = Self.program(of: pid), Self.isSameFile(program, configuration.executable) || configuration.plainExecutable.map({ Self.isSameFile(program, $0) }) == true {
             #if os(Windows)
             // (0x0001: PROCESS_TERMINATE.)
             if let process = OpenProcess(DWORD(0x0001), false, DWORD(pid)) {
