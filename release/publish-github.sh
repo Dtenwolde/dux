@@ -9,6 +9,7 @@
 #   GH_REPO          owner/name of the repository the release is in
 #   GH_TOKEN         a token that may write the repository's contents (gh reads it)
 #   RELEASE_COMMIT   optional: the commit the files must have been built from
+#   PUBLISH_MARK_LATEST   yes (default) | with-windows | no: see step 5
 #
 # What it does, in this order, and stops at the first thing that is not right:
 #   1. reads release-macos.json (release/release-local.sh wrote it): it must be of this tag,
@@ -24,6 +25,12 @@
 #   5. marks the release as the latest: from here on the feed address
 #      (.../releases/latest/download/appcast-macos.xml) serves this release's feed and
 #      installed copies are offered the update. PUBLISH_MARK_LATEST=no leaves that out.
+#      PUBLISH_MARK_LATEST=with-windows marks it only when the Windows feed
+#      (dux-update-windows.json) is on the release too: "latest" is one mark for both
+#      platforms, and a release that is the latest without the Windows files answers every
+#      installed Windows copy that asks for updates, and the README's links to the Windows
+#      installers, with "not found". When they are not there yet the release is left as it
+#      is, and release/publish-github-windows.sh marks it when it has put them there.
 #
 # Only the files named in release-macos.json are touched; whatever else the release holds
 # (another platform's files) is left alone.
@@ -36,6 +43,9 @@ DIR="${1:?usage: publish-github.sh <folder>}"
 : "${GH_REPO:?set GH_REPO (owner/name)}"
 [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "RELEASE_TAG must be vX.Y.Z, got '$RELEASE_TAG'"
 [[ "$GH_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "GH_REPO must be owner/name"
+MARK="${PUBLISH_MARK_LATEST:-yes}"
+case "$MARK" in yes|with-windows|no) ;; *) fail "PUBLISH_MARK_LATEST is yes, with-windows or no" ;; esac
+WINDOWS_FEED_NAME=dux-update-windows.json
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUMMARY="$DIR/release-macos.json"
 [ -f "$SUMMARY" ] || fail "$SUMMARY not found"
@@ -152,8 +162,14 @@ while read -r sha name where; do
 done <<< "$FILES"
 
 # ---- 5. the latest release
-if [ "${PUBLISH_MARK_LATEST:-yes}" = "no" ]; then
+WINDOWS_FEED="$(printf '%s\n' "$STATE" | awk -v n="$WINDOWS_FEED_NAME" '$1 == "uploaded" && $2 == n {print $2}')"
+if [ "$MARK" = "no" ]; then
   step "PUBLISH_MARK_LATEST=no: the release is not marked as the latest; updates are not offered yet"
+elif [ "$MARK" = "with-windows" ] && [ -z "$WINDOWS_FEED" ]; then
+  step "the release is NOT marked as the latest yet: $WINDOWS_FEED_NAME is not on it"
+  echo "The Windows workflow marks it when it has put the Windows files there. Should there be"
+  echo "no Windows release of this tag, mark it by hand:"
+  echo "  gh release edit $RELEASE_TAG --repo $GH_REPO --latest"
 else
   step "marking $RELEASE_TAG as the latest release"
   gh release edit "$RELEASE_TAG" --repo "$GH_REPO" --latest

@@ -159,6 +159,25 @@ class ReleaseFiles(unittest.TestCase):
         self.assertIn(FORMER + " is there already, the same file", again.stdout)
         self.assertEqual(len(self.released()["assets"]), 5)
 
+    def test_asked_to_wait_for_windows_it_is_the_latest_only_with_the_windows_feed(self):
+        fixed, former = self.fixed_names()
+        self.summarize([self.image, fixed, former, self.zip, self.feed])
+        result = self.publish(PUBLISH_MARK_LATEST="with-windows")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("NOT marked as the latest", result.stdout)
+        state = self.released()
+        self.assertEqual(len(state["assets"]), 5)
+        self.assertFalse(state["release"]["latest"])
+        # The Windows files arrive; the same run again finds its own files there and marks the release.
+        state["assets"].append(["dux-update-windows.json", "0" * 64])
+        with open(self.state, "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        again = self.publish(PUBLISH_MARK_LATEST="with-windows")
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertTrue(self.released()["release"]["latest"])
+        # Another word than the three is refused before anything is done.
+        self.assertIn("PUBLISH_MARK_LATEST is", self.publish(PUBLISH_MARK_LATEST="maybe").stderr)
+
     def test_a_release_without_the_former_name_is_refused(self):
         fixed, former = self.fixed_names()
         self.summarize([self.image, fixed, self.zip, self.feed])
