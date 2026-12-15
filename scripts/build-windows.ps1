@@ -114,6 +114,9 @@
 #   EXTENSIONS_UNPINNED 1: take httpfs and fts as extensions.duckdb.org serves them, also when
 #                       they are not the files pinned below (DuckDB publishes an extension
 #                       anew now and then; what was taken is written into source.json).
+#   DUX_WARNINGS_AS_ERRORS  1: a warning in what is ours stops the build: in the Swift targets of this package
+#                       (Package.swift reads the variable), in the C# projects and in the installer's source.
+#                       The workflow's test job sets it. Not what is built of others (llama.cpp).
 #
 # What must be on the machine (as https://www.swift.org/install/windows/ has it):
 #   - Windows 10 or later, with Developer Mode switched on (Settings, System, For developers;
@@ -1013,8 +1016,14 @@ function UpdateDownloadBase([string]$Version) {
 function Invoke-FeedTool([string]$What, [string[]]$Arguments) {
   Run $What (Find-Dotnet) (@('run', '--project', (Join-Path $Root 'Windows\UpdateFeed'), '-c', 'Release', '--') + $Arguments)
 }
+# DUX_WARNINGS_AS_ERRORS=1: what `dotnet` is told so that a warning of the C# compiler, of the XAML compiler or of
+# the SDK stops the build. (Not NuGet's word that a package has a known weakness, NU1901 to NU1904: that arrives
+# on a day of its own, and is to be seen, not to stop every build of that day.)
+function DotnetWarnings {
+  if ($env:DUX_WARNINGS_AS_ERRORS -eq '1') { '-p:TreatWarningsAsErrors=true'; '-p:WarningsNotAsErrors=NU1901%3BNU1902%3BNU1903%3BNU1904' }
+}
 function Step-TestUpdates {
-  Run "the tests of looking for updates" (Find-Dotnet) @('run', '--project', (Join-Path $Root 'Windows\DUX.Tests'), '-c', 'Release')
+  Run "the tests of looking for updates" (Find-Dotnet) (@('run', '--project', (Join-Path $Root 'Windows\DUX.Tests'), '-c', 'Release') + @(DotnetWarnings))
 }
 
 # The app's folder, build\windows\DUX: the window (DUX.exe, with .NET and the Windows App SDK beside it: nothing
@@ -1394,7 +1403,7 @@ function Step-App {
   else { Say "build-windows: **** no update key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env, or DUX_UPDATE_KEY): this app does not update itself ****" }
   $published = Join-Path $W 'dux-window'
   if (Test-Path -LiteralPath $published) { Remove-Item -Recurse -Force -LiteralPath $published }
-  Run "the window (dotnet publish)" $dotnet @('publish', (Join-Path $Root 'Windows\DUX\DUX.csproj'), '-c', 'Release', '-p:RestoreLockedMode=true', "-p:Platform=$(InstallerArch $arch)", '-r', $rid, '--self-contained', 'true', '-o', $published, '-nologo', '-v:q')
+  Run "the window (dotnet publish)" $dotnet (@('publish', (Join-Path $Root 'Windows\DUX\DUX.csproj'), '-c', 'Release', '-p:RestoreLockedMode=true', "-p:Platform=$(InstallerArch $arch)", '-r', $rid, '--self-contained', 'true', '-o', $published, '-nologo', '-v:q') + @(DotnetWarnings))
   if (-not (Test-Path -LiteralPath (Join-Path $published 'DUX.exe'))) { Fail "dotnet publish produced no DUX.exe" }
 
   if (Test-Path -LiteralPath $AppDir) { Remove-Item -Recurse -Force -LiteralPath $AppDir }
@@ -1466,8 +1475,8 @@ function Step-Installer {
   $msi = Join-Path $Dist $name
   if (Test-Path -LiteralPath $msi) { Remove-Item -Force -LiteralPath $msi }
   $before = AppHashes
-  Run "the installer (wix build)" $wix @('build', (Join-Path $Root 'Windows\Installer\DUX.wxs'), '-arch', $arch, '-d', "AppDir=$AppDir", '-d', "Version=$version.$build", '-d', "AppVersion=$version", '-d', "Arch=$arch",
-                                        '-pdbtype', 'none', '-intermediatefolder', (Join-Path $W 'wix'), '-o', $msi)
+  Run "the installer (wix build)" $wix (@('build', (Join-Path $Root 'Windows\Installer\DUX.wxs'), '-arch', $arch, '-d', "AppDir=$AppDir", '-d', "Version=$version.$build", '-d', "AppVersion=$version", '-d', "Arch=$arch",
+                                        '-pdbtype', 'none', '-intermediatefolder', (Join-Path $W 'wix'), '-o', $msi) + @(if ($env:DUX_WARNINGS_AS_ERRORS -eq '1') { '-wx' }))
   if (-not (Test-Path -LiteralPath $msi)) { Fail "wix build produced no $name" }
   Say "  -> $msi ($([int]((Get-Item -LiteralPath $msi).Length / 1MB)) MB)"
   # Making the installer reads the app's folder and must leave it as it was: files that were signed stay the signed ones.

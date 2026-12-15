@@ -331,6 +331,18 @@ let appProducts: [Product] = [.library(name: "DuxCore", type: .dynamic, targets:
 let appProducts: [Product] = []
 #endif
 
+// DUX_WARNINGS_AS_ERRORS=1 (the workflows' test jobs set it): a warning in a target of this package stops the
+// build, so that none comes back unseen. Only the targets here: what the packages this one uses warn of is not
+// shown at all. And only with the variable: a build for a release, or somebody's own with a newer toolchain,
+// is not stopped by a warning that toolchain has added.
+let allTargets = appTargets + portableTargets
+if ProcessInfo.processInfo.environment["DUX_WARNINGS_AS_ERRORS"] == "1" {
+    for target in allTargets {
+        target.swiftSettings = (target.swiftSettings ?? []) + [.unsafeFlags(["-warnings-as-errors"])]
+        target.cSettings = (target.cSettings ?? []) + [.unsafeFlags(["-Werror"])]
+    }
+}
+
 let package = Package(
     name: "DuckDB",
     // macOS 13: the lowest this toolchain (Command Line Tools, Swift 6.4) links for both arm64 and
@@ -339,5 +351,5 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: appProducts,
     dependencies: appDependencies,
-    targets: appTargets + portableTargets
+    targets: allTargets
 )
