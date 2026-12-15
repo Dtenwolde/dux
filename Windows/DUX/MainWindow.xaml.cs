@@ -49,6 +49,16 @@ public sealed partial class MainWindow : Window
         Title = "DUX";
         SqlGridHost.Content = sqlGrid;
         PlaceResultStrip();
+        // The status at the end of the row of commands has what room the buttons leave. Cut short, it says the
+        // whole in its tip; with room for a few letters only it is not shown (a stub says nothing).
+        void FitStatus()
+        {
+            var cut = SqlStatus.IsTextTrimmed;
+            SqlStatus.Opacity = cut && SqlStatus.ActualWidth < 96 ? 0 : 1;
+            ToolTipService.SetToolTip(SqlStatus, cut ? SqlStatus.Text : null);
+        }
+        SqlStatus.IsTextTrimmedChanged += (_, _) => FitStatus();
+        SqlStatus.SizeChanged += (_, _) => FitStatus();
         AddExecution();
         EditorHost.Content = editor;
         SplitterHost.Content = splitter;
