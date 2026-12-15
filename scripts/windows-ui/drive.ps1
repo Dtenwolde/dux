@@ -276,7 +276,16 @@ function Reach($id, [double]$alongX = 0.5, [double]$extraX = 0) {
   [Drive]::Front($main)
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   for ($try = 0; $try -lt 2; $try++) {
+    # A list that is still scrolling to its end has the element out of sight, or on its way: the place is taken
+    # when it is there and has stopped moving, as a person waits for it.
     $box = (Element $id).Current.BoundingRectangle
+    for ($wait = 0; $wait -lt 20; $wait++) {
+      Start-Sleep -Milliseconds 150
+      $again = (Element $id).Current.BoundingRectangle
+      $still = (-not $again.IsEmpty) -and $again.Equals($box)
+      $box = $again
+      if ($still) { break }
+    }
     if ($box.IsEmpty) { throw "$id is not in sight (scrolled away, or hidden)" }
     $x = [int]($box.X + $box.Width * $alongX + $extraX); $y = [int]($box.Y + [Math]::Min($box.Height / 2, 120))
     if ($x -ge $area.Left + 8 -and $x -le $area.Right - 8 -and $y -ge $area.Top + 8 -and $y -le $area.Bottom - 8) { return @($x, $y) }
