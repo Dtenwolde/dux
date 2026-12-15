@@ -375,6 +375,8 @@ import Testing
     @Test func aReadingThatGoesOnAfterItsCallerGaveUpEndsTheProcess() throws {
         let files = try Databases()
         let file = try heavyCatalog(files)
+        // (Which of the two lines is written first is not a matter of these hundredths of a second: the check program
+        // lets the caller print before it ends for its time. A caller that had no sentence would leave none here.)
         let run = try guarded(file, megabytes: 8_192, seconds: 0.004, linger: 0.01, scratch: files.scratch)
         #expect(run.status == 76 && run.output.contains("sentence: Reading this database took longer than") && run.output.contains("guard: the process is ended for its time"), "\(run)")
         #expect(run.took < 2)
