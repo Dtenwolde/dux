@@ -60,7 +60,9 @@ key does. The window asks for the rows in sight (`gridRows`), tells what was pre
   the core (it can be hundreds of megabytes, and does not travel through the window); a long copy shows its
   progress and can be cancelled.
 - **Sorting and widths.** A click on a header sorts by the engine: ascending, descending, as it came. A
-  divider is dragged; a double click fits the column to the rows in sight.
+  divider is dragged; a double click fits the column to the rows in sight. Widths are fitted by counting
+  characters, as the Mac's first fit is; a word of wide letters can be cut by a few points until its divider is
+  dragged.
 - **A value whole.** A double click, Space or Enter on a cell that does not fold: a flyout with the value as
   text, or as an outline for a nested one, with "Copy value" and "Copy path" (`Workbench.CellInspection`,
   `CellInspector.cs`).
@@ -151,7 +153,8 @@ hundreds of columns makes the cards in sight. A click on a card, or Enter or Spa
 the grid and brings it into sight; a column selected in the grid marks its card. The button "Columns" over the
 editor, Ctrl+I, View > Show Column Explorer and the line of Settings "Show the Column Explorer beside results"
 are one switch, the setting the Mac keeps under the same name. As on the Mac the explorer is shown when it is
-wanted, the result has rows, and the place for a result is at least 640 wide (`ExplorerOutline.isShown`: the
+wanted, the result has rows, the tab shows the rows and not the Execution side, and the place for a result is
+at least 640 wide (`ExplorerOutline.isShown`: the
 window says how wide that place is, the core says whether the explorer is there). Its width is fixed; the Mac's
 can be dragged.
 
