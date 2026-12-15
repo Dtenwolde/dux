@@ -1,4 +1,4 @@
-# Proves, on a Windows desktop, that DUX for Windows does what it is for: it starts the app (a folder as
+# Proves, on a Windows desktop, that dux for Windows does what it is for: it starts the app (a folder as
 # scripts\build-windows.ps1 app makes it, or an installed copy), works its window through UI Automation
 # (drive.ps1, with the steps in steps\) and takes pictures of the window. Every step that waits for something
 # fails when it does not come, so the script's exit status says whether everything worked.

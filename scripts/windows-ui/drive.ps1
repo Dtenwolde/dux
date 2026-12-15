@@ -1,4 +1,4 @@
-# Drives the window of DUX for Windows from outside, the way a person's hands and eyes would be stood in for
+# Drives the window of dux for Windows from outside, the way a person's hands and eyes would be stood in for
 # by a program: it finds the app's window on the desktop and works it through the interface screen readers use
 # (UI Automation): it chooses a mode, puts text into the editor, presses buttons, types into the terminal, waits
 # for what the window then says, and takes pictures of the window.
@@ -71,7 +71,7 @@
 # Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
 # Summary.Facts, Summary.Column.<n>, Summary.Grid. (`ids <prefix>` prints the ones on screen.)
-# App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its DUX menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
+# App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its dux menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
 # Update.Text, Update.Notes, Update.Status, Update.Problem, and its buttons PrimaryButton, SecondaryButton, CloseButton.
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
 param([Parameter(Mandatory = $true)][string]$Steps, [string]$Shots = '.')
@@ -222,10 +222,10 @@ public static class DriveDrag {
 '@
 [Drive]::SetProcessDPIAware() | Out-Null
 $process = Get-Process -Name DUX -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1
-if (-not $process) { Write-Output 'failed: DUX is not running'; exit 1 }
+if (-not $process) { Write-Output 'failed: dux is not running'; exit 1 }
 $main = [IntPtr]::Zero
 for ($i = 0; $i -lt 100 -and $main -eq [IntPtr]::Zero; $i++) { $main = [Drive]::MainWindow([uint32]$process.Id); if ($main -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
-if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: DUX has no window'; exit 1 }
+if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: dux has no window'; exit 1 }
 New-Item -ItemType Directory -Force $Shots | Out-Null
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)

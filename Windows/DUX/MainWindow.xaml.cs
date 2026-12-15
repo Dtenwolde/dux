@@ -46,7 +46,7 @@ public sealed partial class MainWindow : Window
         handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
-        Title = "DUX";
+        Title = "dux";
         SqlGridHost.Content = sqlGrid;
         EditorHost.Content = editor;
         SplitterHost.Content = splitter;
@@ -79,7 +79,7 @@ public sealed partial class MainWindow : Window
         if (problem != null)
         {
             SqlView.Visibility = Visibility.Visible;
-            SqlError.Title = "DUX cannot start";
+            SqlError.Title = "dux cannot start";
             SqlError.Message = problem;
             SqlError.IsOpen = true;
             closed = true;
@@ -341,7 +341,7 @@ public sealed partial class MainWindow : Window
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Open in DUX";
+        e.DragUIOverride.Caption = "Open in dux";
         askPane.SetDropTarget(true);
     }
 
