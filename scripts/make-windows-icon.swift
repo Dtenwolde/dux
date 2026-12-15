@@ -5,8 +5,8 @@
 //
 // Three files in Windows/DUX/Assets, each with the sizes Windows asks for (16 to 256 pixels):
 //
-//   DUX-light.ico   for a light surface: the dark disc with the yellow shapes (DuckDB_icon-lightmode.svg)
-//   DUX-dark.ico    for a dark surface: the yellow disc with the dark shapes (DuckDB_icon-darkmode.svg)
+//   dux-light.ico   for a light surface: the dark disc with the yellow shapes (DuckDB_icon-lightmode.svg)
+//   dux-dark.ico    for a dark surface: the yellow disc with the dark shapes (DuckDB_icon-darkmode.svg)
 //   DUX.ico         for where nobody knows the surface (the program's file, shortcuts, the installer, the list of
 //                   installed apps, high contrast): the dark disc with the yellow shapes and a thin yellow ring
 //                   at its edge, so that the disc has an outline on a dark surface too
@@ -160,7 +160,7 @@ func ico(_ look: Look) -> Data {
 }
 let assets = root.appendingPathComponent("Windows/DUX/Assets")
 try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-for (look, name) in [(light, "DUX-light.ico"), (dark, "DUX-dark.ico"), (both, "DUX.ico")] {
+for (look, name) in [(light, "dux-light.ico"), (dark, "dux-dark.ico"), (both, "DUX.ico")] {
     let file = ico(look)
     try file.write(to: assets.appendingPathComponent(name))
     print("written: Windows/DUX/Assets/\(name) (\(file.count) bytes)")

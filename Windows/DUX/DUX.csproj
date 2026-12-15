@@ -44,7 +44,7 @@
     <!-- The icons (scripts/make-windows-icon.swift): DUX.ico is the program's own, the shortcut's and the installer's;
          the window chooses between the three while it runs (IconChoice.cs). -->
     <Content Include="Assets\DUX.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\DUX-light.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\DUX-dark.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\dux-light.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\dux-dark.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

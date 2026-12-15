@@ -275,7 +275,7 @@ the same switch, read and written through the updater's own `UpdateSettings`, no
 The icon is DuckDB's, a disc with two shapes, in the logo's two colourings: the dark disc with yellow shapes,
 which is for a light surface, and the yellow disc with dark shapes, which is for a dark one (yellow on white is
 hard to see, and so is the dark disc on a dark taskbar). `scripts/make-windows-icon.swift` draws three files
-into `Windows/DUX/Assets`, each with every size from 16 to 256 pixels: `DUX-light.ico`, `DUX-dark.ico`, and
+into `Windows/DUX/Assets`, each with every size from 16 to 256 pixels: `dux-light.ico`, `dux-dark.ico`, and
 `DUX.ico`, the dark disc with a thin yellow ring at its edge, which has an outline on any surface. Run it on a
 Mac when the logo changes; with a folder as its argument it also writes two sheets to look at.
 
@@ -285,7 +285,7 @@ one picture of it, the one in the program's file; only a window that runs can gi
 
 | Where | Follows the setting | What it shows |
 | --- | --- | --- |
-| The taskbar's button of a window that is open, the window switcher (Alt+Tab) | yes, "Windows mode", at once when it changes | the window's two icons, small and large: `DUX-light.ico` on a light taskbar, `DUX-dark.ico` on a dark one |
+| The taskbar's button of a window that is open, the window switcher (Alt+Tab) | yes, "Windows mode", at once when it changes | the window's two icons, small and large: `dux-light.ico` on a light taskbar, `dux-dark.ico` on a dark one |
 | The title bar | yes, the window's appearance ("app mode", or what Settings in the app says), at once | the same two, as a picture the window draws itself |
 | High contrast, both of the above | | `DUX.ico`: the colours are the person's own |
 | The program's file in Explorer, the Start menu, search, a button pinned to the taskbar while the app is not open, the file of a database (`.duckdb`), "Installed apps" | no | `DUX.ico`, from the program's file and the installer |

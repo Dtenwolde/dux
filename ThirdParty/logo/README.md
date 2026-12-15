@@ -38,7 +38,7 @@ The icons of the app for Windows (`Windows/DUX/Assets/*.ico`) are made by
 `scripts/make-windows-icon.swift`: the two files' shapes in the two files' colours, drawn at every
 size Windows asks for, with the straight edges of the small shape on whole pixels at the small
 sizes (the script holds its drawing against the files at 256 pixels and stops when they differ).
-`DUX-light.ico` is the lightmode file, `DUX-dark.ico` the darkmode file, and `DUX.ico` the
+`dux-light.ico` is the lightmode file, `dux-dark.ico` the darkmode file, and `DUX.ico` the
 lightmode file with a thin ring in its yellow at the disc's edge, for surfaces whose colour nobody
 knows (`docs/WINDOWS.md`, "The icons", says which is shown where). The files are committed.
 

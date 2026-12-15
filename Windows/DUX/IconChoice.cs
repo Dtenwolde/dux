@@ -44,8 +44,8 @@ internal static class IconChoice
     /// <summary>The file of an icon, in Assets beside the program.</summary>
     public static string FileName(IconVariant variant) => variant switch
     {
-        IconVariant.Light => "DUX-light.ico",
-        IconVariant.Dark => "DUX-dark.ico",
+        IconVariant.Light => "dux-light.ico",
+        IconVariant.Dark => "dux-dark.ico",
         _ => "DUX.ico",
     };
 
