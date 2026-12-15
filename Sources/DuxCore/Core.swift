@@ -92,6 +92,9 @@ final class Core {
         // (Text is written a moment after it changed, as the Mac's windows do with a session store.)
         model.saveDelay = 0.1
         if model.tabs.isEmpty { _ = model.newTab() }
+        // The window does not draw the map of an answer yet: the model is not given the `map` tool, and an answer
+        // that asks for a map has its rows. (The shared rules draw one wherever they are not told otherwise.)
+        model.forEveryConversation { $0.drawsMaps = false }
         if session.window.mode != WindowMode.terminal.rawValue, session.window.surface == WorkSurface.ask.rawValue { mode = "ask" }
         model.onTabChange = { [weak self] tab, change in
             if change != .text {
@@ -246,7 +249,7 @@ final class Core {
             case .ready: kind = "ready"
             case .failed: kind = "failed"
             }
-            return ["id": row.id, "name": row.entry.name, "summary": Core.here(row.entry.summary), "facts": row.facts, "origin": row.origin ?? "",
+            return ["id": row.id, "name": row.entry.name, "summary": Core.here(row.summary), "facts": row.facts, "origin": row.origin ?? "",
                     "status": Core.here(row.status), "state": kind, "fraction": row.state.fraction ?? 0, "recommended": row.isRecommended, "fits": row.fits]
         }
     }

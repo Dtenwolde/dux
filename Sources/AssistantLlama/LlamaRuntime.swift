@@ -32,6 +32,9 @@ import Assistant
 import WinSDK
 #endif
 import Foundation
+#if canImport(Metal)
+import Metal
+#endif
 
 public struct LlamaRuntime {
     public var assistant: LlamaAssistant
@@ -197,6 +200,35 @@ public struct LlamaRuntime {
         setting("GPU_LAYERS", environment).flatMap { Int($0) }.map { max(0, $0) } ?? LlamaHelperConfiguration.allLayers
     }
 
+    /// What the helper of this build computes on, as far as the build and the system know it. The helper for
+    /// the Mac puts the whole model on the graphics processor the system names (Metal's default device, which
+    /// is the one the helper takes): on Apple silicon it shares the computer's memory; a graphics card with
+    /// memory of its own says how much; a Mac without one that can be used computes on the processor. The
+    /// builds for other systems compute on the processor. `DUCKDB_APP_GPU_LAYERS` says otherwise: 0 is the
+    /// processor everywhere, a number is a graphics processor that takes so many layers. (What a running helper
+    /// reports about itself is the better answer, and is to take this one's place: `ModelCompute` holds it.)
+    public static func compute(environment: [String: String] = ProcessInfo.processInfo.environment) -> ModelCompute {
+        let asked = setting("GPU_LAYERS", environment).flatMap { Int($0) }
+        if let asked, asked <= 0 { return .processor }
+        let layers: ModelCompute.Layers = (asked ?? LlamaHelperConfiguration.allLayers) >= LlamaHelperConfiguration.allLayers ? .all : .some
+        #if canImport(Metal)
+        guard var graphics = systemGraphics else { return .processor }
+        graphics.layers = layers
+        return .graphics(graphics)
+        #else
+        return asked == nil ? .processor : .graphics(.init(layers: layers))
+        #endif
+    }
+
+    #if canImport(Metal)
+    /// The graphics processor Metal gives a program by default; `nil`: none.
+    private static let systemGraphics: ModelCompute.Graphics? = MTLCreateSystemDefaultDevice().map { device in
+        // (A card's own memory, as the size the system advises a program to stay under; 0: it does not say.)
+        let own = device.hasUnifiedMemory ? 0 : device.recommendedMaxWorkingSetSize
+        return ModelCompute.Graphics(name: device.name, memory: own > 0 ? own : nil)
+    }
+    #endif
+
     public static func library(home: String, bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) -> LlamaModelLibrary {
         var folders: [URL] = []
         if let path = setting("MODELS_DIR", environment) { folders.append(URL(fileURLWithPath: path, isDirectory: true)) }
@@ -206,7 +238,8 @@ public struct LlamaRuntime {
         }
         var files: [URL] = []
         if let path = setting("MODEL_PATH", environment) { files.append(URL(fileURLWithPath: path)) }
-        return LlamaModelLibrary(directory: supportDirectory(home: home, environment: environment).appendingPathComponent("Models", isDirectory: true), readOnlyDirectories: folders, files: files)
+        return LlamaModelLibrary(directory: supportDirectory(home: home, environment: environment).appendingPathComponent("Models", isDirectory: true), readOnlyDirectories: folders, files: files,
+                                 compute: compute(environment: environment))
     }
 
     /// Where the model computes on the processor (Windows, Linux without a graphics card) it is kept for half an

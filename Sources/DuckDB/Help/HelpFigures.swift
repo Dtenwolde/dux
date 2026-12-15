@@ -79,7 +79,7 @@ enum HelpFigures {
         let entries = LlamaCatalogue.models.map(\.entry)
         // The model a Mac of the smallest tier that is offered one gets, and the one below it.
         let memory = UInt64(ModelChoice.minimumTier.rawValue) << 30
-        let model = ModelChoice.recommended(among: entries, physicalMemory: memory)
+        let model = ModelChoice.recommended(among: entries, on: .sharedGraphics(physicalMemory: memory))
         let small = entries.first { ModelChoice.isBelowMinimum($0) }
         let archive = AskArchive.Limits()
         let support = LlamaRuntime.supportDirectory(home: home)
@@ -103,6 +103,7 @@ enum HelpFigures {
             "ask.seconds": String(Int(LlamaAssistant.defaultAgentSeconds)),
             "ask.statement-seconds": String(Int(AskPolicy.timeBudget)),
             "chart.rows": Words.count(AskCharts.maxRows),
+            "map.rows": Words.count(AskMaps.maxRows),
             "archive.files": Words.count(archive.files),
             "archive.size": ByteText.size(archive.bytes),
             "recent.count": String(RecentList.limit),
@@ -133,7 +134,7 @@ enum HelpFigures {
         var larger: [String] = []
         var offeredBefore = model?.id
         for tier in MemoryTier.allCases where tier > ModelChoice.minimumTier {
-            guard let offered = ModelChoice.recommended(among: entries, physicalMemory: UInt64(tier.rawValue) << 30), offered.id != offeredBefore else { continue }
+            guard let offered = ModelChoice.recommended(among: entries, on: .sharedGraphics(physicalMemory: UInt64(tier.rawValue) << 30)), offered.id != offeredBefore else { continue }
             offeredBefore = offered.id
             larger.append("\(offered.name) from \(tier.title) (a download of \(ByteText.size(offered.downloadBytes)), about \(ByteText.size(offered.memoryBytes)) of memory)")
         }
