@@ -411,7 +411,7 @@ internal sealed class AskPane : UserControl
         var text = new StackPanel { Spacing = 4 };
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         title.Children.Add(new TextBlock { Text = row.Text("name"), Style = Ui.Style("BodyStrongTextBlockStyle") });
-        if (row.Flag("recommended")) title.Children.Add(Ui.Caption("Recommended", Ui.Brush("AccentTextFillColorPrimaryBrush")));
+        if (row.Flag("recommended")) title.Children.Add(Ui.Caption("Recommended for this computer", Ui.Brush("AccentTextFillColorPrimaryBrush")));
         text.Children.Add(title);
         foreach (var line in new[] { row.Text("summary"), row.Text("facts"), row.Text("origin") })
             if (line.Length > 0) text.Children.Add(Ui.Caption(line));
