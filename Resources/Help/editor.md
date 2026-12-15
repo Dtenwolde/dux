@@ -71,6 +71,18 @@ Clicking a table or a view in the sidebar shows a summary of it: its columns wit
 
 Over a result, {{ui:Results}} and {{ui:Execution}} change what the area shows. Execution shows how DuckDB ran the statement: the operators it used, with the time each took and the rows that passed through it. Use it to see where a slow query spends its time.
 
+## The status line and the load bars {#load}
+
+The line under a result says what is shown: whether it is a preview or a run, how many rows and columns it has and how long it took. When cells are selected, the line also says how many, and for numbers their sum, average, smallest and largest.
+
+At its right end are three thin bars. They show how hard dux itself is working, and nothing else on this Mac: dux and the helper programs it started, such as the model and the DuckDB client of a terminal. While dux is not working, the bars are three short ticks. The same bars are under the input in Ask.
+
+- The first bar is the **processor**: the processor time dux uses, against all cores of this Mac. A full bar means every core is busy with dux.
+- The second bar is **memory**: the memory dux holds, against all the memory of this Mac. It turns to a warm colour while dux holds more than {{load.warning}} of it. That is the only colour the bars ever have.
+- The third bar is **transfer**, in two halves. The left half is the disk: the upper line grows to the right with what dux reads, the lower line grows to the left with what it writes. Each is full at {{load.disk-rate}}. The right half is the network in the same way, full at {{load.network-rate}}. macOS does not tell an app how much it moved over the network, so this half shows only what dux counts itself, which is the download of a model. Remote files that a query reads are not counted.
+
+Click the bars for the numbers and the last {{load.minute}} of each. Rest the pointer on a bar to read its value. The bars move smoothly from one reading to the next, {{load.per-second}} times a second; with Reduce Motion switched on in the system settings they are set without moving. Nothing is measured while no window with the bars can be seen, and what is measured is not stored or sent anywhere. {{setting:General > Show the load of dux}} switches the bars off ([Settings](help:settings#general)).
+
 ## Kept results {#kept}
 
 A preview is replaced as you type on. {{menu:Query > Keep Result}} keeps the preview that is on screen; the results of statements you run are kept by themselves. Kept and earlier results are shown as a strip of cards; {{menu:Query > Show Older Result}}, {{menu:Query > Show Newer Result}} and {{menu:Query > Show Latest Result}} step through them. The strip shows as many cards as fit. The button at its end, and {{ui:Earlier Results}} in the Query menu, list all of them, with a pin beside the ones you kept and a check mark at the one on screen; choose one to see it again.
