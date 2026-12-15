@@ -29,6 +29,14 @@
             Message="This is DUX for PCs with an Intel or AMD processor. This PC has an ARM processor: please use DUX-windows-arm64.msi instead, from the page this installer came from." />
     <?endif?>
 
+    <!-- Every file of the package is written, whatever is there: Windows Installer otherwise decides file by file,
+         before the older DUX is removed, that a file whose version is not above the one on disk need not be
+         written, then removes the older DUX with that file, and reports success with the file missing. (Seen with
+         a build installed over a later build of the same version; it would happen to any library whose own version
+         goes down from one release of DUX to the next.) The folder is DUX's alone, so nothing of another program
+         is written over. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+
     <Icon Id="DUX.ico" SourceFile="$(var.AppDir)\Assets\DUX.ico" />
     <Property Id="ARPPRODUCTICON" Value="DUX.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://duckdb.org/" />

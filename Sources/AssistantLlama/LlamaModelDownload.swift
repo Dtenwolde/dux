@@ -480,9 +480,11 @@ final class LlamaModelDownload: NSObject, URLSessionDataDelegate, @unchecked Sen
     }
 
     /// The system's sentence, as the rest of a sentence ("The download stopped: …").
-    private static func words(for error: Error) -> String {
-        let text = error.localizedDescription
+    static func words(for error: Error) -> String {
+        var text = error.localizedDescription
         guard let first = text.first else { return "the connection broke." }
+        // (The Mac's sentences end with a full stop; those of Foundation on Windows do not, and more is said after.)
+        if let last = text.last, !".!?".contains(last) { text += "." }
         // ("The Internet connection appears to be offline." keeps its capital I.)
         return text.hasPrefix("The ") ? first.lowercased() + text.dropFirst() : text
     }

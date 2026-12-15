@@ -141,15 +141,16 @@ final class ResultGridViewController: NSViewController, NSTableViewDataSource, N
         // The same result in another order, or another result with the same columns (the next
         // preview of a query that is being typed): widths, the scroll position across and the
         // selection stay, and the old rows stay on screen until the new ones are there.
-        let sameColumns = new === slot || (!columns.isEmpty && newHandle.map { $0.columns == columns } == true)
-        fallback = sameColumns && new !== slot ? cache : nil
+        let sameSlot = new === slot
+        let sameColumns = sameSlot || (!columns.isEmpty && newHandle.map { $0.columns == columns } == true)
+        fallback = sameColumns && !sameSlot ? cache : nil
         popover?.close()
         cache?.cancel()
         contentToken += 1
         slot = new
         handle = newHandle
         focusedChild = nil
-        if new === slot, let newHandle, let inlineGrid {
+        if sameSlot, let newHandle, let inlineGrid {
             // The same result in another order: what is expanded stays with its rows.
             inlineGrid.show(newHandle)
         } else {
@@ -1025,6 +1026,14 @@ private final class GridTableView: NSTableView {
     weak var grid: ResultGridViewController?
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// Only while the window itself is resized by hand. A table view that is in a live resize keeps the rows it
+    /// has when it is scrolled to rows above them, and gives every row in between its cells: after a jump back
+    /// by fifty thousand rows that is a few hundred thousand views and gigabytes. AppKit also puts the views of
+    /// a split view's pane into a live resize while the pane slides in or out (the results area with a tab's
+    /// first result), until that animation has ended; and it does not end while nothing is displayed (the
+    /// display asleep, the screen locked, a run that draws windows nobody sees).
+    override var inLiveResize: Bool { window?.inLiveResize ?? false }
 
     private var clickedBranch: (cell: GridCell, line: Int, all: Bool, cache: ResultPageCache?)?
 

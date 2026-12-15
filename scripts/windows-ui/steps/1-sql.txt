@@ -2,7 +2,8 @@
 size 1200 800
 mode SQL
 set Sql.Editor CREATE OR REPLACE TABLE towns AS FROM '{data}/cities.csv';\nSELECT * FROM towns ORDER BY population DESC;
-click Sql.Run
+# (Run runs the statement the cursor is in; both of them are Run All's.)
+click Sql.RunAll
 wait Sql.Status 30 ^Run · 6 rows · 4 columns
 rows Sql.Grid 6
 shot sql-grid-light

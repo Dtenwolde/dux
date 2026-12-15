@@ -12,7 +12,7 @@ item of the update key) and the extension's `org.duckdb.DuckDB.QuickLook`, the e
 `# >>> DuckDB.app >>>` of the lines in a shell's startup file, `TERM_PROGRAM` (`DuckDB`), and
 the environment variables for tests that begin with `DUCKDB_APP_`. "DuckDB" without ".app" now
 always means the database inside. Where both are named in one breath: "DUX.app 0.1.14 (32),
-with DuckDB 2.0.1 inside". (`AppIdentity` in `Sources/LauncherCore`, `AppName` in
+with DuckDB 2.0.1 inside". (`AppIdentity` in `Sources/AppBasics`, `AppName` in
 `Sources/Assistant`.)
 
 A macOS application that is the DuckDB command line client in a window: drag `DUX.app`
@@ -239,7 +239,7 @@ of them: "Quit DUX? N sessions are still running." Both have a "Do not ask again
 Ticked and confirmed (Close, Quit), it switches off the setting "Confirm before closing a
 running session" (on by default), which Settings can switch on again; ticked and cancelled,
 it changes nothing.
-`CloseQuestion` in `Sources/LauncherCore` has the rules:
+`CloseQuestion` in `Sources/AppBasics` has the rules:
 
 - no question when DuckDB has already ended, and none when the window closes by itself
   because DuckDB was quit (if the sheet is up at that moment, it goes away with the window);
@@ -263,7 +263,7 @@ and Cmd-Shift-[ the next and the previous one. Which tab shows which setting is 
 exactly one tab, under its old key); the window marks each control with the key it changes,
 and scene g of `--render-shots` holds the views against that list. Every change applies
 at once, to all windows, and is kept in the app's preferences (`AppSettings` in
-`Sources/LauncherCore` is the model, unit-tested; `Sources/DuckDB/Settings.swift` is the window;
+`Sources/AppBasics` is the model, unit-tested; `Sources/DuckDB/Settings.swift` is the window;
 the settings of the database windows are `WorkbenchSettings` in `Sources/Workbench`, their
 controls `Sources/DuckDB/Window/WorkbenchSettingsRows.swift`). The terminal's settings:
 
@@ -1340,6 +1340,8 @@ Keys and settings:
 ### Releasing with the workflow
 
 `.github/workflows/macos.yml` does the same on GitHub's own Macs, with the same scripts:
+(The Windows files of a release come from `.github/workflows/windows.yml`: `docs/WINDOWS.md`, "The
+workflow".)
 
 | when | what |
 | --- | --- |
@@ -1377,7 +1379,12 @@ is off unless `MACOS_SIGN_ON_MAIN` is `true` as well: it costs two notarizations
 required reviewers, an approval for every merge.
 
 The tests run with `DUCKDB_APP_TESTS_LOADED=1` there (the bounds of the tests that measure
-time are twenty times as wide: a hosted runner has three cores) and four at a time.
+time are twenty times as wide: a hosted runner has three cores) and six at a time (the
+repository variable `MACOS_TEST_WIDTH` sets another number), through
+`scripts/watched-swift-test.sh`: it passes every line on as it is written, and a run that
+writes nothing for ten minutes is ended with the tests that have no result and the stacks
+of the test process, so that a test that hangs is named in the log. The script works on a
+developer Mac the same way.
 
 Set up once, by somebody who administers the repository:
 

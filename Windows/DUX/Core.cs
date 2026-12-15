@@ -30,7 +30,11 @@ internal static class Core
             using var document = JsonDocument.Parse(text);
             Event?.Invoke(document.RootElement.Clone());
         };
-        var list = Marshal.StringToCoTaskMemUTF8(JsonSerializer.Serialize(arguments));
+        // (The core is told the app's version: DuckDB names the app with it to the servers it reads from.)
+        var version = typeof(Core).Assembly.GetName().Version;
+        var stated = new List<string>(arguments);
+        if (version != null) stated.Add($"--dux-version={version.Major}.{version.Minor}.{version.Build}");
+        var list = Marshal.StringToCoTaskMemUTF8(JsonSerializer.Serialize(stated));
         try
         {
             if (dux_start(list, callback) == 0) return null;

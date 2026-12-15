@@ -174,7 +174,8 @@ internal sealed class TerminalPane : UserControl
             VirtualKey.Up => "up", VirtualKey.Down => "down", VirtualKey.Left => "left", VirtualKey.Right => "right",
             VirtualKey.Home => "home", VirtualKey.End => "end", VirtualKey.PageUp => "pageup", VirtualKey.PageDown => "pagedown",
             VirtualKey.Delete => "delete",
-            >= VirtualKey.F1 and <= VirtualKey.F12 when args.Key != VirtualKey.F6 => "f" + (args.Key - VirtualKey.F1 + 1),
+            // (F1, F10 and F11 stay the window's: the help, the menu, the full screen; F6 goes round the panes.)
+            >= VirtualKey.F1 and <= VirtualKey.F12 when args.Key is not (VirtualKey.F6 or VirtualKey.F1 or VirtualKey.F10 or VirtualKey.F11) => "f" + (args.Key - VirtualKey.F1 + 1),
             _ => null,
         };
         if (name != null) { Core.Call("terminalKey", ("key", name), ("control", control)); args.Handled = true; return; }
