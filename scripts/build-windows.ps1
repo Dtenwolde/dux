@@ -1,4 +1,4 @@
-# Builds DUX for Windows (the app and its installer) and `duckdb-ask`, the command-line
+# Builds dux for Windows (the app and its installer) and `duckdb-ask`, the command-line
 # version of the Ask agent (Sources/DuckDBAsk), on Windows 10 or 11, for x64 or ARM64. The
 # counterpart of scripts/build-app.sh and scripts/build-linux.sh: what it needs is fetched or
 # built here, pinned and checked, and kept under build\ of this checkout.
@@ -57,13 +57,13 @@
 #               to run fewer)
 #   test-updates  the tests of the part of the window that looks for updates (Windows\DUX.Tests: what is taken
 #               for an update and what is refused). Needs .NET's SDK and nothing else
-#   app         DUX for Windows, the app: the core (`swift build -c release --product DuxCore`),
+#   app         dux for Windows, the app: the core (`swift build -c release --product DuxCore`),
 #               the window (Windows\DUX, WinUI 3: `dotnet publish`, which needs .NET's SDK 8.0),
 #               DuckDB's own client for Terminal mode (the official duckdb.exe, checked), and all
 #               that `build` puts beside duckdb-ask, in build\windows\DUX. The folder runs as it
 #               is: DUX.exe
 #   installer   the installer of that folder, for one person and without an administrator:
-#               build\windows\dist\DUX-<version>-windows-<x64|arm64>.msi (Windows\Installer\DUX.wxs,
+#               build\windows\dist\dux-<version>-windows-<x64|arm64>.msi (Windows\Installer\DUX.wxs,
 #               built with WiX, which is fetched as a tool of .NET). Not signed
 #   feed        the update feed of the installers in build\windows\dist (dux-update-windows.json), which
 #               `installer` and `sign-installer` write too: signed with DUX_UPDATE_SIGNING_KEY when that is
@@ -783,7 +783,7 @@ function Step-Test {
   if ($env:TEST_FILTER) { Invoke-Swift @('test', '-j', "$Jobs", '--filter', $env:TEST_FILTER) } else { Invoke-Swift @('test', '-j', "$Jobs") }
 }
 
-# ---- DUX for Windows: the app's folder, and its installer
+# ---- dux for Windows: the app's folder, and its installer
 $AppDir = Join-Path $W "DUX$Suffix"
 $Dist = Join-Path $W 'dist'
 $WixVersion = '5.0.2'
@@ -1253,8 +1253,8 @@ function Step-App {
   Say "  -> $(Join-Path $AppDir 'DUX.exe') (the folder: $size MB)"
 }
 
-# The installer of the app's folder: build\windows\dist\DUX-<version>-windows-<x64|arm64>.msi, the same file
-# under the name that does not change with the version (DUX-windows-<arch>.msi, for a link that always gives the
+# The installer of the app's folder: build\windows\dist\dux-<version>-windows-<x64|arm64>.msi, the same file
+# under the name that does not change with the version (dux-windows-<arch>.msi, for a link that always gives the
 # latest), and dux-update-windows.json, which says what the latest is. Not signed: signing is a step of its own,
 # with a certificate this script never sees. WiX ($WixVersion) is fetched as a tool of .NET into build\windows\tools.
 function Step-Installer {
@@ -1272,7 +1272,7 @@ function Step-Installer {
   $program = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $AppDir 'DUX.dll')).Version.ToString()
   if ($program -ne "$version.$build") { Fail "the app in $AppDir is $program, the installer would be $version.$build (give `app` and `installer` the same DUX_BUILD)" }
   New-Item -ItemType Directory -Force -Path $Dist | Out-Null
-  $name = "DUX-$version-windows-$arch.msi"
+  $name = "dux-$version-windows-$arch.msi"
   $msi = Join-Path $Dist $name
   if (Test-Path -LiteralPath $msi) { Remove-Item -Force -LiteralPath $msi }
   $before = AppHashes
@@ -1307,10 +1307,10 @@ function Step-Feed {
   $files = @()
   $signers = @()
   foreach ($arch in @('x64', 'arm64')) {
-    $name = "DUX-$version-windows-$arch.msi"
+    $name = "dux-$version-windows-$arch.msi"
     $msi = Join-Path $Dist $name
     if (-not (Test-Path -LiteralPath $msi)) { continue }
-    Copy-Item -Force -LiteralPath $msi -Destination (Join-Path $Dist "DUX-windows-$arch.msi")
+    Copy-Item -Force -LiteralPath $msi -Destination (Join-Path $Dist "dux-windows-$arch.msi")
     $signature = Get-AuthenticodeSignature -LiteralPath $msi
     $signer = if ($signature.Status -eq 'Valid') { $signature.SignerCertificate.Subject } else { '' }
     $installers[$arch] = [ordered]@{ file = $name; sha256 = (Sha256 $msi); size = (Get-Item -LiteralPath $msi).Length; signer = $signer }
@@ -1332,7 +1332,7 @@ function Step-Feed {
   $notes = if ($env:DUX_NOTES) { $env:DUX_NOTES } else { Join-Path $Root "release\notes\$version.md" }
   if (-not (Test-Path -LiteralPath $notes)) {
     $notes = Join-Path $W 'feed-notes.txt'
-    WriteText $notes "DUX $version for Windows.`n"
+    WriteText $notes "dux $version for Windows.`n"
   }
   $signerList = Join-Path $W 'feed-signers.txt'
   WriteText $signerList (($signers -join "`n") + "`n")
@@ -1386,7 +1386,7 @@ function Step-SignApp {
     Say "build-windows: every program and library in $AppDir is signed"
   }
 }
-function Installers { @(Get-ChildItem -LiteralPath $Dist -Filter "DUX-$(AppVersion)-windows-*.msi" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) }
+function Installers { @(Get-ChildItem -LiteralPath $Dist -Filter "dux-$(AppVersion)-windows-*.msi" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) }
 function Step-SignInstaller {
   $unsigned = UnsignedOf (Installers)
   $list = Join-Path $W 'sign-installers.txt'

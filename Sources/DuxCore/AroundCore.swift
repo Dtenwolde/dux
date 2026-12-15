@@ -1,4 +1,4 @@
-// What is around the three modes, for the window of DUX for Windows: the settings, the menu with its commands
+// What is around the three modes, for the window of dux for Windows: the settings, the menu with its commands
 // and keys, the built-in help, About, and the list of models. Everything here is the shared code's: the lines of
 // the settings and what each is set to (Workbench's SettingsOutline, over the same preferences as on the Mac), the
 // commands (AppCommands), the help's pages and its search (HelpDocument, HelpOutline), the models (ModelSetupModel,

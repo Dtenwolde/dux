@@ -1,6 +1,6 @@
 # Settings
 
-{{menu:DUX > Settings…}} opens Settings as a page over the window; Esc, or the arrow at its top left, goes back. It has four sections; every change applies at once and is kept. The ? beside a section's name opens this page at its part.
+{{menu:dux > Settings…}} opens Settings as a page over the window; Esc, or the arrow at its top left, goes back. It has four sections; every change applies at once and is kept. The ? beside a section's name opens this page at its part.
 
 ## General {#general}
 
@@ -8,7 +8,7 @@
 - {{setting:General > Text size}} sets the text of the SQL editor. It goes from {{text.smallest}} to {{text.largest}} points and is {{text.default}} as it comes.
 - {{setting:General > Open new windows in}} decides whether a new window opens with the editor or with the terminal.
 - {{setting:General > Confirm before closing a running session}} asks before a terminal whose DuckDB is still running is left or closed.
-- {{setting:General > Check for updates automatically}}: on, an installed {{app}} looks for a new version about once a day ([Updates](help:updates)). The same switch is in the DUX menu.
+- {{setting:General > Check for updates automatically}}: on, an installed {{app}} looks for a new version about once a day ([Updates](help:updates)). The same switch is in the dux menu.
 
 ## Ask {#ask}
 
