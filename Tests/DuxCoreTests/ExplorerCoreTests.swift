@@ -7,11 +7,10 @@ import Testing
 @testable import DuxCore
 import Workbench
 
-@MainActor
-@Suite(.serialized)
-struct ExplorerCoreTests {
-    private static func explorer(_ core: Core) -> [String: Any] { core.state()["explorer"] as? [String: Any] ?? [:] }
-    private static func cards(_ core: Core) -> [[String: Any]] { core.call(["cmd": "explorer"])["cards"] as? [[String: Any]] ?? [] }
+// (A part of the one suite that has the core: its tests run one after another.)
+extension CoreTests {
+    private static func explorerPart(_ core: Core) -> [String: Any] { core.state()["explorer"] as? [String: Any] ?? [:] }
+    private static func explorerCards(_ core: Core) -> [[String: Any]] { core.call(["cmd": "explorer"])["cards"] as? [[String: Any]] ?? [] }
 
     @Test func theCardsOfAResultAreDescribedSwitchedAndChosen() async throws {
         let core = try Fixture.started()
@@ -22,7 +21,7 @@ struct ExplorerCoreTests {
         try await Fixture.run(core, "SELECT i AS id, 'duck ' || (i % 7) AS kind, DATE '2024-01-01' + (i % 365)::INTEGER AS day, CASE WHEN i % 4 = 0 THEN NULL ELSE i * 0.5 END AS weight FROM range(5000) t(i);")
 
         // Wanted, but the window's place for a result is narrow: not in sight, and nothing is computed.
-        var state = Self.explorer(core)
+        var state = Self.explorerPart(core)
         #expect(state["wanted"] as? Bool == true && state["shown"] as? Bool == false && state["width"] as? Double == 264 && state["tip"] as? String == "Hide the Column Explorer (Ctrl+I)")
         #expect(core.explorer.model.phase == .idle && !core.explorer.model.hasSummaries)
         var answer = core.call(["cmd": "explorer"])
@@ -30,13 +29,13 @@ struct ExplorerCoreTests {
 
         // With room it is in sight, the window hears of it, and the numbers arrive as events.
         _ = core.call(["cmd": "explorerArea", "width": 900])
-        #expect(Self.explorer(core)["shown"] as? Bool == true)
+        #expect(Self.explorerPart(core)["shown"] as? Bool == true)
         try await Fixture.wait("the statistics") { core.explorer.model.phase == .complete }
         #expect(Fixture.sawEvent { $0["event"] as? String == "explorer" })
         answer = core.call(["cmd": "explorer"])
         #expect(answer["title"] as? String == "Columns" && answer["basis"] as? String == "exact, 5,000 rows" && answer["loading"] as? Bool == false && answer["showsCards"] as? Bool == true)
-        #expect(answer["notice"] == nil && answer["canRetry"] as? Bool == false && answer["revision"] as? Int == Self.explorer(core)["revision"] as? Int)
-        let cards = Self.cards(core)
+        #expect(answer["notice"] == nil && answer["canRetry"] as? Bool == false && answer["revision"] as? Int == Self.explorerPart(core)["revision"] as? Int)
+        let cards = Self.explorerCards(core)
         // A number: every value another one, the mean, a histogram of 24 bins with the range under its ends.
         #expect(cards[0]["name"] as? String == "id" && cards[0]["badge"] as? String == "BIGINT" && cards[0]["nulls"] as? String == "no NULLs" && cards[0]["hasNulls"] as? Bool == false)
         #expect(cards[0]["distinct"] as? String == "5K distinct" && cards[0]["mean"] as? String == "mean 2,500" && cards[0]["range"] == nil && cards[0]["present"] as? Double == 1)
@@ -57,10 +56,10 @@ struct ExplorerCoreTests {
         #expect(selection?["ac"] as? Int == 3 && selection?["fc"] as? Int == 3 && Set([selection?["ar"] as? Int, selection?["fr"] as? Int]) == Set([0, 4999]) && grid["oneColumn"] as? Bool == true)
 
         // Sorted, the result is the same rows: the numbers and what they are computed over stay.
-        let before = Self.explorer(core)["revision"] as? Int
+        let before = Self.explorerPart(core)["revision"] as? Int
         _ = core.call(["cmd": "sort", "target": "sql", "column": 3])
         try await Fixture.wait("the order") { ((core.call(["cmd": "gridState", "target": "sql"])["columns"] as? [[String: Any]])?[3]["sort"] as? String) == "ascending" }
-        #expect(Self.explorer(core)["revision"] as? Int == before && core.call(["cmd": "explorer"])["basis"] as? String == "exact, 5,000 rows" && Self.cards(core)[3]["nulls"] as? String == "25% NULL")
+        #expect(Self.explorerPart(core)["revision"] as? Int == before && core.call(["cmd": "explorer"])["basis"] as? String == "exact, 5,000 rows" && Self.explorerCards(core)[3]["nulls"] as? String == "25% NULL")
 
         // The switch is the setting: off, the explorer goes and computes nothing; the menu's command says what it would do.
         state = core.call(["cmd": "explorerToggle"])
@@ -71,25 +70,25 @@ struct ExplorerCoreTests {
         #expect(data.first?["key"] as? String == "ShowColumnExplorer" && data.first?["value"] as? String == "false")
         // Switched on in Settings, it is back with its numbers.
         _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.showColumnExplorer, "value": "true"])
-        state = Self.explorer(core)
+        state = Self.explorerPart(core)
         #expect(state["wanted"] as? Bool == true && state["shown"] as? Bool == true)
         titles = core.call(["cmd": "menu"])["titles"] as? [String: String] ?? [:]
         #expect(titles["view.columnExplorer"] == "Hide Column Explorer")
         try await Fixture.wait("the statistics again") { core.explorer.model.phase == .complete }
-        #expect(Self.cards(core)[0]["distinct"] as? String == "5K distinct")
+        #expect(Self.explorerCards(core)[0]["distinct"] as? String == "5K distinct")
 
         // A statement that says something has nothing to explain: no explorer beside it, the wish is kept.
         try await Fixture.run(core, "CREATE OR REPLACE TABLE explorer_ducks (id INTEGER);")
-        state = Self.explorer(core)
-        #expect(state["wanted"] as? Bool == true && state["shown"] as? Bool == false && Self.cards(core).isEmpty)
+        state = Self.explorerPart(core)
+        #expect(state["wanted"] as? Bool == true && state["shown"] as? Bool == false && Self.explorerCards(core).isEmpty)
         #expect(core.call(["cmd": "explorer"])["notice"] as? String == "The columns of a result appear here.")
         // In another mode there is no result in sight, and the command of the menu is grey.
         try await Fixture.run(core, "SELECT 'a' AS letter FROM range(3);")
-        #expect(Self.explorer(core)["shown"] as? Bool == true && Self.cards(core).count == 1)
+        #expect(Self.explorerPart(core)["shown"] as? Bool == true && Self.explorerCards(core).count == 1)
         _ = core.call(["cmd": "switchMode", "to": "ask"])
-        #expect(Self.explorer(core)["shown"] as? Bool == false && (core.call(["cmd": "menu"])["disabled"] as? [String] ?? []).contains("view.columnExplorer"))
+        #expect(Self.explorerPart(core)["shown"] as? Bool == false && (core.call(["cmd": "menu"])["disabled"] as? [String] ?? []).contains("view.columnExplorer"))
         _ = core.call(["cmd": "switchMode", "to": "sql"])
-        #expect(Self.explorer(core)["shown"] as? Bool == true)
+        #expect(Self.explorerPart(core)["shown"] as? Bool == true)
     }
 
     /// A result with many columns: histograms are computed for the cards in sight, and for others when they come into sight.
@@ -100,14 +99,14 @@ struct ExplorerCoreTests {
         _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.showColumnExplorer, "value": "true"])
         _ = core.call(["cmd": "explorerArea", "width": 900])
         try await Fixture.run(core, "SELECT COLUMNS(*) FROM (SELECT " + (0..<200).map { "i + \($0) AS c\($0)" }.joined(separator: ", ") + " FROM range(1000) t(i));")
-        #expect(Self.explorer(core)["shown"] as? Bool == true)
+        #expect(Self.explorerPart(core)["shown"] as? Bool == true)
         try await Fixture.wait("the statistics of 200 columns") { core.explorer.model.phase == .complete }
-        var cards = Self.cards(core)
+        var cards = Self.explorerCards(core)
         #expect(cards.count == 200 && cards[0]["bars"] != nil && cards[150]["bars"] == nil && cards[150]["distinct"] as? String == "1K distinct")
         #expect(core.explorer.model.histogramColumns.count == StatisticsModel.initialCardCount)
         _ = core.call(["cmd": "explorerVisible", "first": 148, "count": 5])
-        try await Fixture.wait("the histograms of the cards that came into sight") { Self.cards(core)[150]["bars"] != nil }
-        cards = Self.cards(core)
+        try await Fixture.wait("the histograms of the cards that came into sight") { Self.explorerCards(core)[150]["bars"] != nil }
+        cards = Self.explorerCards(core)
         #expect(cards[145]["bars"] != nil && cards[155]["bars"] != nil && cards[100]["bars"] == nil)
         _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.showColumnExplorer, "value": "true"])
     }
