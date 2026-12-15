@@ -388,6 +388,7 @@ jobs:
           path: |
             dist/dux-*.dmg
             dist/dux.dmg
+            dist/former-name/DUX.dmg
             dist/dux-*-macos.zip
             dist/appcast-macos.xml
             dist/manifest-macos.json
