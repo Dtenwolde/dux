@@ -55,8 +55,8 @@ It is also so for the model, in a narrower way: a statement of the model may rea
 - `{{folder.caches}}` holds what a window needs while it is open, and is emptied when the window closes. Unpacked archives are in a folder of the app's among your account's local application data, and go after a week without use.
 - Your settings are in the app's preferences file, among your account's application data. Where the window was, how wide its sidebar is, and what the updater knows (when it last looked, a version you skipped) are kept beside the models.
 - Extensions that DuckDB installs for the app's windows are in the folder `extensions` beside the program; the command line client in the terminal keeps its own in the folder `.duckdb` in your home folder.
-
-Query tabs and conversations are not kept: they end with the window.
+- Your windows are kept in the folder `Session` in `{{folder.support}}`: for each window its database, its query tabs with their text, its conversations and where it was on the screen. A window that you discard takes its part of the folder with it. Scratch databases that are kept on disk ({{setting:Data > Keep scratch databases on disk between launches}}) are in the folder `Scratch` beside it.
+- The names of the last files you opened are in the app's preferences file; {{ui:Clear Menu}} at the end of {{menu:File > Open Recent}} forgets them. Windows keeps its own list of recent files for the taskbar.
 
 None of this is encrypted by the app. It relies on your Windows account, and on BitLocker or device encryption if you have switched it on.
 

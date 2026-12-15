@@ -13,6 +13,8 @@
 //
 // The window chooses between them while it runs (Windows/DUX/IconChoice.cs, WindowIcon.cs).
 //
+// And Document.ico, a database file's icon in Explorer: a sheet of paper with the icon for a light surface on it.
+//
 // The colours are read from the two logo files. The shapes are drawn here, from the measures of the files'
 // paths, and not by scaling the files down: at 16 to 48 pixels the straight edges of the small shape are put
 // on whole pixels, which a renderer that knows nothing of pixels does not do. The script holds its drawing
@@ -143,9 +145,9 @@ for (look, file) in [(light, "DuckDB_icon-lightmode.svg"), (dark, "DuckDB_icon-d
 func png(_ rep: NSBitmapImageRep) -> Data { rep.representation(using: .png, properties: [:])! }
 
 /// An .ico file: a directory of pictures, each of them a PNG.
-func ico(_ look: Look) -> Data {
-    let sizes = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256]
-    let pictures = sizes.map { png(icon($0, look)) }
+func ico(_ look: Look) -> Data { ico([16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256]) { icon($0, look) } }
+func ico(_ sizes: [Int], _ draw: (Int) -> NSBitmapImageRep) -> Data {
+    let pictures = sizes.map { png(draw($0)) }
     var file = Data()
     func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) } }
     append(UInt16(0)); append(UInt16(1)); append(UInt16(sizes.count))
@@ -164,6 +166,51 @@ for (look, name) in [(light, "dux-light.ico"), (dark, "dux-dark.ico"), (both, "D
     let file = ico(look)
     try file.write(to: assets.appendingPathComponent(name))
     print("written: Windows/DUX/Assets/\(name) (\(file.count) bytes)")
+}
+
+/// A database file as Explorer shows it when dux opens it: a sheet of paper with its corner folded, as Windows
+/// draws documents, and the icon on it: the one for a light surface, the sheet being white.
+func document(_ pixels: Int) -> NSBitmapImageRep {
+    bitmap(pixels) { context in
+        let unit = CGFloat(pixels) / 32
+        let line = max(1, (unit * 0.5).rounded())
+        // (On whole pixels, so that the outline is sharp at 16.)
+        let left = (unit * 5).rounded() + line / 2, right = (unit * 27).rounded() - line / 2, bottom = (unit * 1).rounded() + line / 2, top = (unit * 31).rounded() - line / 2
+        let fold = (unit * 8).rounded()
+        let sheet = CGMutablePath()
+        sheet.move(to: CGPoint(x: left, y: bottom))
+        sheet.addLine(to: CGPoint(x: right, y: bottom))
+        sheet.addLine(to: CGPoint(x: right, y: top - fold))
+        sheet.addLine(to: CGPoint(x: right - fold, y: top))
+        sheet.addLine(to: CGPoint(x: left, y: top))
+        sheet.closeSubpath()
+        let corner = CGMutablePath()
+        corner.move(to: CGPoint(x: right - fold, y: top))
+        corner.addLine(to: CGPoint(x: right - fold, y: top - fold))
+        corner.addLine(to: CGPoint(x: right, y: top - fold))
+        corner.closeSubpath()
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.addPath(sheet)
+        context.fillPath()
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.addPath(corner)
+        context.fillPath()
+        context.setStrokeColor(CGColor(gray: 0.55, alpha: 1))
+        context.setLineWidth(line)
+        context.addPath(sheet)
+        context.strokePath()
+        context.addPath(corner)
+        context.strokePath()
+        let side = Int((unit * 16).rounded())
+        if let disc = icon(side, light).cgImage {
+            context.draw(disc, in: CGRect(x: ((CGFloat(pixels) - CGFloat(side)) / 2).rounded(), y: (unit * 5).rounded(), width: CGFloat(side), height: CGFloat(side)))
+        }
+    }
+}
+do {
+    let file = ico([16, 20, 24, 32, 40, 48, 64, 256], document)
+    try file.write(to: assets.appendingPathComponent("Document.ico"))
+    print("written: Windows/DUX/Assets/Document.ico (\(file.count) bytes)")
 }
 
 // MARK: the sheets, to look at

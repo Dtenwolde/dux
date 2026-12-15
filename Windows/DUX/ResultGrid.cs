@@ -171,6 +171,29 @@ internal sealed class ResultGrid : UserControl
     /// <summary>The height a grid of so many rows asks for where it is given one (an answer's card).</summary>
     public static double HeightFor(int rows) => HeaderHeight + Math.Max(1, rows) * RowHeight + BarSize + 2;
 
+    /// <summary>For a grid that is as high as its rows (in an answer, in a table's summary): the height of the rows
+    /// as they are, what is folded out and the maps under them included, up to so many rows' height. It follows
+    /// what is folded out and in from then on; beyond the limit the grid scrolls.</summary>
+    public void Fit(int rows, int most)
+    {
+        fitMost = most;
+        if (rowsHeight <= 0) rowsHeight = Math.Max(1, rows) * RowHeight;
+        FitHeight();
+    }
+
+    private void FitHeight()
+    {
+        if (fitMost <= 0) return;
+        // (What stands around the rows is measured, not assumed: the header, the bar that scrolls sideways when
+        // there is one, and the line under the rows that says what is selected.)
+        var around = ActualHeight > 0 && body.ActualHeight > 0 ? ActualHeight - body.ActualHeight : HeaderHeight + BarSize;
+        var height = around + Math.Min(Math.Max(rowsHeight, RowHeight), fitMost * RowHeight) + 2;
+        if (double.IsNaN(Height) || Math.Abs(Height - height) > 0.5) Height = height;
+    }
+
+    private int fitMost;
+    private double rowsHeight;
+
     private static readonly Dictionary<string, WeakReference<ResultGrid>> Grids = new();
     private static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     private static readonly string? TimingFile = Environment.GetEnvironmentVariable("DUX_GRID_TIMING");
@@ -403,7 +426,7 @@ internal sealed class ResultGrid : UserControl
         if (newKey != key)
         {
             key = newKey;
-            topRow = 0; topOffset = 0; left = 0;
+            topRow = 0; topOffset = 0; left = 0; rowsHeight = 0;
             Recycle();
             foreach (var map in maps.Values) (map as IDisposable)?.Dispose();
             maps.Clear(); mapIds.Clear(); mapNotes.Clear();
@@ -496,6 +519,7 @@ internal sealed class ResultGrid : UserControl
             if (watch != null) Timed(watch.Elapsed.TotalMilliseconds);
         }
         finally { laying = false; }
+        FitHeight();
     }
 
     private void LayOnce()
@@ -536,6 +560,9 @@ internal sealed class ResultGrid : UserControl
             y += view.RowHeight;
             last = row;
         }
+        // (How high all rows are, for a grid that is as high as its rows: known with the first row at the top; the
+        // rows below the edge count as plain ones until they are in sight.)
+        if (topRow == 0 && topOffset == 0) rowsHeight = y + Math.Max(0, rowCount - 1 - last) * RowHeight;
         // (The first row may be higher than the offset into it, after something above the edge was folded in.)
         if (bound.Count > 0 && topOffset >= bound[0].view.RowHeight && rowCount > 1 && topRow < rowCount - 1) { topOffset = 0; pending = true; }
         // At the end of the result the last row stands at the lower edge, not above it.
@@ -940,7 +967,9 @@ internal sealed class ResultGrid : UserControl
         view.Band.Width = width;
         view.Band.Height = height;
         view.GutterBack.Width = gutter;
-        view.GutterBack.Height = height;
+        // (The tint of a selected row's number ends where the row's own lines end: beside a map under the row it
+        // would read as one tinted block with the map's sea.)
+        view.GutterBack.Height = Math.Max(0, height - view.MapHeight);
     }
 
     /// <summary>The map under a row: the panel the core has for it, or what there is to say while there is none.</summary>
@@ -1187,6 +1216,9 @@ internal sealed class ResultGrid : UserControl
         bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         bool control = Down(VirtualKey.Control), shift = Down(VirtualKey.Shift), alt = Down(VirtualKey.Menu);
         if (control && args.Key == VirtualKey.C) { Copy(shift ? "header" : "tsv"); args.Handled = true; return; }
+        // (Alt with Left, Right or Home is the Query menu's, here as in the editor: the result before this one, the
+        // one after it, the latest. Every level of a nested value folds with Alt and a click.)
+        if (alt && args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Home) return;
         var name = args.Key switch
         {
             VirtualKey.Left => "Left", VirtualKey.Right => "Right", VirtualKey.Up => "Up", VirtualKey.Down => "Down",

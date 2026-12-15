@@ -93,6 +93,7 @@ public sealed partial class MainWindow : Window
             closed = true;
             return;
         }
+        AddFiles();
         RestoreSidebar();
         timer.Interval = TimeSpan.FromMilliseconds(15);
         timer.Tick += (_, _) => { Core.Pump(); terminal.Paint(); };
@@ -113,6 +114,7 @@ public sealed partial class MainWindow : Window
             case "explorer": ExplorerHeard(e); break;
             case "chart": if (e.Text("target").StartsWith("ask:")) askPane.Chart(e); else ShowChart(e); break;
             case "alert": Alert(e.Text("title"), e.Text("text")); break;
+            case "saved": Render(); break;
             case "terminal": terminal.Changed(); break;
             case "closed": reallyClosing = true; Close(); break;
         }
@@ -136,6 +138,7 @@ public sealed partial class MainWindow : Window
             askPane.Show(state.Part("ask")!.Value);
             RenderSidebar(state);
             RenderAround(state);
+            RenderFiles(state);
             RenderExplorer(state);
             var banner = state.Part("terminal")!.Value.Text("banner");
             TerminalBanner.Message = banner;
@@ -458,6 +461,7 @@ public sealed partial class MainWindow : Window
         Placement.Save(this, handle);
         foreach (var map in System.Linq.Enumerable.ToList(MapWindow.Open)) map.Close();
         SidebarPane.Save(sidebarWidth, sidebarDecided, !sidebarShown);
+        TellPlace(true);
         AppWindow.Hide();
         Core.Call("close");
     }

@@ -28,7 +28,7 @@ private let windowsSources: String = {
 /// about the pages naming only what is given, not about the numbers.
 private let figureNames = ["app", "version", "issues", "model.name", "model.download", "model.memory", "model.source", "model.licence", "model.minimum", "model.folder",
                            "ask.seconds", "ask.statement-seconds", "chart.rows", "archive.files", "archive.size", "preview.rows", "preview.time", "text.default", "text.smallest", "text.largest",
-                           "folder.support", "folder.caches", "duckdb.version", "model.larger", "model.small.name", "model.small.download"]
+                           "folder.support", "folder.caches", "closed.count", "duckdb.version", "model.larger", "model.small.name", "model.small.download"]
 
 private let windowsPages: [HelpTopic: HelpDocument] = {
     var values = Dictionary(uniqueKeysWithValues: figureNames.map { ($0, "x") })
@@ -94,6 +94,14 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         // (All but the markers of a statement's parts, which the window for Windows does not draw.)
         #expect(later.rows(for: .editor).map(\.key) == mac.rows(for: .editor).map(\.key).filter { $0 != WorkbenchSettings.Key.showPreviewMarkers })
         #expect(later.rows(for: .general).last?.key == SettingsOutline.updatesKey && later.rows(for: .general).last?.control == .place)
+        // Windows and tabs that are kept between launches bring what is set about them, in the Mac's places.
+        let kept = SettingsOutline(store: MemoryDefaults(), platform: .windows([.session]))
+        #expect(kept.rows(for: .general).map(\.title) == ["Appearance", "Text size", "When dux opens", "Open new windows in", "Confirm before closing a running session"])
+        #expect(kept.rows(for: .data).map(\.title) == ["Reattach databases from the last session", "Keep scratch databases on disk between launches", "Show the Column Explorer beside results",
+                                                       "Keep previous results up to", "Install core extensions automatically when a query needs them"])
+        #expect(kept.set(WorkbenchSettings.Key.restoreWindows, to: "false") && !kept.workbench.restoreWindows)
+        #expect(kept.set(WorkbenchSettings.Key.keepScratchOnDisk, to: "true") && kept.workbench.keepScratchOnDisk)
+        #expect(WindowsFeature.present.contains(.session))
     }
 
     @Test func theEditorsPreviewAndItsHelpHaveTheirLinesOnWindows() {
@@ -140,6 +148,12 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
     @Test func noKeyOnWindowsIsThereTwiceOrTakenFromTheEditor() {
         #expect(AppCommands.keyProblems().isEmpty, "\(AppCommands.keyProblems())")
         #expect(Set(AppCommands.all.map(\.id)).count == AppCommands.all.count)
+        // The earlier results and the kept preview have keys of their own, none of them the editor's, the grid's
+        // or a map's; Alt+Left alone is also a page's way back, and nothing else is shared.
+        #expect(AppCommands.command("query.keep")?.windowsKeys == ["Ctrl+D"] && AppCommands.command("query.older")?.windowsKeys == ["Alt+Left"])
+        #expect(AppCommands.command("query.newer")?.windowsKeys == ["Alt+Right"] && AppCommands.command("query.latest")?.windowsKeys == ["Alt+Home"])
+        #expect(Array(AppCommands.sharedKeys.keys) == ["Alt+Left"])
+        #expect(AppCommands.command("help.help")?.windowsKeys == ["F1"] && AppCommands.editorKeys.contains("Shift+F1") && !AppCommands.editorKeys.contains("F1"))
         // The keys the editor has for itself stay what they are.
         func keys(_ id: String) -> [String] { AppCommands.command(id)?.windowsKeys ?? [] }
         #expect(keys("query.run") == ["Ctrl+Enter", "F5"] && keys("query.runAll") == ["Ctrl+Shift+Enter"] && keys("query.format") == ["Ctrl+Shift+F"] && keys("query.formatAll") == ["Shift+Alt+F"])
@@ -178,7 +192,8 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         let menus = AppCommands.menu([])
         #expect(menus.map { $0["title"] as? String } == ["dux", "File", "Edit", "Query", "View", "DuckDB", "Help"])
         let file = try #require(menus[1]["items"] as? [[String: Any]])
-        #expect(file.map { $0["title"] as? String } == ["New Window", "New Tab", "New Terminal Window", "Open…", "Attach Database…", "Reopen Closed Query Tab", "Close Tab", "Close Window"])
+        #expect(file.map { $0["title"] as? String } == ["New Window", "New Tab", "New Terminal Window", "Open…", "Open Recent", "New Database File…", "Save Database As…", "Save Database…", "Attach Database…",
+                                                          "Reopen Closed Query Tab", "Reopen Closed Window", "Reopen Windows from Last Session", "Close Tab", "Close Window"])
         // A line is above a group; a menu inside a menu has its commands.
         #expect(file[3]["group"] as? Bool == true && file[1]["group"] as? Bool == false)
         let edit = try #require(menus[2]["items"] as? [[String: Any]])
@@ -199,7 +214,8 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         // For the help: the paths with their keys.
         let help = AppCommands.windowsMenu([])
         #expect(help.item("dux > Settings…")?.keys == "Ctrl+," && help.item("Query > Run")?.keys == "Ctrl+Enter, F5" && help.item("View > Appearance > Dark") != nil)
-        #expect(help.item("File > Save Database…") == nil && AppCommands.macMenu.item("File > Save Database…")?.keys == "⌘S")
+        #expect(help.item("File > Save Database…")?.keys == "Ctrl+S" && AppCommands.macMenu.item("File > Save Database…")?.keys == "⌘S")
+        #expect(help.item("File > Save Database As…")?.keys == "Ctrl+Shift+S" && help.item("File > Reopen Closed Window") != nil && help.item("Query > Keep Result")?.keys == "Ctrl+D")
     }
 }
 
