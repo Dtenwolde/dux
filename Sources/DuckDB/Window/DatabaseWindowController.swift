@@ -1048,7 +1048,7 @@ final class DatabaseWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
             // In place of the selection, or at the cursor on a line of its own; one step to undo.
             // (Into the editor on screen, which is that tab's only while it is in front.)
             guard tab === model.selectedTab else { return }
-            queryArea.insert(entry.sql + (entry.sql.hasSuffix(";") ? "" : ";"), onOwnLine: true)
+            queryArea.insert(ResultStrip.insertion(of: entry), onOwnLine: true)
         case .togglePin:
             if model.setPinned(entry, !entry.isPinned) == false { note(tab.history.pinRefusal) }
         case .remove:
@@ -1456,8 +1456,8 @@ final class DatabaseWindowController: NSObject, NSWindowDelegate, NSToolbarDeleg
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = CloseQuestion.doNotAskAgain
         } else if machine.mode == .editor, model.runningCount > 0 {
-            alert.messageText = model.runningCount == 1 ? "A query is still running" : "\(model.runningCount) queries are still running"
-            alert.informativeText = "Closing the window cancels what is running. The text of your query tabs is kept."
+            alert.messageText = FileWords.runningTitle(count: model.runningCount)
+            alert.informativeText = FileWords.runningCloseText
         } else {
             // A scratch window with tables or text: kept for later, or discarded?
             return askAboutScratch()

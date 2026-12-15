@@ -145,6 +145,11 @@ let portableTargets: [Target] = [
     // is GeometryViews. The map's data is Natural Earth's (ThirdParty/natural-earth).
     .target(name: "Geometry", path: "Sources/Geometry"),
     .testTarget(name: "GeometryTests", dependencies: ["Geometry"], path: "Tests/GeometryTests", swiftSettings: testSettings),
+    // The build of the map file from Natural Earth's shapefiles, which it reads itself, and that as a program for
+    // the builds (scripts/build-map-data.sh, scripts/build-windows.ps1). Foundation only; in no product of the app.
+    .target(name: "MapBuild", dependencies: ["Geometry"], path: "Sources/MapBuild"),
+    .executableTarget(name: "dux-map-build", dependencies: ["MapBuild"], path: "Sources/DuxMapBuild"),
+    .testTarget(name: "MapBuildTests", dependencies: ["MapBuild", "Geometry"], path: "Tests/MapBuildTests", swiftSettings: testSettings),
     .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", "Geometry", "AppBasics", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
@@ -218,8 +223,8 @@ let appTargets: [Target] = [
     .testTarget(name: "GeometryViewsTests", dependencies: ["GeometryViews", "Geometry"], path: "Tests/GeometryViewsTests", swiftSettings: testSettings),
     // The geometry views without the app: pictures of sketches and of the map panel for a query's
     // result, timings, the panel in a window of its own, and the build of the map file from its
-    // sources. Not in the app's bundle.
-    .executableTarget(name: "geometry-check", dependencies: ["Geometry", "GeometryViews", "DuckDBEngine"], path: "Sources/GeometryCheck", swiftSettings: engineSwift),
+    // sources (MapBuild). Not in the app's bundle.
+    .executableTarget(name: "geometry-check", dependencies: ["Geometry", "GeometryViews", "MapBuild", "DuckDBEngine"], path: "Sources/GeometryCheck", swiftSettings: engineSwift),
     // What can be tested without a screen: where the app is, the move to Applications, the
     // shell PATH, a program on a pseudo-terminal and its environment. Foundation only.
     .target(name: "LauncherCore", dependencies: ["CPty", "AppBasics"], path: "Sources/LauncherCore"),
@@ -304,11 +309,11 @@ let appTargets: [Target] = [
     // GDI+'s flat C interface (the system's header for it is C++ only).
     .target(name: "CWinGraphics", path: "Sources/CWinGraphics", linkerSettings: [.linkedLibrary("gdiplus")]),
     .target(name: "DuxCore",
-            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity", "AppBasics",
+            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity", "AppBasics", "Geometry",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/DuxCore", swiftSettings: engineSwift),
     // The core without its window: commands in, state and events out, against the real engine.
-    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench", "Assistant"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
+    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench", "Assistant", "Geometry"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
 ]
 #else
 let appDependencies: [Package.Dependency] = []

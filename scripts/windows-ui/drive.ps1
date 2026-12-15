@@ -48,11 +48,15 @@
 #                                    drags files into a text box and lets them go on the character at that place: a real
 #                                    drag (a small window of this script is its source) with the real pointer
 #   rclickat <id>                    a real click with the right button
-#   dblclickat <id>                  two real clicks, as fast as a double click is
+#   dblclickat <id> [Shift]          two real clicks, as fast as a double click is; with Shift held when that is said
 #   dragat <id> <dx> <dy>            presses the left button on the element's middle, moves by so many pixels, lets go
 #   dragedge <id> <dx>               the same from just right of the element's right edge (a divider there)
+#   dbledge <id>                     two real clicks just right of the element's right edge (a divider there)
 #   dialog <seconds>                 a dialog of the system's has to come within the seconds; a click on its Cancel closes it
-#   wheel <id> <notches>             turns the mouse's wheel over the element: so many notches up, or down when negative
+#   wheel <id> <notches> [Ctrl]      turns the mouse's wheel over the element: so many notches up, or down when negative;
+#                                    with Ctrl held when that is said
+#   window <title>                   goes on with the app's window that has this title (a map in a window of its own);
+#                                    `window` alone is the first window again
 #   gone <id> [<seconds>]            fails when there still is such an element on screen after the seconds (5)
 #   some <id prefix>                 fails unless an element has an id that begins so
 #   ids <id prefix>                  prints the elements whose id begins so, with what they say
@@ -72,9 +76,19 @@
 #   toggled <id> <on|off>            fails unless the switch, or the ticked menu item, is so
 #   gone <seconds>                   with a number alone: until the app has ended (it was told to: an update is being installed)
 #   attach <seconds>                 until another copy of the app has a window, and goes on with that one
+#   kill                             ends the app's program at once, as a crash or the Task Manager would: nothing is asked or written
+#   launch [<arguments>]             starts the app again (the same program, with the scene's environment); `attach` goes on with it
+#   shell <command line>             runs a command line with cmd (start "" "<file>": the file is opened by what Windows has for it)
+#   copies <number> [<seconds>]      fails unless so many copies of the app have a window (within the seconds)
+#   file <path> <seconds> [<regex>]  until the file is there (and its text matches); fails after the seconds
+#   nofile <path>                    fails if the file or folder is there
+#   registry <key> [<value name>]    fails unless the key (and the value in it) is in the registry; prints the value
+#   noregistry <key> [<value name>]  fails if it is
 #
 # The ids are the window's own (Windows/DUX): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor, Sql.Run, Sql.ChartToggle,
 # Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error, Sql.Tabs.Summary; Terminal.Screen, Terminal.Banner;
+# Sql.ExplorerToggle, Sql.Explorer with its .Title, .Basis, .Notice, .List and, of the card of column <n>, Sql.Explorer.Card.<n>
+# and its .Name, .Type, .Nulls, .Distinct, .Mean, .Range, .Low, .High, .Value.<m> and .Count.<m>;
 # Ask.Input, Ask.Send, Ask.Stop, Ask.Progress, Ask.Model, Ask.New, Ask.Conversations, Ask.Start and Ask.Start.Open,
 # .Sample, .Suggestion.<n>; of the turn <t> of a conversation Ask.Question.<t>, Ask.Edit.<t>, Ask.Log.<t>,
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
@@ -278,6 +292,11 @@ public static class DriveDrag {
 [Drive]::SetProcessDPIAware() | Out-Null
 $process = Get-Process -Name DUX -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1
 if (-not $process) { Write-Output 'failed: DUX is not running'; exit 1 }
+# (For `launch` and `shell`: the program, and what the scene's app has in its environment, which prove.ps1 names
+# in DUX_SCENE_ENVIRONMENT as NAME=VALUE with | between.)
+$program = $process.Path
+$sceneEnvironment = @{}
+foreach ($pair in ("$env:DUX_SCENE_ENVIRONMENT" -split '\|')) { $name, $value = $pair -split '=', 2; if ($name) { $sceneEnvironment[$name] = $value } }
 $main = [IntPtr]::Zero
 for ($i = 0; $i -lt 100 -and $main -eq [IntPtr]::Zero; $i++) { $main = [Drive]::MainWindow([uint32]$process.Id); if ($main -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
 if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: DUX has no window'; exit 1 }
@@ -320,6 +339,7 @@ function Element([string]$id) {
     # (A menu is a window of its own, beside the app's.)
     if ($i -ge 2) {
       $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$process.Id)
+      $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
       foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
         $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
         if ($found) { return $found }
@@ -498,7 +518,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Home = 0x24; End = 0x23; Escape = 0x1B; Back = 0x08; Delete = 0x2E
                     PageUp = 0x21; PageDown = 0x22; Space = 0x20; F1 = 0x70; F2 = 0x71; F3 = 0x72; F5 = 0x74; F6 = 0x75; F12 = 0x7B; Slash = 0xBF; Period = 0xBE; Backslash = 0xDC; Plus = 0xBB; Minus = 0xBD }
         # (The keys of the menu, the pages and the window.)
-        $codes += @{ F10 = 0x79; F11 = 0x7A; Comma = 0xBC }
+        $codes += @{ F4 = 0x73; F10 = 0x79; F11 = 0x7A; Comma = 0xBC }
         $held = @{ Ctrl = 0x11; Shift = 0x10; Alt = 0x12 }
         $parts = $rest -split '\+'
         $name = $parts[-1]
@@ -517,6 +537,18 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [void][Drive]::Front($main)
         [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 30; [Drive]::Stroke(0x56); Start-Sleep -Milliseconds 30; [Drive]::Hold(0x11, $false)
         Start-Sleep -Milliseconds 400
+      }
+      'clipboard' {
+        # What is on the clipboard as text: clipboard <seconds> <pattern>
+        $seconds, $pattern = $rest -split ' ', 2
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = [System.Windows.Forms.Clipboard]::GetText() } catch { $seen = '' }
+          if ($seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { $head = if ($seen.Length -gt 200) { $seen.Substring(0, 200) } else { $seen }; throw "after $seconds s the clipboard does not match '$pattern'; it has: $head" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: the clipboard matches '$pattern'"
       }
       'select' {
         $id, $from, $length = $rest -split ' '
@@ -555,8 +587,10 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         Start-Sleep -Milliseconds 700
       }
       'dblclickat' {
-        $x, $y = Reach $rest
-        [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y)
+        $id, $with = $rest -split ' '
+        $x, $y = Reach $id
+        if ($with -eq 'Shift') { [Drive]::Hold(0x10, $true) }
+        try { [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y) } finally { if ($with -eq 'Shift') { Start-Sleep -Milliseconds 60; [Drive]::Hold(0x10, $false) } }
         Start-Sleep -Milliseconds 600
       }
       'dragat' {
@@ -570,6 +604,11 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $x, $y = Reach $id 1 3
         [Drive]::Drag($x, $y, [int]$dx, 0)
         Start-Sleep -Milliseconds 500
+      }
+      'dbledge' {
+        $x, $y = Reach $rest 1 3
+        [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y)
+        Start-Sleep -Milliseconds 600
       }
       'dialog' {
         # A dialog of the system's (a file chooser) is a window of its own: it has to come, and goes again.
@@ -611,9 +650,29 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [void][Drive]::Front($main)
       }
       'wheel' {
-        $id, $notches = $rest -split ' '
+        $id, $notches, $with = $rest -split ' '
         $x, $y = Reach $id
-        [Drive]::Wheel($x, $y, [int]$notches); Start-Sleep -Milliseconds 700
+        if ($with -eq 'Ctrl') { [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 60 }
+        try { [Drive]::Wheel($x, $y, [int]$notches) } finally { if ($with -eq 'Ctrl') { Start-Sleep -Milliseconds 120; [Drive]::Hold(0x11, $false) } }
+        Start-Sleep -Milliseconds 700
+      }
+      'window' {
+        if (-not $first) { $first = $main }
+        $wanted = $first
+        if ($rest) {
+          $wanted = [IntPtr]::Zero
+          $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$process.Id)
+          for ($i = 0; $i -lt 40 -and $wanted -eq [IntPtr]::Zero; $i++) {
+            foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+              if ($window.Current.Name -eq $rest) { $wanted = [IntPtr]$window.Current.NativeWindowHandle }
+            }
+            if ($wanted -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
+          }
+          if ($wanted -eq [IntPtr]::Zero) { throw "the app has no window called $rest" }
+        }
+        $main = $wanted
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
+        Start-Sleep -Milliseconds 400
       }
       'gone' {
         # (A number alone: the app itself has to end within so many seconds.)
@@ -754,6 +813,59 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if (($state -eq 'On') -ne ($wanted -eq 'on')) { throw "$id is $state" }
         Write-Output "ok: $id is $wanted"
       }
+      'kill' {
+        Stop-Process -Id $process.Id -Force
+        $process.WaitForExit(10000) | Out-Null
+        Start-Sleep -Milliseconds 500
+        Write-Output 'ok: the app was ended at once'
+      }
+      'launch' {
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = $program; $info.Arguments = $rest; $info.UseShellExecute = $false
+        foreach ($pair in $sceneEnvironment.GetEnumerator()) { $info.EnvironmentVariables[$pair.Key] = $pair.Value }
+        [System.Diagnostics.Process]::Start($info) | Out-Null
+        Write-Output "ok: started the app $rest"
+      }
+      'shell' {
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = "$env:SystemRoot\System32\cmd.exe"; $info.Arguments = "/c $rest"; $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+        foreach ($pair in $sceneEnvironment.GetEnumerator()) { $info.EnvironmentVariables[$pair.Key] = $pair.Value }
+        $ran = [System.Diagnostics.Process]::Start($info)
+        $ran.WaitForExit(20000) | Out-Null
+        Write-Output "ok: cmd /c $rest"
+      }
+      'copies' {
+        $wanted, $seconds = $rest -split ' '; if (-not $seconds) { $seconds = 15 }
+        $until = (Get-Date).AddSeconds([double]$seconds); $have = -1
+        while ($have -ne [int]$wanted -and (Get-Date) -lt $until) {
+          $have = @(Get-Process -Name DUX -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $program -and [Drive]::MainWindow([uint32]$_.Id) -ne [IntPtr]::Zero }).Count
+          if ($have -ne [int]$wanted) { Start-Sleep -Milliseconds 500 }
+        }
+        if ($have -ne [int]$wanted) { throw "$have copies of the app have a window, not $wanted" }
+        Write-Output "ok: $have copies of the app have a window"
+      }
+      'file' {
+        $path, $seconds, $pattern = $rest -split ' ', 3
+        $until = (Get-Date).AddSeconds([double]$seconds); $ok = $false
+        while (-not $ok -and (Get-Date) -lt $until) {
+          $ok = (Test-Path -LiteralPath $path) -and (-not $pattern -or ([IO.File]::ReadAllText($path) -match $pattern))
+          if (-not $ok) { Start-Sleep -Milliseconds 300 }
+        }
+        if (-not $ok) { throw "$path is not there$(if ($pattern) { ", or does not say $pattern" })" }
+        Write-Output "ok: $path is there"
+      }
+      'nofile' {
+        if (Test-Path -LiteralPath $rest) { throw "$rest is there" }
+        Write-Output "ok: there is no $rest"
+      }
+      { $_ -in 'registry', 'noregistry' } {
+        $key, $name = $rest -split ' ', 2
+        $there = Test-Path -LiteralPath "Registry::$key"
+        $value = $null
+        if ($there -and $name) { $item = Get-ItemProperty -LiteralPath "Registry::$key" -ErrorAction SilentlyContinue; $there = $null -ne $item -and $null -ne $item.PSObject.Properties[$name]; if ($there) { $value = $item.$name } }
+        if ($word -eq 'registry') { if (-not $there) { throw "$rest is not in the registry" }; Write-Output "ok: $rest is in the registry$(if ($null -ne $value) { ": $value" })" }
+        else { if ($there) { throw "$rest is in the registry" }; Write-Output "ok: $rest is not in the registry" }
+      }
       'attach' {
         $before = $process.Id; $until = (Get-Date).AddSeconds([double]$rest); $main = [IntPtr]::Zero
         while ($main -eq [IntPtr]::Zero) {
@@ -764,7 +876,8 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $process = $next
         $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
         Start-Sleep -Seconds 3
-        Write-Output "ok: going on with $($process.Path)"
+        $at = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$at) | Out-Null
+        Write-Output "ok: going on with $($process.Path), its window at $($at.L),$($at.T) to $($at.R),$($at.B)"
       }
       'items' {
         $id, $seconds, $pattern = $rest -split ' ', 3

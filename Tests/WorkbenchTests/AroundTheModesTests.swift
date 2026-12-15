@@ -28,7 +28,7 @@ private let windowsSources: String = {
 /// about the pages naming only what is given, not about the numbers.
 private let figureNames = ["app", "version", "issues", "model.name", "model.download", "model.memory", "model.source", "model.licence", "model.minimum", "model.folder",
                            "ask.seconds", "ask.statement-seconds", "chart.rows", "archive.files", "archive.size", "preview.rows", "preview.time", "text.default", "text.smallest", "text.largest",
-                           "folder.support", "folder.caches", "duckdb.version", "model.larger", "model.small.name", "model.small.download"]
+                           "folder.support", "folder.caches", "closed.count", "duckdb.version", "model.larger", "model.small.name", "model.small.download"]
 
 private let windowsPages: [HelpTopic: HelpDocument] = {
     var values = Dictionary(uniqueKeysWithValues: figureNames.map { ($0, "x") })
@@ -54,6 +54,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(outline.set(WorkbenchSettings.Key.autoClosePairs, to: "false") && !WorkbenchSettings(store: store).autoClosePairs)
         #expect(outline.set(WorkbenchSettings.Key.autoinstallExtensions, to: "false") && !WorkbenchSettings(store: store).autoinstallExtensions)
         #expect(outline.set(AskSettings.Key.hidesQueryLog, to: "true") && AskSettings(store: store).hidesQueryLog)
+        #expect(outline.set(WorkbenchSettings.Key.showColumnExplorer, to: "false") && !WorkbenchSettings(store: store).showColumnExplorer)
         // The lines read back what was set.
         let rows = SettingsPane.allCases.flatMap { outline.rows(for: $0) }
         func value(_ key: String) -> String? { rows.first { $0.key == key }?.value }
@@ -80,7 +81,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(titles(.general) == ["Appearance", "Text size", "Open new windows in", "Confirm before closing a running session"])
         #expect(titles(.ask) == ["Models", "Hide the query log in Ask", "Unpacked files"])
         #expect(titles(.editor) == ["Format SQL", "Keywords:", "Format pasted statements", "Close brackets and quotes automatically"])
-        #expect(titles(.data) == ["Install core extensions automatically when a query needs them"])
+        #expect(titles(.data) == ["Show the Column Explorer beside results", "Keep previous results up to", "Install core extensions automatically when a query needs them"])
         // What it leaves out, each with why.
         let out = outline.leftOut()
         #expect(out.map(\.row.title).contains("Font") && out.map(\.row.title).contains("Keep results between launches") && out.map(\.row.title).contains("Preview queries while typing"))
@@ -93,6 +94,14 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         // (All but the markers of a statement's parts, which the window for Windows does not draw.)
         #expect(later.rows(for: .editor).map(\.key) == mac.rows(for: .editor).map(\.key).filter { $0 != WorkbenchSettings.Key.showPreviewMarkers })
         #expect(later.rows(for: .general).last?.key == SettingsOutline.updatesKey && later.rows(for: .general).last?.control == .place)
+        // Windows and tabs that are kept between launches bring what is set about them, in the Mac's places.
+        let kept = SettingsOutline(store: MemoryDefaults(), platform: .windows([.session]))
+        #expect(kept.rows(for: .general).map(\.title) == ["Appearance", "Text size", "When DUX opens", "Open new windows in", "Confirm before closing a running session"])
+        #expect(kept.rows(for: .data).map(\.title) == ["Reattach databases from the last session", "Keep scratch databases on disk between launches", "Show the Column Explorer beside results",
+                                                       "Keep previous results up to", "Install core extensions automatically when a query needs them"])
+        #expect(kept.set(WorkbenchSettings.Key.restoreWindows, to: "false") && !kept.workbench.restoreWindows)
+        #expect(kept.set(WorkbenchSettings.Key.keepScratchOnDisk, to: "true") && kept.workbench.keepScratchOnDisk)
+        #expect(WindowsFeature.present.contains(.session))
     }
 
     @Test func theEditorsPreviewAndItsHelpHaveTheirLinesOnWindows() {
@@ -139,6 +148,12 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
     @Test func noKeyOnWindowsIsThereTwiceOrTakenFromTheEditor() {
         #expect(AppCommands.keyProblems().isEmpty, "\(AppCommands.keyProblems())")
         #expect(Set(AppCommands.all.map(\.id)).count == AppCommands.all.count)
+        // The earlier results and the kept preview have keys of their own, none of them the editor's, the grid's
+        // or a map's; Alt+Left alone is also a page's way back, and nothing else is shared.
+        #expect(AppCommands.command("query.keep")?.windowsKeys == ["Ctrl+D"] && AppCommands.command("query.older")?.windowsKeys == ["Alt+Left"])
+        #expect(AppCommands.command("query.newer")?.windowsKeys == ["Alt+Right"] && AppCommands.command("query.latest")?.windowsKeys == ["Alt+Home"])
+        #expect(Array(AppCommands.sharedKeys.keys) == ["Alt+Left"])
+        #expect(AppCommands.command("help.help")?.windowsKeys == ["F1"] && AppCommands.editorKeys.contains("Shift+F1") && !AppCommands.editorKeys.contains("F1"))
         // The keys the editor has for itself stay what they are.
         func keys(_ id: String) -> [String] { AppCommands.command(id)?.windowsKeys ?? [] }
         #expect(keys("query.run") == ["Ctrl+Enter", "F5"] && keys("query.runAll") == ["Ctrl+Shift+Enter"] && keys("query.format") == ["Ctrl+Shift+F"] && keys("query.formatAll") == ["Shift+Alt+F"])
@@ -177,15 +192,20 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         let menus = AppCommands.menu([])
         #expect(menus.map { $0["title"] as? String } == ["DUX", "File", "Edit", "Query", "View", "DuckDB", "Help"])
         let file = try #require(menus[1]["items"] as? [[String: Any]])
-        #expect(file.map { $0["title"] as? String } == ["New Window", "New Tab", "New Terminal Window", "Open…", "Attach Database…", "Reopen Closed Query Tab", "Close Tab", "Close Window"])
+        #expect(file.map { $0["title"] as? String } == ["New Window", "New Tab", "New Terminal Window", "Open…", "Open Recent", "New Database File…", "Save Database As…", "Save Database…", "Attach Database…",
+                                                          "Reopen Closed Query Tab", "Reopen Closed Window", "Reopen Windows from Last Session", "Close Tab", "Close Window"])
         // A line is above a group; a menu inside a menu has its commands.
         #expect(file[3]["group"] as? Bool == true && file[1]["group"] as? Bool == false)
         let edit = try #require(menus[2]["items"] as? [[String: Any]])
         let find = try #require(edit.last?["items"] as? [[String: Any]])
         #expect(edit.last?["title"] as? String == "Find" && find.map { $0["id"] as? String } == ["edit.find", "edit.replace"])
+        // The Column Explorer is in View, where the Mac has it, with a key the window listens for.
+        let view = try #require(menus[4]["items"] as? [[String: Any]])
+        #expect(view.map { $0["id"] as? String }.prefix(6) == ["view.ask", "view.editor", "view.terminal", "view.sidebar", "view.columnExplorer", "view.hideQueryLog"])
+        #expect(AppCommands.command("view.columnExplorer")?.windowsKeys == ["Ctrl+I"] && AppCommands.command("view.columnExplorer")?.macKeys == "⌘I")
         // The window listens only for the keys nothing else in it has.
         func listens(_ id: String) -> Bool? { (menus.flatMap { $0["items"] as? [[String: Any]] ?? [] }).first { $0["id"] as? String == id }?["listens"] as? Bool }
-        #expect(listens("app.settings") == true && listens("help.help") == true && listens("file.newTab") == false)
+        #expect(listens("app.settings") == true && listens("help.help") == true && listens("file.newTab") == false && listens("view.columnExplorer") == true)
         // The updater's command has its place, which is empty until the updater is there.
         let app = try #require(menus[0]["items"] as? [[String: Any]])
         #expect(app.map { $0["id"] as? String } == ["app.about", "app.settings"])
@@ -194,7 +214,8 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         // For the help: the paths with their keys.
         let help = AppCommands.windowsMenu([])
         #expect(help.item("DUX > Settings…")?.keys == "Ctrl+," && help.item("Query > Run")?.keys == "Ctrl+Enter, F5" && help.item("View > Appearance > Dark") != nil)
-        #expect(help.item("File > Save Database…") == nil && AppCommands.macMenu.item("File > Save Database…")?.keys == "⌘S")
+        #expect(help.item("File > Save Database…")?.keys == "Ctrl+S" && AppCommands.macMenu.item("File > Save Database…")?.keys == "⌘S")
+        #expect(help.item("File > Save Database As…")?.keys == "Ctrl+Shift+S" && help.item("File > Reopen Closed Window") != nil && help.item("Query > Keep Result")?.keys == "Ctrl+D")
     }
 }
 
@@ -350,7 +371,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect((about["line"] as? String)?.contains("DUX") == true && (about["line"] as? String)?.contains(".app") == false)
         // Every part that others made is named; a licence that is not beside the program is not offered.
         let parts = about["parts"] as? [[String: Any]] ?? []
-        #expect(parts.map { $0["name"] as? String } == ["DuckDB", "llama.cpp", "SwiftTerm", "Vega", "Vega-Lite", "D3", "DuckDB documentation", "Palmer penguins"])
+        #expect(parts.map { $0["name"] as? String } == ["DuckDB", "llama.cpp", "SwiftTerm", "Vega", "Vega-Lite", "D3", "DuckDB documentation", "Palmer penguins", "Natural Earth"])
         #expect(parts.allSatisfy { $0["file"] == nil })
         // The files the build puts there are the ones named here.
         let script = (try? String(contentsOf: root.appendingPathComponent("scripts/build-windows.ps1"), encoding: .utf8)) ?? ""

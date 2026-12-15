@@ -60,12 +60,21 @@ public enum AppCommands {
     private static func own(_ keys: String...) -> AppCommand.Windows { .menu(keys: keys, listens: false) }
     private static let plain = AppCommand.Windows.menu(keys: [], listens: false)
 
-    private static let history = "Earlier results of a tab are not kept on Windows yet."
-    private static let session = "Windows and their tabs are not kept between launches on Windows yet."
     /// The keys the SQL editor has for itself on Windows. No command of the menu may take one of them for something else.
     public static let editorKeys = ["Ctrl+Enter", "F5", "Ctrl+Shift+Enter", "Ctrl+Shift+F", "Shift+Alt+F", "Ctrl+/", "Alt+Up", "Alt+Down", "Ctrl+B",
                                     "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F6", "Ctrl+F", "Ctrl+H", "F3", "Shift+F3", "Tab", "Shift+Tab", "Esc", "Ctrl+Break", "Ctrl+Space",
                                     "Shift+F1", "F2", "F12", "Alt+Enter", "Ctrl+.", "Ctrl+Shift+\\", "Shift+Alt+Right", "Shift+Alt+Left", "Shift+Alt+Down", "Shift+Alt+Up"]
+
+    /// The keys that other parts of the window have for themselves while the keyboard is in them (the plain
+    /// arrows and letters aside): a page over the mode's view (Settings, the help), the result grid, a map.
+    /// The menu must not listen for one of them, unless `sharedKeys` says which of the two it is when.
+    public static let viewKeys: [(view: String, keys: [String])] = [
+        ("a page", ["Esc", "Alt+Left", "Ctrl+F"]),
+        ("the result grid", ["Ctrl+C", "Ctrl+Shift+C", "Ctrl+A", "Ctrl+Left", "Ctrl+Right", "Ctrl+Up", "Ctrl+Down", "Home", "End", "Space", "Enter", "Esc"]),
+        ("a map", ["Plus", "Minus", "0", "Esc"]),
+    ]
+    /// A key that is a command of the menu and a view's own, and what decides.
+    public static let sharedKeys = ["Alt+Left": "Over a page it is the page's way back: the result is out of sight then, and the menu's command rests."]
 
     public static let all: [AppCommand] = {
         let app = AppIdentity.name
@@ -85,13 +94,16 @@ public enum AppCommands {
             AppCommand("file.newTab", ["File", "New Tab"], "⌘T", own("Ctrl+T")),
             AppCommand("file.newTerminalWindow", ["File", "New Terminal Window"], "⌥⌘N", keys("Ctrl+Shift+N")),
             AppCommand("file.open", ["File", "Open…"], "⌘O", own("Ctrl+O"), group: true),
-            AppCommand("file.newDatabaseFile", ["File", "New Database File…"], nil, .notYet("A database file is made by opening a new name with ATTACH, or in the terminal.")),
-            AppCommand("file.saveAs", ["File", "Save Database As…"], "⇧⌘S", .notYet("Saving a database that is in memory as a file is not built on Windows yet.")),
-            AppCommand("file.save", ["File", "Save Database…"], "⌘S", .notYet("Saving a database that is in memory as a file is not built on Windows yet.")),
+            // (The Mac's File > Open Recent is a menu the system keeps; here it is filled by the window, from the same list.)
+            AppCommand("file.openRecent", nil, nil, plain, as: ["File", "Open Recent"]),
+            AppCommand("file.newDatabaseFile", ["File", "New Database File…"], nil, plain),
+            AppCommand("file.saveAs", ["File", "Save Database As…"], "⇧⌘S", keys("Ctrl+Shift+S")),
+            AppCommand("file.save", ["File", "Save Database…"], "⌘S", keys("Ctrl+S")),
             AppCommand("file.attach", ["File", "Attach Database…"], nil, plain, group: true),
             AppCommand("file.reopenTab", ["File", "Reopen Closed Query Tab"], "⌥⌘T", keys("Ctrl+Shift+T"), group: true),
-            AppCommand("file.reopenWindow", ["File", "Reopen Closed Window"], "⌥⇧⌘T", .notYet(session)),
-            AppCommand("file.reopenSession", ["File", "Reopen Windows from Last Session"], nil, .notYet(session)),
+            // (No key on Windows: Ctrl+Shift+T is the query tab's, Ctrl+Shift+N the terminal window's, and Ctrl+Alt with a letter is AltGr.)
+            AppCommand("file.reopenWindow", ["File", "Reopen Closed Window"], "⌥⇧⌘T", plain),
+            AppCommand("file.reopenSession", ["File", "Reopen Windows from Last Session"], nil, plain),
             AppCommand("file.closeTab", ["File", "Close Tab"], "⌘W", own("Ctrl+W"), group: true),
             AppCommand("file.closeWindow", ["File", "Close Window"], "⇧⌘W", keys("Ctrl+Shift+W")),
 
@@ -114,12 +126,12 @@ public enum AppCommands {
             AppCommand("query.runAll", ["Query", "Run All"], "⇧⌘↩", own("Ctrl+Shift+Enter")),
             AppCommand("query.cancel", ["Query", "Cancel"], "⌘.", own("Esc", "Ctrl+Break")),
             AppCommand("query.livePreview", ["Query", "Live Preview"], "⇧⌘L", keys("Ctrl+Shift+L")),
-            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", .notYet(history)),
-            AppCommand("query.older", ["Query", "Show Older Result"], "⌥⌘←", .notYet(history)),
-            AppCommand("query.newer", ["Query", "Show Newer Result"], "⌥⌘→", .notYet(history)),
-            AppCommand("query.latest", ["Query", "Show Latest Result"], "⌥⌘↑", .notYet(history)),
-            AppCommand("query.clearResults", ["Query", "Clear Results"], nil, .notYet(history)),
-            AppCommand("query.clearAll", ["Query", "Clear All Including Pinned"], nil, .notYet(history)),
+            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", keys("Ctrl+D")),
+            AppCommand("query.older", ["Query", "Show Older Result"], "⌥⌘←", keys("Alt+Left"), group: true),
+            AppCommand("query.newer", ["Query", "Show Newer Result"], "⌥⌘→", keys("Alt+Right")),
+            AppCommand("query.latest", ["Query", "Show Latest Result"], "⌥⌘↑", keys("Alt+Home")),
+            AppCommand("query.clearResults", ["Query", "Clear Results"], nil, plain),
+            AppCommand("query.clearAll", ["Query", "Clear All Including Pinned"], nil, plain),
             AppCommand("query.format", ["Query", "Format SQL"], "⌥⌘L", own("Ctrl+Shift+F"), group: true),
             AppCommand("query.formatAll", ["Query", "Format All SQL"], "⌥⇧⌘L", own("Shift+Alt+F")),
             AppCommand("query.selectStatement", ["Query", "Select Statement"], nil, plain),
@@ -135,7 +147,7 @@ public enum AppCommands {
             AppCommand("view.editor", ["View", "Editor"], "⌘1", own("Ctrl+2"), as: ["View", "SQL"]),
             AppCommand("view.terminal", ["View", "Terminal"], "⌘2", own("Ctrl+3")),
             AppCommand("view.sidebar", ["View", "Show Sidebar"], "⌃⌘S", own("Ctrl+B"), group: true),
-            AppCommand("view.columnExplorer", ["View", "Show Column Explorer"], "⌘I", .notYet("The Column Explorer is not built on Windows yet.")),
+            AppCommand("view.columnExplorer", ["View", "Show Column Explorer"], "⌘I", keys("Ctrl+I")),
             AppCommand("view.hideQueryLog", ["View", "Hide Query Log in Ask"], nil, plain),
             AppCommand("view.bigger", ["View", "Bigger"], "⌘+", own("Ctrl+Plus"), group: true),
             AppCommand("view.smaller", ["View", "Smaller"], "⌘-", own("Ctrl+Minus")),
@@ -216,7 +228,8 @@ public enum AppCommands {
     }
 
     /// What is wrong with the keys on Windows, in words; a test wants nothing: a key twice, a key of the editor's
-    /// taken for something else, Ctrl+Alt with a letter (which is AltGr, and types characters on many keyboards).
+    /// or of another view's taken for something else, Ctrl+Alt with a letter (which is AltGr, and types characters
+    /// on many keyboards).
     public static func keyProblems() -> [String] {
         var problems: [String] = []
         var seen: [String: String] = [:]
@@ -226,9 +239,15 @@ public enum AppCommands {
                 if let other = seen[key] { problems.append("\(key) is the key of \(other) and of \(command.id)") }
                 seen[key] = command.id
                 if listens, editorKeys.contains(key) { problems.append("\(key), the key of \(command.id), is a key of the editor") }
+                if listens, sharedKeys[key] == nil {
+                    for view in viewKeys where view.keys.contains(key) { problems.append("\(key), the key of \(command.id), is a key of \(view.view)") }
+                }
                 let parts = key.components(separatedBy: "+")
                 if parts.contains("Ctrl"), parts.contains("Alt") { problems.append("\(key), the key of \(command.id), is AltGr with a letter") }
             }
+        }
+        for key in sharedKeys.keys where seen[key] == nil || !viewKeys.contains(where: { $0.keys.contains(key) }) {
+            problems.append("\(key) is said to be shared, and is not")
         }
         return problems
     }

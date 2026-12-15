@@ -391,7 +391,6 @@ internal sealed class DataView : StackPanel
 
     public void Forget() { shown = ""; chartFor = ""; }
 
-    public void Rows(JsonElement page) => grid?.Rows(page);
 
     public void Update(JsonElement block)
     {
@@ -439,8 +438,8 @@ internal sealed class DataView : StackPanel
             grid.Show(result);
             var count = result!.Value.Number("rowCount");
             var most = block.Flag("compact") ? 6 : 12;
-            // (The header, the rows, and room for the bar that scrolls sideways.)
-            grid.Height = 33 + Math.Max(1, Math.Min(count, most)) * 28 + 14;
+            // (The header, the rows with what is folded out under them, and room for the bar that scrolls sideways.)
+            grid.Fit(count, most);
         }
         else grid?.Show(null);
 

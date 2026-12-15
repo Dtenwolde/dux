@@ -43,5 +43,6 @@
     <AssemblyMetadata Include="DuxUpdateKey" Value="$(DUX_UPDATE_KEY)" />
     <Content Include="Assets\DUX.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\DUX.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Document.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

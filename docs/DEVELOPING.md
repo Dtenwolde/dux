@@ -1531,7 +1531,8 @@ names another map file (or one that is not there, to see that).
 own; `ARCHITECTURE.md`, "Geometries and the map", says what they are.
 
 ```
-scripts/build-map-data.sh                              # once: build/map/world.duxmap, from Natural Earth (31 MB fetched, 8 MB made)
+scripts/build-map-data.sh                              # once: build/map/world.duxmap, from Natural Earth (31 MB fetched, 8 MB made, held against its pinned sum)
+dux-map-build <unpacked archives> <out.duxmap> [--info <text>] [--report]   # what that script runs; `geometry-check build-map` is the same
 geometry-check shots <folder> --home <scratch folder>  # the pictures: cells in both appearances, the panel in a dozen situations
 geometry-check map <out.png> --sql "SELECT ..." [--dark] [--width n] [--height n] [--zoom f] [--center lon,lat]
 geometry-check map <out.png> --wkt "POINT (4.9 52.37)" | --country Italy | --test antimeridian
@@ -1694,9 +1695,11 @@ Tests/QuickLookTests/                      tests of the previews, without Quick 
 Sources/Geometry/                          geometry values without a screen: WKB, WKT, the sketch, the map's arithmetic and file
 Sources/GeometryViews/                     the sketch drawn, and the map panel
 Sources/GeometryCheck/                     `geometry-check`: pictures, measurements, the panel in a window, the map file's builder
+Sources/MapBuild/, DuxMapBuild/            the map file's builder (shapefiles in, world.duxmap out) and `dux-map-build`, its program for the builds
 Sources/Workbench/GeometryCells.swift      the geometries of one result for a grid: which columns, the sketches of the cells in sight, the open maps
 Sources/DuckDB/Window/GridGeometryMaps.swift   the map under a row of the grid, and the windows that show maps large
 Tests/GeometryTests/, GeometryViewsTests/  tests of both, without a window
+Tests/MapBuildTests/                       the builder against shapefiles made in the test, and that its bytes are the same on the Mac and on Windows
 Sources/duckdb-path/duckdb-path.c          `duckdb` on the shell PATH (Contents/Helpers/bin/duckdb)
 Tests/LauncherCoreTests/                   unit tests of that logic and of the real CLI on a pseudo-terminal (swift test)
 Resources/                                 Info.plist, QuickLook-Info.plist (the extension's), AppIcon.icns

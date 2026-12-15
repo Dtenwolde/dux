@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     private TextBox? lastText;
     private ModelsList? modelsShown;
     private Action? aboutThemed;
-    private bool closeAnswered, askingToClose, aroundKeys;
+    private bool aroundKeys;
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
 
     /// <summary>Closes the window as its own button does (the question before closing, the core's end).</summary>
@@ -81,7 +81,20 @@ public sealed partial class MainWindow
                 if (Accelerator(key.GetString() ?? "") is not KeyboardAccelerator accelerator) continue;
                 // (A mark is no key for an accelerator, and Tab is the text box's before it is an accelerator's.)
                 if ((int)accelerator.Key >= 186 || accelerator.Key == VirtualKey.Tab) { marks[(accelerator.Key, accelerator.Modifiers)] = id; continue; }
-                accelerator.Invoked += (_, args) => { Do(id); args.Handled = true; };
+                accelerator.Invoked += (_, args) =>
+                {
+                    // (Over a page, Alt+Left is the page's way back, not the result before this one; of two that
+                    // listen for one key only the first is asked, so the way back is gone here.)
+                    if (page != null && id is "query.older" or "query.newer" or "query.latest")
+                    {
+                        if (id == "query.older") { ClosePage(); args.Handled = true; }
+                        return;
+                    }
+                    // (In the terminal the keys of the Query menu are the client's: Ctrl+D ends its input.)
+                    if (mode == "terminal" && id.StartsWith("query.")) return;
+                    Do(id);
+                    args.Handled = true;
+                };
                 Root.KeyboardAccelerators.Add(accelerator);
             }
         }
@@ -102,6 +115,7 @@ public sealed partial class MainWindow
         if (name.Length == 1 && char.IsLetterOrDigit(name[0])) key = (VirtualKey)char.ToUpperInvariant(name[0]);
         else if (name == ",") key = (VirtualKey)188;
         else if (name == "Tab") key = VirtualKey.Tab;
+        else if (name is "Left" or "Right" or "Home") key = name == "Left" ? VirtualKey.Left : name == "Right" ? VirtualKey.Right : VirtualKey.Home;
         else if (name.Length >= 2 && name[0] == 'F' && int.TryParse(name[1..], out var number) && number >= 1 && number <= 12) key = VirtualKey.F1 + (number - 1);
         else return null;
         return new KeyboardAccelerator { Key = key, Modifiers = modifiers };
@@ -140,6 +154,14 @@ public sealed partial class MainWindow
                     continue;
                 }
                 var id = item.Text("id");
+                if (id == "file.openRecent")
+                {
+                    var recent = new MenuFlyoutSubItem { Text = item.Text("title"), IsEnabled = !grey.Contains(id) && page == null };
+                    Ui.Name(recent, "Menu." + id, item.Text("title"));
+                    FillRecent(recent, state);
+                    into.Insert(at++, recent);
+                    continue;
+                }
                 if (id == "app.updates")
                 {
                     // Check for Updates…, whether to check by itself, why not, and the version: the updater's own.
@@ -197,9 +219,18 @@ public sealed partial class MainWindow
                 if (mode == "ask") askPane.FocusInput(); else editor.FocusBox();
                 break;
             case "file.newTerminalWindow": case "file.reopenTab": case "view.hideQueryLog": case "query.nextTab": case "query.previousTab": case "query.livePreview":
+            case "query.keep": case "query.older": case "query.newer": case "query.latest": case "query.clearResults": case "query.clearAll":
                 Core.Call("command", ("id", id));
                 break;
             case "file.open": ChooseFile(); break;
+            case "file.newDatabaseFile": NewDatabaseFile(); break;
+            case "file.saveAs": case "file.save":
+                // (As on the Mac: Save Database… is for a database that has no file; one that has is saved as it goes.)
+                if (id == "file.save" && !Core.Call("state").Part("files")!.Value.Flag("isScratch")) break;
+                SaveDatabaseAs();
+                break;
+            case "file.reopenWindow": Core.Call("reopenWindow"); break;
+            case "file.reopenSession": Core.Call("reopenSession"); break;
             case "file.attach": sidebarPane.Attach(Core.Call("sidebarAction", ("id", "attach"))); break;
             case "file.closeTab": if (mode == "sql") Core.Call(summaryShown ? "summaryClose" : "closeTab"); break;
             case "file.closeWindow": CloseAsThePersonDoes(); break;
@@ -226,6 +257,7 @@ public sealed partial class MainWindow
             case "view.editor": SwitchTo("sql"); break;
             case "view.terminal": SwitchTo("terminal"); break;
             case "view.sidebar": Core.Call("sidebarToggle"); break;
+            case "view.columnExplorer": ToggleExplorer(); break;
             case "view.bigger": case "view.smaller": case "view.defaultSize":
                 var size = Core.Call("state").Part("editor")!.Value.Number("fontSize");
                 editor.SetFontSize(id == "view.bigger" ? size + 1 : id == "view.smaller" ? size - 1 : 0);
@@ -384,34 +416,7 @@ public sealed partial class MainWindow
 
     // MARK: closing
 
-    /// <summary>True: the person is being asked whether to close while DuckDB runs in the terminal; the window stays until the answer.</summary>
-    private bool AsksBeforeClosing()
-    {
-        if (closeAnswered) return false;
-        if (askingToClose) return true;
-        var question = Core.Call("closeQuestion");
-        if (question.Text("title").Length == 0) return false;
-        askingToClose = true;
-        AskToClose(question);
-        return true;
-    }
-
-    private async void AskToClose(JsonElement question)
-    {
-        var again = new CheckBox { Content = question.Text("doNotAsk") };
-        Ui.Name(again, "Close.DoNotAsk", question.Text("doNotAsk"));
-        var panel = new StackPanel { Spacing = 12 };
-        panel.Children.Add(new TextBlock { Text = question.Text("text"), TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(again);
-        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Ui.Theme, Title = question.Text("title"), Content = panel, PrimaryButtonText = question.Text("confirm"), CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
-        var goes = false;
-        try { goes = await dialog.ShowAsync() == ContentDialogResult.Primary; } catch (Exception) { }
-        askingToClose = false;
-        Core.Call("closeAnswered", ("goAhead", goes), ("doNotAskAgain", again.IsChecked == true));
-        if (!goes) return;
-        closeAnswered = true;
-        CloseAsThePersonDoes();
-    }
+    // (The questions before the window closes are in MainWindow.Files.cs.)
 }
 
 /// <summary>A page that is shown over the mode's view.</summary>
