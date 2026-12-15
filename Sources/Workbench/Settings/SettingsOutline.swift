@@ -18,7 +18,7 @@ public enum WindowsFeature: String, CaseIterable, Sendable {
     case updates
 
     /// What the window for Windows has today. The core and the tests of the help's pages for Windows go by it.
-    public static let present: Set<WindowsFeature> = [.updates]
+    public static let present: Set<WindowsFeature> = [.livePreview, .editorHelp, .updates]
 }
 
 /// Where the app runs.
@@ -188,7 +188,7 @@ public struct SettingsOutline {
                     control: .choice(RemotePreviewMode.allCases.map { Choice(title: Self.title($0), value: $0.rawValue) }), value: workbench.remotePreviews.rawValue,
                     isEnabled: live, availability: .windowsWith(.livePreview)),
                 Row(key: WorkbenchSettings.Key.showPreviewMarkers, label: nil, title: "Show preview markers in the editor", control: .toggle, value: Self.flag(workbench.showPreviewMarkers),
-                    availability: .windowsWith(.livePreview)),
+                    availability: .macOnly("The markers in the editor's margin that choose which part of a statement is previewed are not built on Windows yet.")),
                 Row(key: WorkbenchSettings.Key.autoFormat, label: "Format SQL:", title: "Format SQL",
                     control: .choice(AutoFormatMode.allCases.map { Choice(title: Self.title($0, platform: platform), value: $0.rawValue) }), value: workbench.autoFormat.rawValue),
                 Row(key: WorkbenchSettings.Key.keywordCase, label: nil, title: "Keywords:",

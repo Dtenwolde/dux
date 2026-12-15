@@ -48,6 +48,24 @@ extension CoreTests {
         #expect((menu["checked"] as? [String])?.contains("view.editor") == true)
         #expect((menu["titles"] as? [String: String])?["file.newTab"] == "New Query Tab" && (menu["titles"] as? [String: String])?["duckdb.version"] == "DuckDB " + (core.engine.libraryVersion.hasPrefix("v") ? String(core.engine.libraryVersion.dropFirst()) : core.engine.libraryVersion))
         #expect((menu["disabled"] as? [String])?.contains("query.run") == false)
+        // Live Preview is the editor's own switch: the menu's command, the editor's state, the line of Settings.
+        func ticked() -> Bool { (core.call(["cmd": "menu"])["checked"] as? [String])?.contains("query.livePreview") == true }
+        func live() -> Bool { (core.state()["editor"] as? [String: Any])?["livePreview"] as? Bool == true }
+        func line() -> String? {
+            let panes = core.call(["cmd": "settings"])["panes"] as? [[String: Any]] ?? []
+            let rows = panes.flatMap { $0["rows"] as? [[String: Any]] ?? [] }
+            return rows.first { $0["key"] as? String == WorkbenchSettings.Key.livePreview }?["value"] as? String
+        }
+        let was = live()
+        #expect(ticked() == was && line() == (was ? "true" : "false"))
+        #expect(core.call(["cmd": "command", "id": "query.livePreview"])["done"] as? Bool == true)
+        #expect(live() == !was && ticked() == !was && line() == (was ? "false" : "true"))
+        _ = core.call(["cmd": "editorSet", "livePreview": was])
+        #expect(live() == was && ticked() == was)
+        #expect(core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.livePreview, "value": was ? "false" : "true"])["done"] as? Bool == true)
+        #expect(live() == !was && ticked() == !was)
+        _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.livePreview, "value": was ? "true" : "false"])
+        #expect((menu["disabled"] as? [String])?.contains("query.rename") == false && (menu["disabled"] as? [String])?.contains("query.livePreview") == false)
         // A new tab, the next tab, a name for it, and closing it brings "Reopen Closed Query Tab".
         let before = (core.state()["tabs"] as? [[String: Any]])?.count ?? 0
         #expect(core.call(["cmd": "command", "id": "file.newTab"])["done"] as? Bool == true)

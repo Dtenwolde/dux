@@ -10,6 +10,14 @@ With a conversation in front, {{key:File > New Tab}} is {{ui:New Conversation}};
 
 | Keys | What they do |
 |---|---|
+| Ctrl+Space | Open or close the completion list |
+| Up, Down | Move in the completion list |
+| Tab or Return | Take the chosen completion |
+| Esc | Close the completion list, a card with documentation, or the find bar |
+| Shift+F1 | What the name under the cursor is (F1 alone opens this help) |
+| Shift+Alt+Down, Shift+Alt+Up | The next or the previous signature of a function |
+| Shift+Alt+Right, Shift+Alt+Left | Select more by the statement's structure, or less again |
+| Ctrl+Shift+\ | Go to the bracket's partner |
 | Ctrl+/ | Make the line a comment, or the comment a line again |
 | Alt+Down, Alt+Up | Go to the next or the previous statement |
 | Tab, Shift+Tab | Move the selected lines in or out |

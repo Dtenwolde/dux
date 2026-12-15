@@ -61,11 +61,10 @@ public enum AppCommands {
     private static let plain = AppCommand.Windows.menu(keys: [], listens: false)
 
     private static let session = "Windows and their tabs are not kept between launches on Windows yet."
-    private static let editor = "Comes with the editor's completion and documentation."
-
     /// The keys the SQL editor has for itself on Windows. No command of the menu may take one of them for something else.
     public static let editorKeys = ["Ctrl+Enter", "F5", "Ctrl+Shift+Enter", "Ctrl+Shift+F", "Shift+Alt+F", "Ctrl+/", "Alt+Up", "Alt+Down", "Ctrl+B",
-                                    "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F6", "Ctrl+F", "Ctrl+H", "F3", "Shift+F3", "Tab", "Shift+Tab", "Esc", "Ctrl+Break", "Ctrl+Space"]
+                                    "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F6", "Ctrl+F", "Ctrl+H", "F3", "Shift+F3", "Tab", "Shift+Tab", "Esc", "Ctrl+Break", "Ctrl+Space",
+                                    "Shift+F1", "F2", "F12", "Alt+Enter", "Ctrl+.", "Ctrl+Shift+\\", "Shift+Alt+Right", "Shift+Alt+Left", "Shift+Alt+Down", "Shift+Alt+Up"]
 
     public static let all: [AppCommand] = {
         let app = AppIdentity.name
@@ -113,8 +112,8 @@ public enum AppCommands {
             AppCommand("query.run", ["Query", "Run"], "⌘↩", own("Ctrl+Enter", "F5")),
             AppCommand("query.runAll", ["Query", "Run All"], "⇧⌘↩", own("Ctrl+Shift+Enter")),
             AppCommand("query.cancel", ["Query", "Cancel"], "⌘.", own("Esc", "Ctrl+Break")),
-            AppCommand("query.livePreview", ["Query", "Live Preview"], "⇧⌘L", .notYet("Comes with the editor's live preview (Ctrl+Shift+L is kept for it).")),
-            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", .notYet("Keeps the live preview's result: it comes with the editor's live preview. The result of every run is kept as it is.")),
+            AppCommand("query.livePreview", ["Query", "Live Preview"], "⇧⌘L", keys("Ctrl+Shift+L")),
+            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", .notYet("Keeping the result of a live preview is not in the window for Windows yet. The result of every run is kept as it is.")),
             AppCommand("query.older", ["Query", "Show Older Result"], "⌥⌘←", keys("Alt+Left"), group: true),
             AppCommand("query.newer", ["Query", "Show Newer Result"], "⌥⌘→", keys("Alt+Right")),
             AppCommand("query.latest", ["Query", "Show Latest Result"], "⌥⌘↑", keys("Alt+Home")),
@@ -123,9 +122,9 @@ public enum AppCommands {
             AppCommand("query.format", ["Query", "Format SQL"], "⌥⌘L", own("Ctrl+Shift+F"), group: true),
             AppCommand("query.formatAll", ["Query", "Format All SQL"], "⌥⇧⌘L", own("Shift+Alt+F")),
             AppCommand("query.selectStatement", ["Query", "Select Statement"], nil, plain),
-            AppCommand("query.rename", ["Query", "Rename…"], nil, .notYet(editor)),
-            AppCommand("query.definition", ["Query", "Go to Definition"], "⌃⌘J", .notYet(editor)),
-            AppCommand("query.applyFix", ["Query", "Apply Fix"], "⌥↩", .notYet(editor)),
+            AppCommand("query.rename", ["Query", "Rename…"], nil, own("F2")),
+            AppCommand("query.definition", ["Query", "Go to Definition"], "⌃⌘J", own("F12")),
+            AppCommand("query.applyFix", ["Query", "Apply Fix"], "⌥↩", own("Alt+Enter", "Ctrl+.")),
             AppCommand("query.renameTab", ["Query", "Rename Query Tab…"], nil, plain, group: true),
             AppCommand("query.nextTab", ["Query", "Show Next Query Tab"], "⌃⇥", keys("Ctrl+Tab")),
             AppCommand("query.previousTab", ["Query", "Show Previous Query Tab"], "⌃⇧⇥", keys("Ctrl+Shift+Tab")),

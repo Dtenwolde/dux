@@ -84,7 +84,7 @@ internal sealed class TurnView : StackPanel
             button.Margin = new Thickness(-4, -2, 0, 0);
             Children.Add(button);
         }
-        if (turn.Text("pending") is { Length: > 0 } pending) Children.Add(Ui.CodeBox(pending));
+        if (turn.Text("pending") is { Length: > 0 } pending) Children.Add(Ui.CodeBox(pending, sql: true));
         var steps = turn.Part("steps")!.Value;
         if (steps.GetArrayLength() > 0 || turn.Part("attempts") != null)
         {
@@ -172,7 +172,7 @@ internal sealed class TurnView : StackPanel
             if (failure.Text("sql") is { Length: > 0 } sql)
             {
                 Children.Add(new TextBlock { Text = failure.Text("said"), Foreground = Ui.Secondary, TextWrapping = TextWrapping.Wrap });
-                Children.Add(Ui.CodeBox(sql));
+                Children.Add(Ui.CodeBox(sql, sql: true));
                 var open = Ui.Small("Open in SQL Editor", "\uE70F", "Ask.Failure.Open." + Ordinal, () => Core.Call("askOpenInEditor", ("sql", sql)));
                 open.HorizontalAlignment = HorizontalAlignment.Left;
                 Children.Add(open);
@@ -220,7 +220,7 @@ internal sealed class TurnView : StackPanel
         }
         lines.Children.Add(head);
         // Long statements wrap; a very long one is cut after a dozen lines (the whole of it is with the answer's result, or in the editor).
-        if (step.Text("sql") is { Length: > 0 } sql) lines.Children.Add(Ui.CodeBox(sql, 12, 12, "Ask.Step.Sql." + Ordinal + "." + number));
+        if (step.Text("sql") is { Length: > 0 } sql) lines.Children.Add(Ui.CodeBox(sql, 12, 12, "Ask.Step.Sql." + Ordinal + "." + number, sql: true));
         if (step.Text("error") is { Length: > 0 } error)
             lines.Children.Add(new TextBlock { Text = error, Style = Ui.Style("CaptionTextBlockStyle"), Foreground = Ui.Brush("SystemFillColorCriticalBrush"), TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis, IsTextSelectionEnabled = true });
         if (rows.Length > 0 && step.Flag("rowsOpen"))
@@ -282,7 +282,7 @@ internal sealed class TurnView : StackPanel
                 }
                 return list;
             case "code":
-                return Ui.CodeBox(piece.Text("text"));
+                return Ui.CodeBox(piece.Text("text"), sql: piece.Flag("sql"));
             case "table":
                 return Table(piece);
             default:
@@ -324,7 +324,7 @@ internal sealed class TurnView : StackPanel
         var id = proposal.Text("id");
         var panel = new StackPanel { Spacing = 8 };
         if (proposal.Text("reason") is { Length: > 0 } reason) panel.Children.Add(new TextBlock { Text = reason, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-        panel.Children.Add(Ui.CodeBox(proposal.Text("sql"), 13, 0, "Ask.Proposal.Sql." + Ordinal + "." + number));
+        panel.Children.Add(Ui.CodeBox(proposal.Text("sql"), 13, 0, "Ask.Proposal.Sql." + Ordinal + "." + number, sql: true));
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (proposal.Text("run") is { Length: > 0 } run)
         {
@@ -425,7 +425,7 @@ internal sealed class DataView : StackPanel
         Grid.SetColumn(open, 3);
         head.Children.Add(open);
         sqlRow.Children.Add(head);
-        if (showsSql) sqlRow.Children.Add(Ui.CodeBox(sql, 13, 0, "Ask.Sql.Text." + place));
+        if (showsSql) sqlRow.Children.Add(Ui.CodeBox(sql, 13, 0, "Ask.Sql.Text." + place, sql: true));
 
         // The rows, in the window's grid: as high as they are, to a limit.
         var showsGrid = block.Flag("grid") && result != null;

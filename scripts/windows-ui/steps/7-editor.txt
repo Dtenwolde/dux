@@ -12,8 +12,8 @@ key Enter
 type select city, upper(country) as land, population from towns where population > 400000 order by population desc;
 wait Sql.Editor 5 (?s)^CREATE TABLE towns AS\r\s*SELECT \*\r\s*FROM '.*cities.csv';\rSELECT city, upper\(country\) AS land, population\rFROM towns\rWHERE population > 400000\rORDER BY population DESC;$
 wait Sql.EditorPaint 5 keyword 1\d string 1 number 1 comment 0 function 1 theme light
-# Nothing was run yet: the statement that makes a table has a hollow mark.
-wait Sql.RunMarks 5 ^1:not run$
+# Nothing was run yet: the statement that makes a table has a hollow mark, and the query below needs it.
+wait Sql.RunMarks 5 ^1:needed$
 # Ctrl+Enter runs the statement the cursor is in: the query, whose table is not there yet.
 key Ctrl+Enter
 wait Sql.Error 20 Catalog Error

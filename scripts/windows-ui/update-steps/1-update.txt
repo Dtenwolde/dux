@@ -37,6 +37,9 @@ clickat PrimaryButton
 gone 60
 attach 240
 size 780 560
+# (The new copy's window is there before its editor is: the scene waits for the editor, as at its own start.)
+mode SQL
+wait Sql.Editor 30 .*
 clickat App.More
 clickat Menu.DUX
 wait Update.Version 10 \(build {new}\)$

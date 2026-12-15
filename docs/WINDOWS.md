@@ -123,6 +123,43 @@ rules on the same code (`SyntaxSnapshot`, `SyntaxColoring`, `EditorCommands`, `E
 change to make, which it makes through the box's selection so that Undo takes it back as one step. The colours
 are `EditorPalette` (the Mac's palette; a test holds the two together).
 
+Beside every session the core keeps an `EditorAssistant` (`Sources/Workbench/Editor/EditorAssistant.swift`): what
+stands beside the text. It has the Mac editor's `CompletionController`, `LiveQueryController`, `FunctionLookup`
+and `NameLookup`, and the rules the Mac's view controller has around them, so the window only draws
+(`Windows/DUX/EditorPopups.cs`) and passes keys on:
+
+- **Suggestions.** The list comes while a word is typed (tables, columns after a dot, functions, keywords, the
+  files of a folder inside a quoted path), ranked as on the Mac. It stands under the word, follows the text, and is
+  a list with items to UI Automation; the row that is chosen is also announced. Up, Down, Page Up and Page Down
+  move in it, Tab takes the row, Enter takes it once the person has looked at the list (moved in it or typed on),
+  Esc dismisses it, Ctrl+Space calls it and sends it away. A dot, a comma, a space or an opening bracket takes
+  the row that was chosen with the arrows first. A click takes a row.
+- **Signatures.** Inside the brackets of a call, a card shows the function's signature with the argument that
+  is being written in bold (and said in words in its accessible name). It stands above the line that is being
+  typed with the line before it left free, so that both can be read; under the line where there is no room above. Shift+Alt+Down and
+  Shift+Alt+Up go through the function's other signatures. Esc sends it away.
+- **What a name is.** The pointer at rest on a function, a table or a column, or Shift+F1 with the cursor in it,
+  shows the same card with what the name is. (F1 alone is DUX Help everywhere in the window, as ⌘? is on the
+  Mac, where the editor's own key is the help's key with one more held, ⌃⌘?.)
+- **Live preview.** A query is run while it is written (as the Mac does it: limited, never a statement that
+  changes something) and its rows are in the result pane; the status line says "Preview". The status line is at
+  the foot of the view, as wide as the window: it takes a second line in a narrow window before anything is cut.
+  For a statement that is not previewed it says why, and while the rows of an earlier preview are still there
+  they are dimmed and the line says that they are those of the last preview. What DuckDB says is
+  wrong is marked where it is while typing, with the fix when DuckDB proposes one. A query on a table that a
+  statement further up would make is not an error: that statement gets a mark in the margin ("needed"), the status
+  line says what the query depends on, and a button runs the statements above. The Live button in the row at the
+  top turns it off and on; Query > Live Preview (Ctrl+Shift+L) and the line "Preview queries while typing" of
+  Settings are the same switch, and the rows and the time of a preview and whether remote files are previewed
+  are the lines under it.
+- **The cursor's ways.** See the keys below. Files dragged into the text write what the Mac writes (`FROM
+  'path'` in an empty statement, the quoted path elsewhere); a table or a column dragged out of the sidebar
+  writes its name.
+
+Nothing of this is on the path of a keystroke: the list and the preview are asked for after the letter is on
+screen, their answers come as an event (`editor`) and through the state, and the state carries the tab's text
+only when the window does not have it (`textHave`, `textId`).
+
 | Keys | What they do |
 | --- | --- |
 | Ctrl+Enter, F5 | Run the statement the cursor is in, or every statement the selection touches |
@@ -135,6 +172,14 @@ are `EditorPalette` (the Mac's palette; a test holds the two together).
 | Alt+Down, Alt+Up | Go to the next or the previous statement |
 | Ctrl+F, Ctrl+H, F3, Shift+F3 | Find, replace, the next and the previous place |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Larger, smaller, the usual size of the letters |
+| Ctrl+Space | The list of suggestions, or away with it |
+| Alt+Enter, Ctrl+. | Apply the fix of the error the cursor is in |
+| Shift+F1 | What the name under the cursor is |
+| F2 | Rename the alias, the CTE or the column alias under the cursor, everywhere in its statement |
+| F12 | Go to where the name under the cursor is defined in the statement |
+| Ctrl+Shift+\ | Go to the bracket's partner |
+| Shift+Alt+Right, Shift+Alt+Left | Select more by the statement's structure, and less again |
+| Shift+Alt+Down, Shift+Alt+Up | The next and the previous signature of a function |
 
 No key is Ctrl+Alt with a letter: that is AltGr, which types characters on many keyboards. The Format button's
 menu has when the editor formats by itself (while typing, as on the Mac, unless chosen otherwise).
@@ -181,15 +226,18 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | Ctrl+Shift+W (and Alt+F4) | Close Window | ⇧⌘W |
 | Ctrl+Z, Ctrl+Y | Undo, Redo | ⌘Z, ⇧⌘Z |
 | Ctrl+Tab, Ctrl+Shift+Tab | Show Next, Previous Query Tab | ⌃⇥, ⌃⇧⇥ |
+| Ctrl+Shift+L | Live Preview | ⇧⌘L |
+| F2, F12, Alt+Enter or Ctrl+. | Rename…, Go to Definition, Apply Fix (the editor's keys) | none, ⌃⌘J, ⌥↩ |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Ask, SQL, Terminal | ⌘1 (Editor), ⌘2 (Terminal) |
 | Ctrl+I | Show or Hide Column Explorer | ⌘I |
 | F11 | Full Screen | the system's ⌃⌘F |
 
 The editor's keys are in the table of the section above; the menu names them and does not listen for them a
 second time. `AppCommands.keyProblems()` (a test wants it empty) finds a key that is there twice, a key of the
-editor's taken for something else, and Ctrl+Alt with a letter. Ctrl+Shift+L and Ctrl+Shift+E are kept free for
-the live preview and the window of extensions. In the terminal the keys go to the client, except the modes'
-keys, F1, F10 and F11.
+editor's taken for something else, and Ctrl+Alt with a letter; `AppCommands.editorKeys` is the list of the
+editor's keys it goes by. F1 is the help's and not the editor's: the editor asks what a name is with Shift+F1.
+Ctrl+Shift+E is kept free for the window of extensions. In the terminal the keys go to the client, except the
+modes' keys, F1, F10 and F11.
 
 Settings and the help are pages over the mode's view (`PageHost` in `MainWindow.xaml`; `SettingsPage.cs`,
 `HelpPage.cs`), with a way back at the top left, Esc and Alt+Left. About and the list of models from the menu are
@@ -216,7 +264,8 @@ dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in
 What of the Mac's window this one has, where a setting or a command depends on it, is said in one place,
 `WindowsFeature.present` in `Sources/Workbench/Settings/SettingsOutline.swift` (`livePreview`, `editorHelp`,
 `updates`): naming a feature there brings its lines of Settings and its commands of the menu, in the Mac's places
-and words. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
+and words. All three are there. The editor's lines of Settings are written to the preferences the editor reads
+(`Editing` in the core), and the core brings the tab's editor in step when one changes. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
 when the menu opens they are put into the DUX menu, where the list of commands has `app.updates` (DUX > Check
 for Updates…, the switch, and this copy's version). The line of Settings "Check for updates automatically" is
 the same switch, read and written through the updater's own `UpdateSettings`, not through the preferences.
@@ -228,8 +277,23 @@ Things that were learned the hard way:
 - Use the system's brushes and styles (`ThemeResource`), so that light, dark and high contrast follow the system.
   A brush looked up in code (`Application.Current.Resources[...]`) is the theme's of that moment and stays so
   when the theme changes: name it in markup instead (a style or a template made with `XamlReader`).
+- A program for the console that the app starts beside itself (the model's helper, the system's `tar`) must be
+  started with `CREATE_NO_WINDOW`: the app has no console, and Windows gives such a child one of its own, which
+  is a window on the person's screen for as long as the child runs. Foundation's `Process` cannot say so;
+  `WindowlessProcess` (Sources/Assistant) starts these, and .NET's `ProcessStartInfo.CreateNoWindow` does it for
+  what the window starts. The scenes play the model's answers from a file and start no helper, which is how
+  this was missed: the scene with the model (5, `-Ask`) now fails when a window or a console comes up with the
+  helper, ends the app outright and fails when the helper is still there afterwards.
 - A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
-- `DUX_LOG=<file>` also gets `<file>.window`: what the window says when something in it fails.
+  The same goes for every other job that starts in that desktop session while a scene runs, a build as much as a
+  scene: its console is in front for about half a second, and the keys that are struck meanwhile go to it. That
+  is what a character missing from a typed text was (one `n` of a word, once in some eighty typings); start such
+  jobs without a window (`conhost.exe --headless cmd.exe /c ...`). `drive.ps1` says in a `note:` line whose
+  window was in front when it sees one there.
+- `DUX_LOG=<file>` also gets `<file>.window`: what the window says when something in it fails, and
+  `<file>.edits`: a line for every key and character the editor's text box was given, every change of its text
+  with what the core was told, every change the editor made itself, and when the window or the box lost the
+  keyboard. When a typed text is not what was typed, the lines say whether the character arrived.
 - Commands belong where they cannot be pushed out of sight at a small window size: in the row at the top.
 - An element can be the child of one panel only. Make a new one for a view that is made anew; adding the old one
   again ends the app ("No installed components were detected").
@@ -254,6 +318,16 @@ Things that were learned the hard way:
   `ActualTheme` fixes it: it then stays light when the system goes dark.
 - Foundation on Windows writes the preferences when it is told to (`synchronize`), not when the program ends:
   the core does so whenever the state changed.
+- What must happen in the place of a typed character (the chosen suggestion taken by a comma, a closing bracket
+  typed over its partner) is done by the core when the character has arrived (`edit`), as a change after it.
+  `BeforeTextChanging` cannot be used for it: by then the box has moved its cursor past the character already,
+  for a key of the keyboard as for one that is injected as a character (the scenes' `type`), and what is worked
+  out from the cursor there is worked out for the wrong place.
+- A popup that is a child of the editor's own grid is in the window's picture (`PrintWindow`) and in its
+  automation tree; a `Flyout` is a window of its own and in neither.
+- Rows made in code keep the brushes they were made with: when the theme changes, make them again. A
+  `StaticResource` in a control's own resources is the theme's of the moment it was loaded; put it in
+  `ThemeDictionaries`.
 - A button's access key (Alt+F) also answers to Shift+Alt+F. A key of the editor with Alt in it must not share
   its letter with an access key.
 
@@ -478,11 +552,14 @@ once by hand on `main` and look at the signed installers it keeps.
 
 ## What the window does not show yet
 
-The Mac's window is ahead in places. In the editor: completion, signatures, documentation on hover, Apply Fix,
-Rename, Go to Definition and the live preview are not there yet (their logic is in `Workbench`). In Ask: the
+The Mac's window is ahead in places. In the editor: the markers in the margin that choose which part of a
+statement is previewed (a CTE, a subquery) and the bar that says which part it is; Go to Definition goes to a
+name's definition inside the statement, not to a table in the sidebar; and with "Preview remote files while
+typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
+and can allow it for the window. In Ask: the
 Column Explorer of a result ("Columns"), the recent files on the start page, sources that open the
-documentation, renaming and reordering conversations, colours in the statements. In the sidebar: dragging a name into the editor, and
-the summary's distribution of a column's values.
+documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
+distribution of a column's values.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for): New
 Database File…, Save Database… and Save Database As…, Reopen Closed Window, Reopen Windows from Last Session,
 Use Selection for Find, Keep Result (which keeps a live preview's result), Clear (the terminal's screen), and
@@ -513,10 +590,20 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
   the pointer is moved and pressed and keys are struck as the system sees a mouse and a keyboard do it. Use it
   for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
   may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
+  `typefast` and `typekeys` hand a whole text to the system in one piece, as characters and as keys of the
+  keyboard: it arrives as fast as the app takes it, and `squeezed` then looks for every character of it.
 
-Scenes 20 to 27 are Settings, the menu and its keys, the help, About and the list of models. They keep their
-settings under a name of their own (`DUX_SETTINGS`) and put them back; the models they download are small files
-from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
+Every scene has a number of its own (`-Only` goes by it): 1 to 4 and 6 to 9 are the window, files, the terminal
+and the editor's text; 10 to 15 Ask and the sidebar; 16 to 19 what stands beside the editor's text (suggestions,
+signatures and cards, the live preview, the cursor's ways); 20 to 27 Settings, the menu and its keys, the help,
+About and the list of models; 28 a name dragged out of the sidebar; 29 a copy that does not update itself; 30 to
+36 the result (nested values, the selection and what is copied, a hundred thousand rows, the Column Explorer, the
+Execution side, the earlier results, geometries and their maps); 37 statements typed faster than anybody types; 38
+the status line; 39 a new window, and the sidebar that comes with its first table; 5 is the one with the model
+(`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
+among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
+(as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
+are small files from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
 
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
 `ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a

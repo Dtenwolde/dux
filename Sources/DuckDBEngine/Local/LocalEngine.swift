@@ -91,13 +91,36 @@ public final class LocalEngine: Engine, @unchecked Sendable {
     }
 
     /// Every instance that is open, with or without a file.
-    private var everyInstance: [WeakInstance] = []
+    private var everyInstance: [ObjectIdentifier: WeakInstance] = [:]
+    /// An instance is going (its `deinit`): it leaves the list itself. Nobody looks through the list for the ones
+    /// that are gone: looking at a weak reference holds the instance for that moment, and an instance that its
+    /// owner let go of in that moment would be taken down by whoever looked, with this lock held.
+    func forgetInstance(_ id: ObjectIdentifier) { lock.withLock { everyInstance[id] = nil } }
     func openInstances() -> [LocalInstance] {
-        lock.withLock {
-            everyInstance.removeAll { $0.instance == nil }
-            return everyInstance.compactMap { $0.instance }
-        }
+        looking { seen in everyInstance.values.compactMap { look($0, &seen) } }
     }
+
+    /// Runs `body` with the lock held. An instance that `body` looks at (`look`) is held until the lock is free
+    /// again: its owner may let go of it in that moment, and then whoever looked is the one who takes it down.
+    /// An instance that goes takes this lock (`forgetInstance`), so it must not go while the lock is held.
+    private func looking<T>(_ body: (inout [LocalInstance]) throws -> T) rethrows -> T {
+        var seen: [LocalInstance] = []
+        lock.lock()
+        defer {
+            lock.unlock()
+            withExtendedLifetime(seen) {}
+        }
+        return try body(&seen)
+    }
+    /// The instance behind a weak reference, held in `seen` (with the lock held, inside `looking`).
+    private func look(_ reference: WeakInstance?, _ seen: inout [LocalInstance]) -> LocalInstance? {
+        guard let instance = reference?.instance else { return nil }
+        seen.append(instance)
+        whileLooking?()
+        return instance
+    }
+    /// For the tests: called while an instance is held because somebody looked at it.
+    var whileLooking: (() -> Void)?
 
     public func shutdown() async {
         // An instance that is being opened this moment is closed as well: it is waited for
@@ -161,8 +184,7 @@ public final class LocalEngine: Engine, @unchecked Sendable {
 
     /// The names of the databases of the instances that are open, lower case.
     func openDatabaseNames() -> Set<String> {
-        let open = lock.withLock { instances.values.compactMap { $0.instance } }
-        return Set(open.map { $0.databaseName.lowercased() })
+        looking { seen in Set(instances.values.compactMap { look($0, &seen) }.map { $0.databaseName.lowercased() }) }
     }
     /// Not a word of SQL that would have to be quoted to be a name.
     func localSyntaxIsPlainName(_ name: String) -> Bool {
@@ -171,8 +193,8 @@ public final class LocalEngine: Engine, @unchecked Sendable {
     }
 
     public func openInstance(at file: URL) -> Instance? {
-        lock.lock(); defer { lock.unlock() }
-        return holders(of: LocalEngine.key(file)).first
+        let path = LocalEngine.key(file)
+        return looking { seen in holders(of: path, &seen).first }
     }
 
     /// Which file a path is on its volume, whatever it is called: a file has one of these and may have several
@@ -188,12 +210,12 @@ public final class LocalEngine: Engine, @unchecked Sendable {
     }
 
     /// The instances that have the file, as their own database or attached: under this path, or under another
-    /// name of the same file. (With the lock held.)
-    private func holders(of path: String) -> [LocalInstance] {
-        var found = [instances[path]?.instance, attached[path]?.instance].compactMap { $0 }
+    /// name of the same file. (With the lock held, inside `looking`.)
+    private func holders(of path: String, _ seen: inout [LocalInstance]) -> [LocalInstance] {
+        var found = [look(instances[path], &seen), look(attached[path], &seen)].compactMap { $0 }
         guard found.isEmpty, let identity = LocalEngine.identity(of: path) else { return found }
-        for (other, holder) in instances where other != path { if let instance = holder.instance, LocalEngine.identity(of: other) == identity { found.append(instance) } }
-        for (other, holder) in attached where other != path { if let instance = holder.instance, LocalEngine.identity(of: other) == identity { found.append(instance) } }
+        for (other, holder) in instances where other != path { if let instance = look(holder, &seen), LocalEngine.identity(of: other) == identity { found.append(instance) } }
+        for (other, holder) in attached where other != path { if let instance = look(holder, &seen), LocalEngine.identity(of: other) == identity { found.append(instance) } }
         return found
     }
 
@@ -203,13 +225,11 @@ public final class LocalEngine: Engine, @unchecked Sendable {
     private var attached: [String: WeakInstance] = [:]
     /// The instance other than `asker` that has the file, as its own database or attached.
     func holder(of path: String, otherThan asker: LocalInstance?) -> LocalInstance? {
-        lock.withLock {
-            holders(of: path).first { $0 !== asker }
-        }
+        looking { seen in holders(of: path, &seen).first { $0 !== asker } }
     }
     func setAttached(_ paths: Set<String>, of instance: LocalInstance) {
-        lock.withLock {
-            attached = attached.filter { $0.value.instance != nil && $0.value.instance !== instance }
+        looking { seen in
+            attached = attached.filter { entry in look(entry.value, &seen).map { $0 !== instance } ?? false }
             for path in paths where attached[path] == nil { attached[path] = WeakInstance(instance: instance) }
         }
     }
@@ -220,8 +240,8 @@ public final class LocalEngine: Engine, @unchecked Sendable {
             let path = LocalEngine.key(file)
             key = path
             // The place is taken before the file is opened, so that two opens at once cannot both win.
-            let taken: Bool = lock.withLock {
-                if !holders(of: path).isEmpty || reserved.contains(path) { return true }
+            let taken: Bool = looking { seen in
+                if !holders(of: path, &seen).isEmpty || reserved.contains(path) { return true }
                 // (One that is being opened this moment under another name of the file.)
                 if let identity = LocalEngine.identity(of: path), reserved.contains(where: { LocalEngine.identity(of: $0) == identity }) { return true }
                 reserved.insert(path)
@@ -233,22 +253,40 @@ public final class LocalEngine: Engine, @unchecked Sendable {
         defer { lock.withLock { opening -= 1; if let key { _ = reserved.remove(key) } } }
         let configuration = self.configuration
         let syntax = localSyntax
-        let instance: LocalInstance = try await withCheckedThrowingContinuation { continuation in
+        // The thread that opens the instance puts it into `made` and only then says that it is done: it has no
+        // reference of its own left when the caller goes on. (Handed over through the continuation, the instance
+        // was still held by that thread for the moment after it had woken the caller, and a caller that let go of
+        // the instance at once found it alive: "the instance was let go of" was then not true yet.)
+        let made = Opened()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 // Known to the exit handler from the moment it exists: the handler waits for an
                 // opening that is under way, and then finds the instance among the ones to halt.
-                continuation.resume(with: Result { try ExitGuard.shared.during {
+                made.put(Result { try ExitGuard.shared.during {
                     let instance = try LocalInstance(engine: self, location: location, path: key, options: options, configuration: configuration, syntax: syntax)
                     ExitGuard.shared.watch(instance)
                     return instance
                 } })
+                continuation.resume()
             }
         }
+        let instance = try made.take()
         lock.withLock {
             if let key { instances[key] = WeakInstance(instance: instance) }
-            everyInstance.append(WeakInstance(instance: instance))
+            everyInstance[ObjectIdentifier(instance)] = WeakInstance(instance: instance)
         }
         return instance
+    }
+    /// What an opening made, from the thread that made it to the caller of `open`.
+    private final class Opened: @unchecked Sendable {
+        private let lock = NSLock()
+        private var result: Result<LocalInstance, Error>?
+        func put(_ result: Result<LocalInstance, Error>) { lock.withLock { self.result = result } }
+        func take() throws -> LocalInstance {
+            let result: Result<LocalInstance, Error>? = lock.withLock { defer { self.result = nil }; return self.result }
+            guard let result else { throw EngineError.closed }
+            return try result.get()
+        }
     }
     private var reserved: Set<String> = []
     /// Calls of `open` that have not returned yet: `shutdown` waits for them.
@@ -272,8 +310,10 @@ public final class LocalEngine: Engine, @unchecked Sendable {
     }
 
     func forget(path: String, instance: LocalInstance) {
-        lock.lock(); defer { lock.unlock() }
-        if instances[path]?.instance === instance || instances[path]?.instance == nil { instances[path] = nil }
+        looking { seen in
+            let known = look(instances[path], &seen)
+            if known === instance || known == nil { instances[path] = nil }
+        }
     }
 }
 
@@ -830,6 +870,8 @@ final class LocalInstance: Instance, @unchecked Sendable {
     }
 
     deinit {
+        ExitGuard.shared.forget(ObjectIdentifier(self))
+        engine?.forgetInstance(ObjectIdentifier(self))
         // Not closed by its owner: release what can be released without waiting. (Not while
         // the process is leaving: the handler has halted the instance, and nothing is freed then.)
         if !closed, ExitGuard.shared.begin() {
@@ -1015,7 +1057,9 @@ final class LocalCatalog: Catalog, @unchecked Sendable {
 final class ExitGuard: @unchecked Sendable {
     static let shared = ExitGuard()
     private let lock = NSLock()
-    private var instances: [() -> LocalInstance?] = []
+    private var instances: [ObjectIdentifier: () -> LocalInstance?] = [:]
+    /// An instance is going (its `deinit`): it leaves the list itself (see `LocalEngine.forgetInstance`).
+    func forget(_ id: ObjectIdentifier) { lock.withLock { instances[id] = nil } }
     private var syntaxes: [() -> LocalSyntax?] = []
     private var uses = 0
 
@@ -1038,8 +1082,7 @@ final class ExitGuard: @unchecked Sendable {
     }
     func watch(_ instance: LocalInstance) {
         lock.withLock {
-            instances.removeAll { $0() == nil }
-            instances.append { [weak instance] in instance }
+            instances[ObjectIdentifier(instance)] = { [weak instance] in instance }
             install()
         }
         // Opened while the process was already leaving (the handler gave up waiting for it):
@@ -1145,7 +1188,7 @@ final class ExitGuard: @unchecked Sendable {
         let until = Date(timeIntervalSinceNow: seconds)
         while working > 0, gate.wait(until: until) {}
         gate.unlock()
-        let (open, parsers) = lock.withLock { (instances.compactMap { $0() }, syntaxes.compactMap { $0() }) }
+        let (open, parsers) = lock.withLock { (instances.values.compactMap { $0() }, syntaxes.compactMap { $0() }) }
         for instance in open { instance.closeForExit(deadline: deadline) }
         for syntax in parsers { syntax.holdForExit(deadline: deadline) }
     }

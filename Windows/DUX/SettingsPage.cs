@@ -135,6 +135,16 @@ internal sealed class SettingsPage : Grid, IPage
     {
         if (filling) return;
         Core.Call("settingSet", ("key", key), ("value", value));
+        // (A line may hang on another: the rows and the time of a preview rest while there is no preview.)
+        foreach (var pane in Core.Call("settings").Part("panes")!.Value.EnumerateArray())
+        {
+            foreach (var row in pane.Part("rows")!.Value.EnumerateArray())
+            {
+                var kind = row.Text("kind");
+                if (kind is "button" or "place" or "models") continue;
+                if (controls.TryGetValue(row.Text("key"), out var control) && control.IsEnabled != row.Flag("enabled")) control.IsEnabled = row.Flag("enabled");
+            }
+        }
     }
 
     private static Border Card(UIElement content) => new()

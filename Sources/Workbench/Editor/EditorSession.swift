@@ -40,6 +40,8 @@ public final class EditorSession {
     public struct RunMark: Equatable, Sendable {
         public var location: Int
         public var isDone: Bool
+        /// The statement that is previewed waits for this one: it has to be run first.
+        public var isNeeded = false
     }
 
     /// What to draw for a stretch of the text.
@@ -47,6 +49,8 @@ public final class EditorSession {
         public var runs: [ColorRun] = []
         public var marks: [RunMark] = []
         public var error: ErrorMark?
+        /// What the live preview says is wrong with the statement that is being written.
+        public var liveError: ErrorMark?
         /// The statement the cursor is in.
         public var statement: NSRange?
         /// The bracket at the cursor and its partner.
@@ -73,8 +77,20 @@ public final class EditorSession {
     private var kinds: [String: StatementKind] = [:]
     private var names: [String: [(range: UTF16Range, isName: Bool)]] = [:]
     public private(set) var error: ErrorMark?
+    /// The live preview's error (`showLiveError`); not drawn while `hidesLiveError` (the list of suggestions is
+    /// open: the word under the cursor is half typed).
+    public private(set) var liveError: ErrorMark?
+    public var hidesLiveError = false
+    /// The statements (by index) the previewed statement waits for: their marks say so.
+    public var neededStatements = Set<Int>()
+    /// What the last change of the text replaced: the new characters' range and how many were there before.
+    public private(set) var lastChange: (edited: NSRange, removed: Int)?
+    /// Counts the changes of the text.
+    public private(set) var generation = 0
+    /// The selections Expand Selection grew from, for Shrink Selection.
+    private var selectionSteps: [NSRange] = []
+    private var lastExpanded: NSRange?
 
-    private var generation = 0
     private var unfinishedWord: Int?
     private var leftAlone = Set<String>()
     private var lastAutomatic: (generation: Int, key: String)?
@@ -119,7 +135,9 @@ public final class EditorSession {
             let tokens = syntax.tokens(in: storage as String)
             snapshot = SyntaxSnapshot(source: storage, tokens: tokens, statements: SyntaxSnapshot.statements(of: tokens[...], in: storage, firstIndex: 0))
         }
-        moveError(edited: edited, removed: removed)
+        error = moved(error, edited: edited, removed: removed)
+        liveError = moved(liveError, edited: edited, removed: removed)
+        lastChange = (edited, removed)
         generation += 1
         if names.count > 400 { names.removeAll() }
         if kinds.count > 2_000 { kinds.removeAll() }
@@ -127,14 +145,15 @@ public final class EditorSession {
     }
 
     /// The mark moves with the text before it; an edit that touches it removes it.
-    private func moveError(edited: NSRange, removed: Int) {
-        guard let mark = error else { return }
+    private func moved(_ mark: ErrorMark?, edited: NSRange, removed: Int) -> ErrorMark? {
+        guard var mark else { return nil }
         let oldEnd = edited.location + removed
         if oldEnd <= mark.range.location {
-            error?.range.location += edited.length - removed
+            mark.range.location += edited.length - removed
         } else if edited.location < mark.range.location + mark.range.length || mark.range.length == 0 {
-            error = nil
+            return nil
         }
+        return mark
     }
 
     /// Another text altogether (another file in the tab): nothing is formatted.
@@ -446,7 +465,12 @@ public final class EditorSession {
             while end > statement.range.lowerBound, let scalar = Unicode.Scalar(storage.character(at: end - 1)), CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
             range = NSRange(location: statement.range.lowerBound, length: end - statement.range.lowerBound)
         }
-        // Only the first line of it is marked.
+        error = ErrorMark(range: firstLine(of: range), message: failure.description)
+    }
+
+    /// Only the first line of a mark is drawn.
+    private func firstLine(of range: NSRange) -> NSRange {
+        var range = range
         let line = storage.lineRange(for: NSRange(location: range.location, length: 0))
         var lineEnd = line.location + line.length
         while lineEnd > line.location {
@@ -455,8 +479,93 @@ public final class EditorSession {
             lineEnd -= 1
         }
         if range.location + range.length > lineEnd { range.length = max(0, lineEnd - range.location) }
-        error = ErrorMark(range: range, message: failure.description)
+        return range
     }
+
+    /// The live preview says the statement is wrong (`failure`'s range is in the whole text; without one, the
+    /// first line of `fallback`), or says so no longer (`nil`).
+    public func showLiveError(_ failure: SQLError?, fallback: NSRange?) {
+        guard let failure else {
+            liveError = nil
+            return
+        }
+        let length = storage.length
+        var range = NSRange(location: 0, length: 0)
+        if let place = failure.range {
+            let lower = max(0, min(place.lowerBound, length))
+            range = NSRange(location: lower, length: max(0, min(place.upperBound, length) - lower))
+        } else if let fallback {
+            let lower = max(0, min(fallback.location, length)), upper = max(lower, min(fallback.location + fallback.length, length))
+            let line = storage.lineRange(for: NSRange(location: lower, length: 0))
+            var end = min(line.location + line.length, upper)
+            while end > lower, let scalar = Unicode.Scalar(storage.character(at: end - 1)), CharacterSet.whitespacesAndNewlines.contains(scalar) { end -= 1 }
+            range = NSRange(location: lower, length: end - lower)
+        }
+        liveError = ErrorMark(range: firstLine(of: range), message: failure.description)
+    }
+
+    // MARK: what was run, and what waits for it
+
+    /// The statements that change the session and were not run: all of them, or those above `statement`.
+    public func pending(before statement: StatementSpan? = nil, reach: Int? = nil) -> [StatementSpan] {
+        ledger.pending(in: snapshot, before: statement, reach: reach, kind: kind(of:))
+    }
+
+    public func wasExecuted(_ statement: StatementSpan) -> Bool { ledger.wasExecuted(statement) }
+
+    public func changesTheSession(_ statement: StatementSpan) -> Bool { ExecutionLedger.changesTheSession(kind(of: statement.text)) }
+
+    /// Whether two statements are the same to DuckDB (white space, comments and the case of keywords apart).
+    public func isSame(_ a: StatementSpan, _ b: StatementSpan) -> Bool { canon.key(a.text) == canon.key(b.text) }
+
+    // MARK: navigation, renaming, the fix of an error, files
+
+    /// Where the cursor goes from a bracket to its partner: behind a closing one, before an opening one.
+    public func matchingBracket(from location: Int) -> Int? {
+        guard let pair = EditorCommands.matchingPair(at: location, in: snapshot) else { return nil }
+        let near = abs(pair.0.location - location) <= 1 ? pair.1 : pair.0
+        return near.location > min(pair.0.location, pair.1.location) ? near.location + 1 : near.location
+    }
+
+    /// The selection one step larger by structure (the word, what is in the parentheses, the statement, all).
+    public func expandSelection(_ selection: NSRange) -> NSRange? {
+        guard let wider = QueryNavigation.expanded(selection, in: snapshot) else { return nil }
+        if lastExpanded != selection { selectionSteps = [] }
+        selectionSteps.append(selection)
+        lastExpanded = wider
+        return wider
+    }
+
+    /// Back one step of `expandSelection`, while the selection is still the one it made.
+    public func shrinkSelection(_ selection: NSRange) -> NSRange? {
+        guard lastExpanded == selection, let back = selectionSteps.popLast(), back.location + back.length <= storage.length else { return nil }
+        lastExpanded = back
+        return back
+    }
+
+    /// The name of the CTE or alias at `location`, which Rename renames.
+    public func renamableName(at location: Int) -> String? { QueryNavigation.symbol(at: location, in: snapshot)?.name }
+
+    public func rename(at location: Int, to newName: String) -> TextEdit? { QueryNavigation.rename(at: location, to: newName, in: snapshot) }
+
+    /// Where the CTE or alias at `location` is defined.
+    public func definition(at location: Int) -> NSRange? { QueryNavigation.symbol(at: location, in: snapshot).map { NSRange($0.definition) } }
+
+    /// The fix for the error on the cursor's line (a run's error first), if its message has one.
+    public func errorFix(at location: Int) -> (title: String, edit: TextEdit)? {
+        guard storage.length > 0 else { return nil }
+        let line = storage.lineRange(for: NSRange(location: min(max(0, location), storage.length), length: 0))
+        for mark in [error, liveError].compactMap({ $0 }) where NSIntersectionRange(mark.range, line).length > 0 || NSLocationInRange(mark.range.location, line) {
+            if let fix = ErrorFix.fix(message: mark.message, marked: mark.range, in: snapshot) { return fix }
+        }
+        return nil
+    }
+
+    /// The fix the message of a mark carries: what to say beside it.
+    public func fixTitle(for mark: ErrorMark) -> String? { ErrorFix.fix(message: mark.message, marked: mark.range, in: snapshot)?.title }
+
+    /// What dropping files at `location` puts into the text.
+    public func drop(files paths: [String], at location: Int) -> TextEdit { EditorCommands.drop(files: paths, at: location, in: snapshot) }
 
     static func beside(_ message: String) -> String {
         let lines = message.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -484,11 +593,12 @@ public final class EditorSession {
                 if !plain.isEmpty { runs.removeAll { (run: ColorRun) -> Bool in run.role == SyntaxRole.keyword && plain.contains(run.range.location) } }
             }
             if ExecutionLedger.changesTheSession(kind(of: statement.text)) {
-                view.marks.append(RunMark(location: statement.range.lowerBound, isDone: ledger.wasExecuted(statement)))
+                view.marks.append(RunMark(location: statement.range.lowerBound, isDone: ledger.wasExecuted(statement), isNeeded: neededStatements.contains(statement.index)))
             }
         }
         view.runs = runs
         view.error = error
+        view.liveError = hidesLiveError ? nil : liveError
         if let statement = snapshot.statements(touching: NSRange(location: selection.location, length: 0)).first { view.statement = NSRange(statement.range) }
         if selection.length == 0 { view.brackets = EditorCommands.matchingPair(at: selection.location, in: snapshot) }
         return view

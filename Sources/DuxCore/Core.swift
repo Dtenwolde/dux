@@ -93,7 +93,7 @@ final class Core {
         model.onPhaseChange = { [weak self] in self?.changed() }
         model.forEveryConversation { [weak self] conversation in conversation.onChange = { _ in self?.changed() } }
         model.onConversationsChange = { [weak self] in self?.changed() }
-        model.onCatalogChange = { [weak self] in self?.catalogChanged() }
+        model.onCatalogChange = { [weak self] in self?.editing.catalogChanged(); self?.catalogChanged() }
         model.summary.onChange = { [weak self] in self?.changed() }
         applyResultBudget()
         sample = AskSample.penguins(resources: Bundle.main.executableURL?.deletingLastPathComponent(), environment: environment)
@@ -127,6 +127,10 @@ final class Core {
             // (Foundation on Windows writes the preferences when it is told to, not when the program ends.)
             Preferences.keep()
             emit(["event": "state"])
+        }
+        if editing.popupsChanged {
+            editing.popupsChanged = false
+            emit(["event": "editor"])
         }
         if terminalChanged {
             terminalChanged = false
@@ -220,6 +224,9 @@ final class Core {
         return ["key": key(handle), "columns": columns, "rowCount": handle.rowCount, "complete": handle.isComplete]
     }
 
+    /// Said after the reason why a statement is not previewed, while the rows of an earlier preview are still shown.
+    static let olderRows = "The rows are those of the last preview"
+
     private func sqlState() -> [String: Any] {
         guard let tab = model.selectedTab else { return ["body": "empty", "status": ""] }
         let pane = tab.paneState()
@@ -229,8 +236,25 @@ final class Core {
         if let banner = pane.banner, !banner.isEmpty { status += status.isEmpty ? banner : "  ·  " + banner }
         if case .failed(let why) = model.phase { status = why }
         if model.phase == .opening { status = "Opening the database…" }
+        // The editor's own line about the preview: what it waits for, why there is none.
+        // (Not over the result of a run of this very text: "not previewed, Ctrl+Enter to run" under "Table created".)
+        if let note = editing.note(of: tab), !pane.isRunning, !tab.showsTheRunOfItsText { status = note }
         if let note = editing.note, !pane.isRunning { status = note }
-        state["status"] = status
+        // The statement as it is now is not previewed (it changes something, the preview is paused, statements above it
+        // have not been run): the rows that are there are those of the last preview. They say so, and are dimmed as
+        // they are while a newer text is being previewed.
+        var older = false
+        if !pane.isRunning, case .grid = pane.body, pane.source == .preview, !pane.isHistorical {
+            switch tab.previewNote {
+            case .paused, .notPreviewable: older = true
+            default: older = editing.pendingRun(of: tab) != nil
+            }
+        }
+        if older { status += (status.isEmpty ? "" : "  ·  ") + Core.olderRows }
+        state["status"] = Core.keys(status)
+        state["dimmed"] = pane.isDimmed || older
+        state["older"] = older
+        if let pending = editing.pendingRun(of: tab), !pane.isRunning { state["pendingRun"] = pending.title }
         switch pane.body {
         case .empty:
             state["body"] = "empty"
@@ -240,7 +264,7 @@ final class Core {
             state["result"] = describe(slot)
         case .message(let text):
             state["body"] = "message"
-            state["message"] = text
+            state["message"] = Core.keys(text)
         case .error(let error):
             state["body"] = "error"
             state["errorTitle"] = error.title
@@ -252,7 +276,9 @@ final class Core {
         return state
     }
 
-    func state() -> [String: Any] {
+    /// - Parameter textHave: the name of the text the window has (`textId`); the text itself is in the state
+    ///   only when it is another one (`nil`: always): a long script is not sent with every change of the state.
+    func state(textHave: String? = nil) -> [String: Any] {
         var phase = "closed"
         switch model.phase {
         case .open: phase = "open"
@@ -262,14 +288,23 @@ final class Core {
         default: break
         }
         let name = model.title
-        return ["app": Core.appName, "title": name, "windowTitle": mode == "terminal" ? "\(name) — Terminal — \(Core.appName)" : "\(name) — \(Core.appName)",
+        // (The editor's session first: it is what says whether the text was set behind the editor.)
+        var textId = ""
+        if let tab = model.selectedTab {
+            _ = editing.session(of: tab, syntax: engine.syntax)
+            textId = editing.textId(of: tab)
+        }
+        var state: [String: Any] = ["textId": textId]
+        if textHave == nil || (textHave != "-" && textHave != textId) { state["text"] = model.selectedTab?.text ?? "" }
+        state.merge(["app": Core.appName, "title": name, "windowTitle": mode == "terminal" ? "\(name) — Terminal — \(Core.appName)" : "\(name) — \(Core.appName)",
                 "subtitle": model.location == .memory ? "In memory" : model.subtitle(homeDirectory: home),
                 "mode": mode, "switching": machine.isSwitching, "phase": phase, "engine": engine.libraryVersion,
                 "tabs": model.tabs.map { ["id": $0.id.uuidString, "title": $0.title] }, "selected": model.selectedIndex,
-                "tabId": model.selectedTab?.id.uuidString ?? "", "text": model.selectedTab?.text ?? "",
+                "tabId": model.selectedTab?.id.uuidString ?? "",
                 "sql": sqlState(), "ask": askState(), "sidebar": sidebarState(), "summary": summaryState(),
                 "editor": editing.state(hasFormatter: true), "around": aroundState(), "explorer": explorer.state(),
-                "terminal": ["running": terminal?.isRunning ?? false, "banner": terminalBanner]]
+                "terminal": ["running": terminal?.isRunning ?? false, "banner": terminalBanner]]) { _, new in new }
+        return state
     }
 
     // MARK: commands
@@ -287,7 +322,7 @@ final class Core {
         func flag(_ key: String) -> Bool { (command[key] as? NSNumber)?.boolValue ?? false }
         switch name {
         case "state":
-            return state()
+            return state(textHave: command["textHave"] as? String ?? "-")
         case "setText":
             model.selectedTab?.text = text("text").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         case "run":

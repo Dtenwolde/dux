@@ -128,6 +128,12 @@ public extension AskSQL {
         return rewritten
     }
 
+    /// Whether a block of code in an answer is coloured as SQL: every one but those the model marked as plain
+    /// text or as a shell's.
+    public static func isSQL(language: String?) -> Bool {
+        language?.lowercased() != "text" && language?.lowercased() != "sh"
+    }
+
     /// `nil`: the statement is left alone.
     static func fromFirst(_ sql: String, syntax: SQLSyntax) -> String? {
         let spans = syntax.statements(in: sql)

@@ -236,15 +236,19 @@ private final class Desk {
         for line in 0..<5_000 { script += "select \(line) as n, 'text' as t from range(10) where n > \(line % 7); -- line \(line)\n" }
         let session = EditorSession(text: script, syntax: editorSyntax)
         session.autoFormat = .never
-        let start = Date()
         var text = script as NSString
+        var times: [Double] = []
         for step in 0..<50 {
             let place = 200_000 + step
             text = text.replacingCharacters(in: NSRange(location: place, length: 0), with: "x") as NSString
+            let start = Date()
             _ = session.edited(text as String, selection: NSRange(location: place + 1, length: 0))
             _ = session.view(of: NSRange(location: 199_000, length: 4_000), selection: NSRange(location: place + 1, length: 0))
+            times.append(Date().timeIntervalSince(start))
         }
-        let each = Date().timeIntervalSince(start) / 50
-        #expect(each < 0.05, "a keystroke in a 5,000-line script took \(each) s")
+        // The middle one of the fifty, not their mean: one keystroke during which another test took the processor
+        // says nothing about the editor. And on a machine that is busy or small throughout, the bound is the loaded one.
+        let each = times.sorted()[times.count / 2]
+        #expect(each < TestTiming.bound(0.05), "a keystroke in a 5,000-line script took \(each) s (the middle of \(times.count); the slowest \(times.max() ?? 0) s)")
     }
 }
