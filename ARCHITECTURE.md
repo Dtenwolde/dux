@@ -30,6 +30,10 @@ macOS 13, arm64 and x86_64. No web views, no third-party editor or grid componen
 | `DuckDBEngineMock` | `Sources/DuckDBEngineMock` | The same contract with canned data, delays, progress; for building and testing the interface | `DuckDBEngine` |
 | `Assistant` | `Sources/Assistant` | Asking in plain language: the contract with a local model, and a scripted stand-in (see "Asking DuckDB") | Foundation |
 | `Workbench` | `Sources/Workbench` | Models and controllers of the windows: query tabs, live querying, result paging, statistics scheduling. No views; tested without a screen | `DuckDBEngine`, `Assistant`, Foundation |
+| `Geometry` | `Sources/Geometry` | Geometry values without a screen: reading WKB and WKT, which columns hold geometries, the sketch of a value, its label, the map's projection and viewport, the map file (see "Geometries and the map") | Foundation |
+| `GeometryViews` | `Sources/GeometryViews` | The sketch drawn, and the map panel: a view that shows geometries on the world's outlines | `Geometry`, `VegaLite` (the palette), AppKit |
+| `geometry-check` | `Sources/GeometryCheck` | The geometry parts as a program: pictures, measurements, a window on a statement's geometries, and the builder of the map file. Not in the bundle | `Geometry`, `GeometryViews`, `MapBuild`, `DuckDBEngine` |
+| `MapBuild`, `dux-map-build` | `Sources/MapBuild`, `Sources/DuxMapBuild` | The builder of the map file: reads Natural Earth's shapefiles itself and writes `world.duxmap`. As a program for the builds, on the Mac and on Windows. Not in the bundle | `Geometry`, Foundation |
 | `AppViews` | `Sources/AppViews` | Views that are tested without the app (the executable cannot be imported by tests): the line that says the app is working | AppKit, QuartzCore |
 | `AssistantLlama` | `Sources/AssistantLlama` | The runtime behind `Assistant`: a local model run by llama.cpp's `llama-server` on 127.0.0.1 | `Assistant`, Foundation |
 | `AskCommandLine` | `Sources/AskCommandLine` | `--ask`: a conversation without a window, printed and written as JSON. One implementation for the app and for `duckdb-ask` | `Workbench`, `AssistantLlama`, `DuckDBEngine`, `Assistant` |
@@ -1037,6 +1041,167 @@ Not built: facets, box plots, arcs, transforms beyond the encoding's, selections
 the SQL editor; click on a mark; charts of more rows than the cap (a statement the model
 plots is cut at the row limit of the settings like any other, 1,000 by default, so that is
 the most a plotted chart is drawn from).
+
+## Geometries and the map
+
+A GEOMETRY value is drawn in two places: small, as a sketch beside a short label (made for a
+grid cell), and large, on a map of the world: under the cell's row, or in a window of its
+own. Everything that is not drawing is in `Sources/Geometry` and `Sources/Workbench`, without
+AppKit; `Sources/GeometryViews` and the result grid draw.
+
+**What DuckDB gives.** GEOMETRY is a type of DuckDB itself since 2.0 (`DUCKDB_TYPE_GEOMETRY`
+in `duckdb.h`: "GEOMETRY type, WKB blob"); the spatial extension is not needed to hold, cast
+or print one. Through the C API a value is a string of ISO WKB, little-endian; `ST_AsWKB`
+gives the same bytes and the cast to VARCHAR gives WKT. A coordinate system is a parameter
+of the type, `GEOMETRY('OGC:CRS84')`: `typeof` and `duckdb_geometry_type_get_crs` give it,
+`ST_CRS(value)` too. DuckDB alone knows `OGC:CRS84` and `OGC:CRS83` by name; another system
+is given in full (PROJJSON, WKT2) and comes back in full; a bare `EPSG:` code is taken only
+with the spatial extension loaded. (`Tests/DuckDBEngineTests/GeometryValueTests.swift` holds
+DuckDB to this.)
+
+**What the engine gives the grid.** A result column says its coordinate system beside its
+type (`ResultColumn.coordinateSystem`, from `duckdb_geometry_type_get_crs`; the type name
+stays `GEOMETRY`, and the system is kept with a kept result). It has to be carried beside
+the rows: the result store is a database of its own, and a value put into its GEOMETRY
+column loses the parameter. The pages of a result hold DuckDB's text of each value, cut at a
+thousand characters, as for every type; the bytes are a request of their own,
+`ResultHandle.cellBytes(rows:column:limit:)`, which gives ISO WKB for a GEOMETRY column
+(`ST_AsWKB`), a BLOB as it is and text as UTF-8, for a run of rows in the handle's order, and
+for a value longer than `limit` only its length. A page therefore costs the same whatever
+the size of the geometries in it.
+
+**Reading** (`WKBReader`, `WKTReader`). Both give one `Geometry`: its kind, its points, lines
+and polygons with holes flattened out of multi-parts and collections, the box, the number of
+points. ISO and extended WKB, both byte orders, Z and M (read over, not kept). Every count is
+checked against the bytes that remain, nesting has a limit, and a value that is damaged
+throws `GeometryError`; nothing traps (the tests feed both readers every prefix of good
+values and twenty thousand random ones).
+
+**Which columns** (`GeometryColumn.detect`). A column of type GEOMETRY is one. A BLOB column
+is one only when every value that is not NULL of a sample (32 at most) starts like WKB and
+reads to its end as one geometry; a VARCHAR column only when every such value is WKT, or all
+are WKB in hexadecimal. One value that is anything else and the column is what it was.
+
+**Where to draw** (`GeometryPlacement`). On the world when the coordinate system is
+geographic or not said and every coordinate is within ±180 and ±90; otherwise on a plane of
+its own with a grid, and a line that says why. EPSG:4326 is taken as longitude first, which
+is how files have it in practice.
+
+**The sketch** (`GeometrySketch`): the outline in the coordinates of a picture of a given
+size, aspect kept (and a degree of longitude as narrow as it is at that latitude). One pass
+snaps every coordinate to a quarter of a point and drops repeats, then Douglas-Peucker; an
+area below a point becomes a dot. A polygon of a million points costs a millisecond.
+Geometries on both sides of the antimeridian are drawn as one shape (`GeoExtent`).
+`GeometryLabel` is the text beside it: "POLYGON · 214 points", "MULTIPOLYGON · 3 parts",
+"POINT 4.90, 52.37".
+
+**The map** is drawn by the app from one file of its own, `world.duxmap`: no map service, no
+tiles from anywhere, no network. The file is made at build time by
+`scripts/build-map-data.sh` (on Windows by `scripts/build-windows.ps1 map`, which reads its
+pins from that script) from Natural Earth's 1:10m data (public domain;
+`ThirdParty/natural-earth/NOTICE.md`): countries, state and province lines, the counties of
+the United States, lakes, rivers, names. The builder is `dux-map-build` (`Sources/MapBuild`,
+Foundation only). The same archives give the same file on a Mac and on Windows, byte for
+byte, so its SHA-256 is pinned beside the archives' (`MAP_SUM` in the script) and each build
+refuses a map that is another file. It is a pyramid of squares of longitude and
+latitude at four levels (90°, 22.5°, 5.6° and 1.4° wide), each level reduced from the same
+source to what its squares can show, clipped to the square with a margin, and written as
+small whole numbers (`MapFile.swift` has the format). A view reads the squares it shows at
+the level its zoom asks for, so a drawing deep inside a country costs what is in sight and
+not the world. Since every level comes from the same outlines, changing level while zooming
+moves no line by more than a fraction of a point. The projection is Web Mercator: shapes are
+right at every latitude and zoom (in a plate carrée Amsterdam is 1.6 times too wide), at the
+price of the poles and of areas far north looking large.
+
+**The panel** (`MapPanelView`, `MapPanelViewController`): the geometries in the charts'
+colours over the map, fitted with a margin; drag or scroll moves, pinch, scroll with a
+modifier, + and −, and a double click zoom; 0 and a button go back to the fit. A graticule,
+a scale and the coordinate under the pointer. For VoiceOver the view is an image whose label
+says what is shown and where, with the zoom steps as actions. Far out, the world's outlines
+are a tenth of a second to draw, so they are not drawn at every step of a gesture: the
+renderer keeps the picture of its last full drawing and, while the view is moved, shows that
+picture moved and scaled under the geometries (which are always drawn as they are); the full
+drawing follows when the gesture has ended (`MapRenderer.draw(in:viewport:moving:)`,
+`MapPanelView.settleDelay`). The same picture serves a view that is drawn again unchanged.
+Without the map file (a build that left `scripts/build-map-data.sh` out) the geometry is
+shown on a graticule alone, with a line that says so.
+
+**The panel without AppKit** (`MapScene.swift`, `MapSession.swift`, `MapPalette.swift` in
+`Sources/Geometry`). For a window on another toolkit the panel exists a second time as
+values. `MapSession` is what the view keeps: the geometries, their placement and extent, the
+viewport, and fit, pan, zoom and resize with the view's rules (a fitted view stays fitted
+when it is resized; a step that changes nothing does not unfit it), the read-out and the
+sentences for a screen reader. `MapSceneBuilder` makes a `MapScene` of it: the picture as a
+list of operations in view coordinates (fill, clip to a tile, path with fill and stroke,
+ellipse, rounded box, text with or without a halo), in which everything `MapRenderer.draw`
+decides is already decided: the level, the reduction far out, what is in sight, the six
+passes over the world, the graticule and its labels, the geometries with their simplified
+outlines kept per factor of two, markers and the ring around a speck, the names by rank
+without overlap and outside the corners, the scale, the note. A drawer only follows the
+list and says how large a text is in its fonts. `MapPalette` has the colours as numbers
+(the theme's values; the charts' category colours are handed in, Geometry does not know
+VegaLite). `MapRenderer` does not draw from the list: it keeps its paths as `CGPath` and
+its picture of the world for gestures, and is as it was. That the two are the same
+picture is a test (`Tests/GeometryViewsTests/SceneTests.swift`): the list drawn with Core
+Graphics against `MapRenderer`'s drawing, pixel by pixel, on a small map and on the app's
+from the whole world to a street. DUX for Windows draws the list with GDI+
+(`Sources/DuxCore/MapPicture.swift`, `MapCore.swift`; `docs/WINDOWS.md`, "The map panel").
+
+**In the result grid** (`Workbench/GeometryCells.swift`, `ResultGridViewController`,
+`GridGeometryMaps.swift`). `GeometryCells` belongs to one result: it knows which columns
+hold geometries (GEOMETRY at once; BLOB and text columns from a sample of the first rows,
+read only when the first value begins like one), asks for the bytes of the cells that are
+being shown (one batch per column for the rows in sight, long values one at a time, never
+more than two requests in flight), makes sketch and label off the main thread and keeps
+those, a few hundred bytes, by the row of the result (`ResultPage.rowID`), so that another
+order of the same result has them without reading. The bytes are let go at once. A cell
+draws chevron, sketch (40 × 18 points) and label; NULL is NULL as everywhere, a value that
+cannot be read says why in place of the label, and copying a cell or inspecting it gives
+DuckDB's text as before. The chevron (or the right arrow, or Space) opens the map under the
+row, as it opens a nested value: the row becomes higher by the map's height (240 points,
+between 120 and 900 by dragging its lower edge), and the map is one view inside the row's
+view, over the cells, from the row numbers to the right edge of what the grid shows. The
+table gives a row that is out of sight no view, so a map that is not on screen draws nothing
+and holds no picture; its geometry and its viewport stay while it is open. Plain scrolling
+over a map scrolls the grid (the map is dragged, pinched, or scrolled with a modifier). A
+button on the map opens it in a window; "Show on Map" in the grid's menu puts the
+geometries of all selected cells on one map in a window (5,000 cells at most, values over
+64 MB left out and counted in the title). Which rows have a map open, and how high, is kept
+by the row of the result as well, so a sorted result keeps its maps. Ask's result tables
+and the table summary are the same grid and have all of it; the Quick Look preview has a
+table of its own and shows a geometry as DuckDB's text.
+
+**What another platform's view has to do.** Nothing above the drawing is tied to AppKit. A
+grid on another toolkit uses `GeometryCells` as it is (it needs a `ResultHandle` and the
+row ids of the pages), and implements:
+
+1. the cell: draw a `GeometrySketch` (dots, lines, polygons with holes filled even-odd, in
+   picture coordinates with y down; `GeometrySketchRenderer` is forty lines) and the label
+   of `GeometryCellContent`, the placeholder while it is `nil`, and `spoken` for the screen
+   reader;
+2. the map's drawing: follow a `MapScene` (`MapSceneBuilder.scene(_:palette:measure:)`:
+   rectangles, clipped paths, ellipses, boxes and texts in view coordinates, in order, with
+   the colours of `MapPalette`), and show the last picture moved and scaled during a
+   gesture;
+3. the map's hands: drag, wheel, pinch, double click and keys turned into
+   `MapSession.panned`, `zoomed(by:around:)` and `fitted()`, the read-out under the pointer
+   (`MapSession.readout(at:)`), the three buttons and the one for a window;
+4. hosting: a row that grows by `GeometryCells.map(row:)?.height` with the map under it, the
+   handle on its lower edge (`setMapHeight`), the window for one or several geometries
+   (`GeometryCells.geometry` and `geometries`), the menu item, and the keys (right, left,
+   Space) calling `toggleMap`;
+5. finding the map file beside the program (`WorldMapFile.url` is the Mac's answer,
+   `MapPanels.mapFile` the one of DUX for Windows).
+
+`geometry-check` is all of this as a program: `sheet` and `shots` write pictures, `map` one
+picture of a statement's geometries, `show` opens the panel in a window, `measure` prints
+what a cell and a drawing cost, `build-map` writes the map file (what `dux-map-build` does,
+which the builds use because it needs no AppKit).
+
+Not built: reprojection (a geometry in a projected system is shown on a plane, not moved
+onto the map); a more detailed map as a download; counties outside the United States
+(Natural Earth has none); the sketch in the Quick Look preview's table; "Show on Map" with
+columns of different coordinate systems (the first selected column's is used).
 
 ## Runs that change nothing
 

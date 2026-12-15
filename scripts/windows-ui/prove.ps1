@@ -137,8 +137,21 @@ $scenes += @(
   # (A copy that was not installed does not look for updates, and says so.)
   @{ steps = '29-updates-off.txt'; arguments = @() }
 )
-# Files, windows and what is kept between launches (40 to 44): each with the settings as they come, and each with
-# a folder of its own for what its windows keep, which the copies of the app that the scene starts share.
+# The result grid (30 to 36): nested values and geometries folded out in place, the selection and what is copied,
+# sorting, the widths of columns, a value shown whole, a result of a hundred thousand rows, the Column Explorer
+# beside the editor's result, the Execution side of a result (the operators of the statement as boxes in a tree,
+# where the time went), the earlier results of a tab, and geometries with their maps.
+$scenes += @(
+  @{ steps = '30-grid-nested.txt'; arguments = @(); environment = $around },
+  @{ steps = '31-grid-select-copy.txt'; arguments = @(); environment = $around },
+  @{ steps = '32-grid-large.txt'; arguments = @(); environment = $around + @{ DUX_GRID_TIMING = (Join-Path $Shots 'grid-timing.txt') } },
+  @{ steps = '33-column-explorer.txt'; arguments = @(); environment = $around },
+  @{ steps = '34-execution.txt'; arguments = @(); environment = $around },
+  @{ steps = '35-results-kept.txt'; arguments = @(); environment = $around },
+  @{ steps = '36-grid-geometry.txt'; arguments = @(); environment = $around }
+)
+# Files, windows and what is kept between launches (40 to 44): each with a folder of its own for what its windows
+# keep, which the copies of the app that the scene starts share.
 [IO.File]::WriteAllText((Join-Path $data 'query.sql'), "SELECT city, count(*) AS orders FROM orders GROUP BY ALL ORDER BY ALL;`n", $utf8)
 $files = @{ DUX_WINDOW_STATE = $state; DUX_ASK_SCRIPT = $script }
 $scenes += @(

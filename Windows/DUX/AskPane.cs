@@ -165,12 +165,6 @@ internal sealed class AskPane : UserControl
 
     // MARK: what the core says
 
-    public void Rows(JsonElement page)
-    {
-        var id = page.Text("target");
-        foreach (var data in turnViews.Values.SelectMany(t => t.Data)) if (data.Target == id) data.Rows(page);
-    }
-
     public void Chart(JsonElement e)
     {
         var id = e.Text("target");

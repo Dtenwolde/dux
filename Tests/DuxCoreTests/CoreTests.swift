@@ -40,6 +40,8 @@ enum Fixture {
         }
     }
 
+    static func sawEvent(_ matches: ([String: Any]) -> Bool) -> Bool { events.contains(where: matches) }
+
     static func sql(_ core: Core) -> [String: Any] { core.state()["sql"] as? [String: Any] ?? [:] }
 
     static func run(_ core: Core, _ text: String) async throws {

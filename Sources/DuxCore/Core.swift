@@ -57,6 +57,13 @@ final class Core {
     var saving: String?
     var closeAnswers: Set<String> = []
     var closeChoice: SessionSnapshot.CloseChoice?
+    /// The result grids (GridCore.swift).
+    lazy var grids = GridCore(core: self)
+    lazy var maps = MapPanels(scratch: scratch, environment: environment) { [weak self] event in self?.emit(event) }
+    /// The Execution side of a result (TraceCore.swift).
+    lazy var traces = TraceCore(core: self)
+    /// The Column Explorer beside the editor's result (ExplorerCore.swift).
+    lazy var explorer = ExplorerCore(core: self)
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -103,6 +110,7 @@ final class Core {
         model.onConversationsChange = { [weak self] in self?.changed() }
         model.onCatalogChange = { [weak self] in self?.editing.catalogChanged(); self?.catalogChanged() }
         model.summary.onChange = { [weak self] in self?.changed() }
+        applyResultBudget()
         sample = AskSample.penguins(resources: Bundle.main.executableURL?.deletingLastPathComponent(), environment: environment)
         // (What the window was in when it was last there; nothing for a new one. Asked now: the state is written
         // with the mode of the moment as soon as something changes.)
@@ -141,6 +149,8 @@ final class Core {
     /// What changed since the last time is told once (called after the main queue's work has run).
     func flush() {
         sidebarTick()
+        grids.flush()
+        explorer.flush()
         if stateChanged {
             stateChanged = false
             // (Foundation on Windows writes the preferences when it is told to, not when the program ends.)
@@ -255,6 +265,7 @@ final class Core {
         guard let tab = model.selectedTab else { return ["body": "empty", "status": ""] }
         let pane = tab.paneState()
         var state: [String: Any] = ["running": pane.isRunning]
+        state["execution"] = traces.brief(tab, pane)
         var status = pane.status
         if let banner = pane.banner, !banner.isEmpty { status += status.isEmpty ? banner : "  ·  " + banner }
         if case .failed(let why) = model.phase { status = why }
@@ -312,14 +323,14 @@ final class Core {
                 "tabs": model.tabs.map { ["id": $0.id.uuidString, "title": $0.title] }, "selected": model.selectedIndex,
                 "tabId": model.selectedTab?.id.uuidString ?? "",
                 "sql": sqlState(), "ask": askState(), "sidebar": sidebarState(), "summary": summaryState(),
-                "editor": editing.state(hasFormatter: true), "around": aroundState(), "files": filesState(),
+                "editor": editing.state(hasFormatter: true), "around": aroundState(), "files": filesState(), "explorer": explorer.state(),
                 "terminal": ["running": terminal?.isRunning ?? false, "banner": terminalBanner]]) { _, new in new }
         return state
     }
 
     // MARK: commands
 
-    private func slot(of target: String) -> ResultSlot? {
+    func slot(of target: String) -> ResultSlot? {
         if target.hasPrefix("ask:") { return model.ask.slot(for: String(target.dropFirst(4))) }
         if target == "summary" { return model.summary.rows }
         return model.selectedTab?.visibleSlot
@@ -402,7 +413,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) ?? explorer.command(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]

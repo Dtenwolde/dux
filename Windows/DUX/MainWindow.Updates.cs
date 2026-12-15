@@ -143,6 +143,7 @@ public sealed partial class MainWindow
         if (closed) return;
         closed = true;
         Placement.Save(this, handle);
+        foreach (var map in System.Linq.Enumerable.ToList(MapWindow.Open)) map.Close();
         AppWindow.Hide();
         Core.Call("close");
     }

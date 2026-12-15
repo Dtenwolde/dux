@@ -118,6 +118,11 @@ key Tab
 focused Setting.KeepScratchDatabasesOnDisk
 is Setting.KeepScratchDatabasesOnDisk off
 key Tab
+focused Setting.ShowColumnExplorer
+is Setting.ShowColumnExplorer on
+key Tab
+focused Setting.KeptResultsMegabytes
+key Tab
 focused Setting.AutoinstallExtensions
 is Setting.AutoinstallExtensions on
 inside Setting.AutoinstallExtensions
