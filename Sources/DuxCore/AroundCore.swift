@@ -51,7 +51,8 @@ extension Core {
         if setup == nil { disabled.append("duckdb.models") }
         var titles: [String: String] = ["duckdb.version": "DuckDB " + (engine.libraryVersion.hasPrefix("v") ? String(engine.libraryVersion.dropFirst()) : engine.libraryVersion), "file.newTab": mode == "ask" ? "New Conversation" : "New Query Tab"]
         if let shown = sidebarState()["shown"] as? Bool { titles["view.sidebar"] = shown ? "Hide Sidebar" : "Show Sidebar" }
-        return ["menus": AppCommands.menu(Core.features), "checked": checked, "disabled": disabled, "titles": titles]
+        let recent = filesMenu(disabled: &disabled, titles: &titles)
+        return ["menus": AppCommands.menu(Core.features), "checked": checked, "disabled": disabled, "titles": titles, "recent": recent, "clearRecent": "Clear Menu"]
     }
 
     /// A command of the menu that is the core's to do; the window does the others (a dialog, a picker, the editor).
@@ -99,10 +100,8 @@ extension Core {
     // MARK: closing
 
     /// The question before the window is closed while DuckDB runs in its terminal; nothing when there is none to ask.
-    private func closeQuestion() -> [String: Any] {
-        guard CloseQuestion.shouldAskBeforeClosing(sessionIsRunning: terminalIsRunning, confirmClose: Core.outline.app.confirmClose) else { return [:] }
-        return ["title": CloseQuestion.closeTitle, "text": CloseQuestion.closeText, "confirm": "Close", "doNotAsk": CloseQuestion.doNotAskAgain]
-    }
+    /// (And the questions that follow it: SessionCore.swift.)
+    private func closeQuestion() -> [String: Any] { nextCloseQuestion() }
 
     // MARK: the commands
 
@@ -184,9 +183,7 @@ extension Core {
         case "closeQuestion":
             return closeQuestion()
         case "closeAnswered":
-            let settings = Core.outline.app
-            let wanted = CloseQuestion.confirmCloseSetting(after: (goAhead: flag("goAhead"), doNotAskAgain: flag("doNotAskAgain")), current: settings.confirmClose)
-            if wanted != settings.confirmClose { settings.confirmClose = wanted }
+            closeAnswered(kind: text("kind"), answer: text("answer"), doNotAskAgain: flag("doNotAskAgain"))
             return [:]
         default:
             return nil
@@ -206,6 +203,9 @@ enum Preferences {
         if let name = ProcessInfo.processInfo.environment["DUX_SETTINGS"], !name.isEmpty, let other = UserDefaults(suiteName: name) { return other }
         return .standard
     }()
+
+    /// What another window's program wrote is read before this one goes by it, or adds to it.
+    static func fresh() { _ = store.synchronize() }
 
     /// What was set is written to the disk now.
     static func keep() { _ = store.synchronize() }
@@ -245,6 +245,7 @@ enum WindowsHelp {
             "ask.seconds": String(Int(LlamaAssistant.defaultAgentSeconds)),
             "ask.statement-seconds": String(Int(AskPolicy.timeBudget)),
             "chart.rows": Words.count(AskCharts.maxRows),
+            "closed.count": String(SessionSnapshot.closedWindowLimit),
             "archive.files": Words.count(archive.files),
             "archive.size": ByteText.size(archive.bytes),
             "text.default": String(Int(AppSettings.defaultFontSize)),

@@ -61,7 +61,6 @@ public enum AppCommands {
     private static let plain = AppCommand.Windows.menu(keys: [], listens: false)
 
     private static let history = "Earlier results of a tab are not kept on Windows yet."
-    private static let session = "Windows and their tabs are not kept between launches on Windows yet."
     private static let editor = "Comes with the editor's completion and documentation."
 
     /// The keys the SQL editor has for itself on Windows. No command of the menu may take one of them for something else.
@@ -86,13 +85,16 @@ public enum AppCommands {
             AppCommand("file.newTab", ["File", "New Tab"], "⌘T", own("Ctrl+T")),
             AppCommand("file.newTerminalWindow", ["File", "New Terminal Window"], "⌥⌘N", keys("Ctrl+Shift+N")),
             AppCommand("file.open", ["File", "Open…"], "⌘O", own("Ctrl+O"), group: true),
-            AppCommand("file.newDatabaseFile", ["File", "New Database File…"], nil, .notYet("A database file is made by opening a new name with ATTACH, or in the terminal.")),
-            AppCommand("file.saveAs", ["File", "Save Database As…"], "⇧⌘S", .notYet("Saving a database that is in memory as a file is not built on Windows yet.")),
-            AppCommand("file.save", ["File", "Save Database…"], "⌘S", .notYet("Saving a database that is in memory as a file is not built on Windows yet.")),
+            // (The Mac's File > Open Recent is a menu the system keeps; here it is filled by the window, from the same list.)
+            AppCommand("file.openRecent", nil, nil, plain, as: ["File", "Open Recent"]),
+            AppCommand("file.newDatabaseFile", ["File", "New Database File…"], nil, plain),
+            AppCommand("file.saveAs", ["File", "Save Database As…"], "⇧⌘S", keys("Ctrl+Shift+S")),
+            AppCommand("file.save", ["File", "Save Database…"], "⌘S", keys("Ctrl+S")),
             AppCommand("file.attach", ["File", "Attach Database…"], nil, plain, group: true),
             AppCommand("file.reopenTab", ["File", "Reopen Closed Query Tab"], "⌥⌘T", keys("Ctrl+Shift+T"), group: true),
-            AppCommand("file.reopenWindow", ["File", "Reopen Closed Window"], "⌥⇧⌘T", .notYet(session)),
-            AppCommand("file.reopenSession", ["File", "Reopen Windows from Last Session"], nil, .notYet(session)),
+            // (No key on Windows: Ctrl+Shift+T is the query tab's, Ctrl+Shift+N the terminal window's, and Ctrl+Alt with a letter is AltGr.)
+            AppCommand("file.reopenWindow", ["File", "Reopen Closed Window"], "⌥⇧⌘T", plain),
+            AppCommand("file.reopenSession", ["File", "Reopen Windows from Last Session"], nil, plain),
             AppCommand("file.closeTab", ["File", "Close Tab"], "⌘W", own("Ctrl+W"), group: true),
             AppCommand("file.closeWindow", ["File", "Close Window"], "⇧⌘W", keys("Ctrl+Shift+W")),
 

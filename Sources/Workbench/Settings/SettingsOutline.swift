@@ -16,9 +16,11 @@ public enum WindowsFeature: String, CaseIterable, Sendable {
     case editorHelp
     /// The app looks for a new version.
     case updates
+    /// Windows, their tabs and conversations are kept between launches, and a new database can be a file of the app's.
+    case session
 
     /// What the window for Windows has today. The core and the tests of the help's pages for Windows go by it.
-    public static let present: Set<WindowsFeature> = [.updates]
+    public static let present: Set<WindowsFeature> = [.updates, .session]
 }
 
 /// Where the app runs.
@@ -158,7 +160,7 @@ public struct SettingsOutline {
                 Row(key: WorkbenchSettings.Key.restoreWindows, label: "When \(name) opens:", title: "When \(name) opens",
                     control: .choice([Choice(title: "Restore windows and tabs from last time", value: "true"), Choice(title: "Start with a new window", value: "false")]),
                     value: Self.flag(workbench.restoreWindows), tip: "Holding ⇧ while \(name) opens starts with a new window once.",
-                    availability: .macOnly("Windows and their tabs are not kept between launches on Windows yet.")),
+                    availability: .windowsWith(.session)),
                 Row(key: WorkbenchSettings.Key.defaultMode, label: "New windows:", title: "Open new windows in",
                     control: .choice(WindowMode.allCases.map { Choice(title: $0.title, value: $0.rawValue) }), value: workbench.defaultMode.rawValue),
                 Row(key: AppSettings.Key.confirmClose, label: "Closing:", title: "Confirm before closing a running session", control: .toggle, value: Self.flag(app.confirmClose)),
@@ -204,10 +206,10 @@ public struct SettingsOutline {
             let history = "Earlier results of a tab are not kept on Windows yet."
             return [
                 Row(key: WorkbenchSettings.Key.reattachDatabases, label: "Databases:", title: "Reattach databases from the last session", control: .toggle,
-                    value: Self.flag(workbench.reattachDatabases), availability: .macOnly("Windows and what was attached to them are not kept between launches on Windows yet.")),
+                    value: Self.flag(workbench.reattachDatabases), availability: .windowsWith(.session)),
                 Row(key: WorkbenchSettings.Key.keepScratchOnDisk, label: nil, title: "Keep scratch databases on disk between launches", control: .toggle, value: Self.flag(workbench.keepScratchOnDisk),
                     tip: "Off, a new unsaved database is in memory: fast, and its tables are gone when the app ends (File > Save Database As… keeps them). On, it is a file of the app’s: its tables come back, and loading much data is slower.",
-                    availability: .macOnly("A new database is always in memory on Windows; it is not kept between launches yet.")),
+                    availability: .windowsWith(.session)),
                 Row(key: WorkbenchSettings.Key.showColumnExplorer, label: "Results:", title: "Show the Column Explorer beside results", control: .toggle,
                     value: Self.flag(workbench.showColumnExplorer), availability: .macOnly("The Column Explorer is not built on Windows yet.")),
                 Row(key: WorkbenchSettings.Key.resultCacheMegabytes, label: nil, title: "Keep previous results up to",

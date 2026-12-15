@@ -18,6 +18,8 @@ enum Fixture {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // (The settings the tests set are kept under a name of their own, not among the account's.)
         _putenv_s("DUX_SETTINGS", "org.duckdb.dux.tests")
+        // (And what a window keeps between launches is kept in the tests' folder, not in the account's.)
+        _putenv_s("DUX_SESSION", folder.appendingPathComponent("kept").path)
         UserDefaults.standard.removePersistentDomain(forName: "org.duckdb.dux.tests")
         // (As the window does: the app's version among the arguments, for DuckDB's user agent.)
         let made = try Core(arguments: ["--dux-version=9.8.7"], callback: { text in
@@ -266,6 +268,27 @@ struct CoreTests {
         #expect((core.call(["cmd": "editorPalette", "dark": true])["roles"] as? [String])?[1] == "#5FAFFF")
         #expect((core.call(["cmd": "editorPalette", "dark": false])["roles"] as? [String])?[1] == "#005FFF")
         #expect((core.state()["editor"] as? [String: Any])?["autoFormat"] as? String == "never")
+    }
+
+    /// What is typed is written to the window's folder of the session soon after, so that a process that is ended
+    /// from outside loses nothing; and a window without a file says that it is one.
+    @Test func whatIsTypedIsKeptForTheNextLaunch() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        #expect((core.state()["files"] as? [String: Any])?["isScratch"] as? Bool == true)
+        #expect((core.state()["subtitle"] as? String ?? "").hasPrefix("Unsaved database"))
+        _ = core.call(["cmd": "newTab"])
+        _ = core.call(["cmd": "setText", "text": "SELECT 'kept for the next launch';"])
+        let sessions = Fixture.folder.appendingPathComponent("kept").appendingPathComponent("Session")
+        func isKept() -> Bool {
+            let folders = (try? FileManager.default.contentsOfDirectory(at: sessions, includingPropertiesForKeys: nil)) ?? []
+            return folders.contains { folder in
+                let text = try? String(contentsOf: folder.appendingPathComponent(SessionStore.fileName), encoding: .utf8)
+                return text?.contains("kept for the next launch") == true
+            }
+        }
+        try await Fixture.wait("the text in the session's folder", seconds: 10) { isKept() }
+        _ = core.call(["cmd": "closeTab"])
     }
 }
 #endif
