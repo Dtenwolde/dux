@@ -72,6 +72,33 @@ extension Core {
         case "askChart":
             let id = text("id")
             if let block = askBlock(of: "ask:" + id)?.block { conversation.setChart(AskChart(spec: block.chart?.spec ?? "auto", isShown: flag("on")), for: id) }
+        case "askMap":
+            // The "Map" switch of a result: its map is decided on the first time (AskMaps.plan), then shown or hidden.
+            // What keeps it from being drawn comes as an event with the sentence to show beside the rows' count.
+            let id = text("id"), on = flag("on")
+            Task { @MainActor in
+                if let problem = await conversation.showMap(on, for: id) { self.emit(["event": "askMap", "id": id, "problem": problem]) }
+                changed()
+            }
+        case "askMapScene":
+            // What the map of a result shows, in words, for the view that has it: its title, what it is drawn from, the
+            // lines under it, how many shapes and names it has and whether it is on the world (AskMapScene.outline).
+            // Without a map, the sentence that says why. (The shapes themselves are AskMaps.scene's, for a map panel.)
+            let id = text("id")
+            Task { @MainActor in
+                var event: [String: Any] = ["event": "askMapScene", "id": id]
+                if let block = self.askBlock(of: "ask:" + id)?.block, let map = block.map, let slot = conversation.slot(for: id) {
+                    do {
+                        let scene = try await AskMaps.scene(of: slot.base, map: map, isCut: !block.isComplete)
+                        event.merge(scene.outline) { known, _ in known }
+                    } catch {
+                        event["problem"] = (error as? AskMaps.Failure)?.sentence ?? "No map was drawn: \(error.localizedDescription)"
+                    }
+                } else {
+                    event["problem"] = "No map was drawn: the rows are no longer kept."
+                }
+                self.emit(event)
+            }
         case "askRerun":
             let id = text("id")
             Task { @MainActor in

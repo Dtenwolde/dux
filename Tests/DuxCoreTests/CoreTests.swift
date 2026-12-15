@@ -1,6 +1,7 @@
 // The core of DUX for Windows without its window: the commands the window sends, and the events and the state it
 // gets back, against the real engine. One core for all of them, as a process has one; so they run one after another.
 #if os(Windows)
+import Assistant
 import Foundation
 import Testing
 @testable import DuxCore
@@ -444,6 +445,52 @@ struct CoreTests {
         #expect(core.call(["cmd": "runPending"])["count"] as? Int == 1)
         try await Fixture.wait("the statement above") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1, 0] }
         try await Fixture.wait("the preview of the query") { (Fixture.sql(core)["result"] as? [String: Any])?["rowCount"] as? Int == 1 && Fixture.sql(core)["pendingRun"] == nil }
+    }
+
+    /// The "Map" switch of a result of an answer: the state says that the map is shown and what it is drawn from, the
+    /// scene comes in words for the view that has it, and a result without positions says why in one sentence.
+    @Test func theMapSwitchOfAnAnswersResult() async throws {
+        let core = try Fixture.started()
+        let conversation = core.model.ask
+        conversation.assistant = MockAssistant(library: MockModelLibrary(ready: ["slide-rule-12b"]), fallback: MockScript([
+            .call(ToolName.runQuery, ["sql": "SELECT * FROM (VALUES ('Amsterdam', 4.90, 52.37), ('Milan', 9.19, 45.46)) t(name, lon, lat)"]),
+            .call(ToolName.runQuery, ["sql": "SELECT 'DE' AS country, 3 AS customers"]),
+            .say("{{result:$1}}\n\n{{result:$2}}"),
+        ]))
+        conversation.knowledge = InMemoryKnowledgeSource()
+        conversation.usesToolSession = true
+        conversation.model = { MockModelLibrary.catalogue[1] }
+        conversation.ask("Where are the stations, and who buys?")
+        await conversation.waitUntilIdle()
+        func blocks() -> [[String: Any]] {
+            let turns = (core.state()["ask"] as? [String: Any])?["turns"] as? [[String: Any]] ?? []
+            return (turns.last?["blocks"] as? [[String: Any]] ?? []).filter { $0["kind"] as? String == "data" }
+        }
+        let first = try #require(blocks().first), second = try #require(blocks().last)
+        let id = try #require(first["id"] as? String), other = try #require(second["id"] as? String)
+        #expect(first["mapOffered"] as? Bool == true && first["map"] as? Bool == false && second["mapOffered"] as? Bool == false)
+        // On: the map is decided on from the columns' names and kept with the result.
+        events.removeAll()
+        _ = core.call(["cmd": "askMap", "id": id, "on": true])
+        try await Fixture.wait("the map of the result") { blocks().first?["map"] as? Bool == true }
+        #expect(blocks().first?["mapColumns"] as? [String: String] == ["lon": "lon", "lat": "lat", "label": "name"] && blocks().first?["grid"] as? Bool == true)
+        #expect(!events.contains { $0["event"] as? String == "askMap" })
+        _ = core.call(["cmd": "askMapScene", "id": id])
+        try await Fixture.wait("the scene") { events.contains { $0["event"] as? String == "askMapScene" } }
+        let scene = try #require(events.first { $0["event"] as? String == "askMapScene" })
+        #expect(scene["id"] as? String == id && scene["summary"] as? String == "2 points at lon, lat, named by name" && scene["title"] as? String == "Map: 2 points at lon, lat, named by name")
+        #expect(scene["shapes"] as? Int == 2 && scene["labels"] as? Int == 2 && scene["world"] as? Bool == true && (scene["notes"] as? [String])?.isEmpty == true && scene["problem"] == nil)
+        // Off: the switch stays, the map goes.
+        _ = core.call(["cmd": "askMap", "id": id, "on": false])
+        try await Fixture.wait("the rows alone") { blocks().first?["map"] as? Bool == false }
+        #expect(blocks().first?["mapOffered"] as? Bool == true)
+        // A result without positions: one sentence, and no map.
+        events.removeAll()
+        _ = core.call(["cmd": "askMap", "id": other, "on": true])
+        try await Fixture.wait("the sentence") { events.contains { $0["event"] as? String == "askMap" } }
+        let problem = try #require(events.first { $0["event"] as? String == "askMap" })
+        #expect(problem["id"] as? String == other && problem["problem"] as? String == "No map was drawn: the result has no GEOMETRY column and no longitude and latitude columns.")
+        #expect(blocks().last?["map"] as? Bool == false)
     }
 }
 #endif
