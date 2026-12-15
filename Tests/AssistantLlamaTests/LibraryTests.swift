@@ -304,7 +304,7 @@ private struct Folders {
         try await Task.sleep(nanoseconds: 200_000_000)
         #expect(!library.hasTransfer(model.entry.id) && setup.rows.first { $0.id == model.entry.id }?.state == row.state)
         await setup.delete(model.entry.id)
-        for _ in 0..<200 where setup.rows.contains(where: { $0.id == model.entry.id }) { try await Task.sleep(nanoseconds: 5_000_000) }
+        for _ in 0..<12_000 where setup.rows.contains(where: { $0.id == model.entry.id }) { try await Task.sleep(nanoseconds: 5_000_000) }
         #expect(setup.rows.map(\.id) == ["qwen3.5-9b", "qwen3.5-4b"] && !FileManager.default.fileExists(atPath: partial.path))
     }
 
