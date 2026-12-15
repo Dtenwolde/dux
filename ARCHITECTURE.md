@@ -7,14 +7,15 @@ describes the second kind: its modules and the contracts between them. `docs/DEV
 description of the app as a whole, of how it is built and how it is released.
 
 The app is dux, short for "DuckDB User eXperience", and its bundle is `dux.app`; up to 0.1.13
-it was DuckDB, in `DuckDB.app`. What state hangs on kept the old word: the bundle identifier
+it was DuckDB, in `DuckDB.app`, and from 0.1.14 to 0.3.0 its name was written in capitals, the
+bundle having the former name `DUX.app`. What state hangs on kept the old word: the bundle identifier
 `org.duckdb.DuckDB`, the executable `Contents/MacOS/DuckDB`, the folders under Application
 Support and Caches, the marks of the app's lines in a shell's startup file and `TERM_PROGRAM`
-(`AppIdentity` in `Sources/LauncherCore`). A copy installed as `DuckDB.app` keeps that file
-name through the update, because Sparkle installs at the host's path, and renames its own
-bundle to `dux.app` at its next ordinary launch from an Applications folder
+(`AppIdentity` in `Sources/AppBasics`). A copy installed under one of the earlier file names
+keeps that file name through the update, because Sparkle installs at the host's path, and renames
+its own bundle to `dux.app` at its next ordinary launch from an Applications folder
 (`InstallLocation.renameTarget`, `FormerName` in `Sources/DuckDB/Startup.swift`); the move to
-Applications replaces a `DuckDB.app` that is there (`InstallLocation.formerBundle`). "DuckDB"
+Applications replaces a copy under an earlier name that is there (`InstallLocation.formerBundles`). "DuckDB"
 without ".app" in this file is the database: the engine and the command line client inside.
 
 Everything is AppKit (SwiftUI only for leaf panels), built with the Command Line Tools, for

@@ -22,9 +22,10 @@ dux is a Mac app today. A version for Windows is planned.
 This is a preview: things may change from one release to the next. Official DuckDB
 downloads are at https://duckdb.org.
 
-Up to version 0.1.13 the app was called DuckDB, and its bundle `DuckDB.app`. It is the same
-app: a copy that is installed updates itself to dux and takes the new name, with its
-settings, its models and its saved windows where they were.
+Up to version 0.1.13 the app was called DuckDB, and its bundle `DuckDB.app`; up to 0.3.0 its
+name was written in capitals. It is the same app: a copy that is installed updates itself to
+dux and takes the new name, with its settings, its models and its saved windows where they
+were.
 
 ## Contents
 

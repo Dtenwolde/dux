@@ -3,7 +3,11 @@
 **The name.** The app is called dux, short for "DuckDB User eXperience". The bundle is
 `dux.app`; menus, alerts, settings, the About panel (which also says "DuckDB User
 eXperience"), the Quick Look extension's name ("dux Preview"), the disk image and the download
-files say dux. Up to version 0.1.13 it was called DuckDB and the bundle `DuckDB.app`;
+files say dux. From 0.1.14 to 0.3.0 the name was written in capitals: the bundle
+had the former name `DUX.app`, and the downloads were called accordingly (the disk image of a
+release is still published under the former name `DUX.dmg` as well, see "Releasing"). Nothing but
+the way the name is written changed after 0.3.0; what follows about the file name of an installed copy holds for both steps.
+Up to version 0.1.13 it was called DuckDB and the bundle `DuckDB.app`;
 everything that state hangs on kept that word and must keep it: the bundle identifier
 `org.duckdb.DuckDB` (preferences, the saved session, kept results, permissions, the Keychain
 item of the update key) and the extension's `org.duckdb.DuckDB.QuickLook`, the executable
@@ -291,18 +295,19 @@ of the running app brings its windows forward. While Sparkle shows an update, th
 even without a window, and leaves when that is over.
 
 **The file name of an installed copy.** A copy that was installed as `DuckDB.app`, the
-bundle's name up to 0.1.13, is still called that after it has updated itself: Sparkle puts the
+bundle's name up to 0.1.13, or under the former name `DUX.app` (0.1.14 to 0.3.0), is still called
+that after it has updated itself: Sparkle puts the
 new bundle where the old one was (`Autoupdate/SUInstaller.m` in its sources: the installation
 path is the host's bundle path; giving the bundle another name is a switch of Sparkle's build,
 `SPARKLE_NORMALIZE_INSTALLED_APPLICATION_NAME`, which is off in the Sparkle that is shipped,
 and the installer that runs is the old version's in any case). So the app gives itself its
-name. At an ordinary launch from `/Applications` or `~/Applications` under the file name
-`DuckDB.app` it renames its bundle to `dux.app`, where it is, starts the renamed bundle and
+name. At an ordinary launch from `/Applications` or `~/Applications` under one of those file
+names it renames its bundle to `dux.app`, where it is, starts the renamed bundle and
 quits (`FormerName` in `Sources/DuckDB/Startup.swift`, before anything is asked and before a
 window opens; the rules are `InstallLocation.renameTarget`, tested in
 `Tests/LauncherCoreTests/FormerNameTests.swift`). Nothing is asked, because nothing is
 replaced and nothing leaves its folder: one `rename` that either happens or does not, and
-never onto a name that is taken. It does not happen when a `dux.app` is already there, when
+never onto a name that is taken. It does not happen when another `dux.app` is already there, when
 the folder cannot be written to, when the path is a link, when another process runs from the
 bundle, in a run that only looks for updates, or outside an Applications folder; the app then
 runs on under the old file name (the menu bar and every text say dux all the same) and tries
@@ -312,6 +317,24 @@ are what they were. `duckdb` on the shell PATH pointed into `DuckDB.app`: at the
 as `dux.app` the app finds its block to be for another place and rewrites the one line in
 place, as after any move (`PathCheck.Action.update`); a shell that is already open keeps the
 old PATH until it is started again. `DUCKDB_APP_KEEP_FILE_NAME=1` switches the rename off.
+
+The step from the former name `DUX.app` changes only how the name is written, and a Mac's volume
+usually does not tell capitals from small letters: there the two are one name. The bundle
+answers to both ways of writing it, the path a process was started under may use either, and
+"is there a `dux.app` already" is true of the bundle itself. So the rules go by the name as the
+folder has it written (`InstallLocation.nameInFolder`), and a file of the new name is in the
+way only when it is another file (`isSameFile`). The rename is still the one call that
+replaces nothing: APFS and HFS+ write the name anew in that step (tried on both, and on their
+variants that do tell capitals apart, where the two names are two files). For a file system
+that would answer yes and leave the name as it was, the bundle goes through a name of its own,
+`dux (renaming <pid>).app`, and back if the second step fails. The move to Applications onto a
+copy of the former name replaces it in one step as it replaces any copy, and then writes the
+name the new way, because the file system keeps the way the replaced one was written; such a
+copy is not "the app under an earlier name" that is removed after the move, which would be the
+new copy itself. On a volume that tells capitals apart a copy of the former name is a second
+bundle beside the new one, and is removed like a `DuckDB.app`.
+`Tests/LauncherCoreTests/FormerNameTests.swift` has both kinds of volume in its expectations
+and runs on the one the temporary folder is on.
 
 **Moving to Applications.** Started from its disk image, or from wherever it was downloaded
 to, the app first asks "Move dux to the Applications folder?" ("Move to Applications" /
@@ -324,7 +347,7 @@ tools folder): the updater works there, and it is their choice.
 On "Move to Applications" the bundle is copied to `/Applications` (to `~/Applications` only
 if `/Applications` cannot be written to), replacing a dux.app that is already there in one
 step once the copy is complete (and removing a `DuckDB.app` that is there, the same app under
-its earlier name with the same bundle identifier, once the copy is in place: otherwise there
+an earlier name with the same bundle identifier, once the copy is in place: otherwise there
 would be two of the app; the question names it); the quarantine attribute is removed from the copy (the person
 has just approved the app and asked for it to be installed); the copy is started, which opens
 its window as usual; this instance quits; and the disk image it came from is ejected if it
@@ -1306,17 +1329,19 @@ Result, in `dist/` (not in git):
 | --- | --- |
 | `dux-<version>.dmg` | the disk image people download: signed, notarized, stapled |
 | `dux.dmg` | the same disk image, byte for byte (a copy made when the image is final), under a name that is the same in every release: `.../releases/latest/download/dux.dmg`, where the README's download button points |
+| `former-name/DUX.dmg` | the same disk image once more, under the former name of that file (0.1.14 to 0.3.0), for the links to it that are out in the world. In a folder of its own: the two names differ only in capitals, which a Mac's volume takes for one name (`release/fixed-names.sh`) |
 | `dux-<version>-macos.zip` | the app, notarized and stapled, as Sparkle downloads it |
 | `appcast-macos.xml` | the feed, with the archive's EdDSA signature |
 | `manifest-macos.json` | the archive's facts, and which DuckDB is inside and from where |
 | `release-macos.json` | summary: tag, files with SHA-256, notarization submission ids |
 
 **Nothing is uploaded.** Publishing is a separate step by hand: create the release named by
-`tag` in `release-macos.json` (the app's version: `v0.1.0`) and attach five files: the disk
-image under its two names, `dux-<version>.dmg` and `dux.dmg`, then the
+`tag` in `release-macos.json` (the app's version: `v0.1.0`) and attach six files: the disk
+image under its names, `dux-<version>.dmg`, `dux.dmg` and `former-name/DUX.dmg` (the former name), then the
 `-macos.zip`, `appcast-macos.xml` and `manifest-macos.json`. Without `dux.dmg` the download
-button of the README leads nowhere. (`gh release create <tag> dist/dux-<version>.dmg dist/dux.dmg
-dist/dux-<version>-macos.zip dist/appcast-macos.xml dist/manifest-macos.json`.) The feed names
+button of the README leads nowhere, and without the image under its former name the links of
+before do. (`gh release create <tag> dist/dux-<version>.dmg dist/dux.dmg dist/former-name/DUX.dmg
+dist/dux-<version>-macos.zip dist/appcast-macos.xml dist/manifest-macos.json`: gh names a file on the release by the last part of its path, so the former name arrives as it should.) The feed names
 the versioned zip only; `dux.dmg` is in no feed. Before publishing,
 `shasum -a 256 dist/dux.dmg dist/dux-<version>.dmg` must print the same hash
 twice, the one `release-macos.json` lists for each. The file names are chosen so that a
@@ -1359,8 +1384,9 @@ published one, or the version was released before. So the version and the build 
 a release are the two lines of `release/release.env` at the tag, and nothing else.
 
 The job that publishes makes the release of the tag when there is none (published, but not
-yet "latest"), uploads `dux-<version>-macos.zip`, `dux-<version>.dmg`, `dux.dmg` and
-`appcast-macos.xml`, reads them back by checksum, and only then marks the release as the
+yet "latest"), uploads `dux-<version>-macos.zip`, `dux-<version>.dmg`, `dux.dmg`, the same
+image under its former name (`release-macos.json` says where a file is when it is not beside
+the others) and `appcast-macos.xml`, reads them back by checksum, and only then marks the release as the
 latest: that is the moment installed copies are offered the update. A file that is already
 there with other content is never replaced. Files of another platform in the same release
 are not touched; a workflow of another platform that makes the same release must also make
@@ -1456,7 +1482,7 @@ folder or a real startup file without the person at the screen being asked:
 | variable | effect |
 | --- | --- |
 | `DUCKDB_APP_SKIP_MOVE_OFFER=1` | do not offer the move |
-| `DUCKDB_APP_KEEP_FILE_NAME=1` | a copy installed as `DuckDB.app` (the bundle's name up to 0.1.13) is not renamed to `dux.app` at launch |
+| `DUCKDB_APP_KEEP_FILE_NAME=1` | a copy installed under an earlier file name (`DuckDB.app`, the bundle's name up to 0.1.13, and the name in capitals after it) is not renamed to `dux.app` at launch |
 | `DUCKDB_APP_MOVE_DESTINATION=<dir>` | move there instead of to an Applications folder |
 | `DUCKDB_APP_MOVE_ANSWER=move\|notnow` | answer the move alert without showing it; only honoured together with `DUCKDB_APP_MOVE_DESTINATION` |
 | `DUCKDB_APP_PATH_ANSWER=add\|notnow` | answer the PATH alert without showing it; only honoured when the home directory in effect is not the account's |
@@ -1583,6 +1609,7 @@ real thing on the screen.
 
 ```sh
 release/test-update-local.sh files <old>/DuckDB.app   # the step from an installed DuckDB.app to build/dux.app, on files
+release/test-update-local.sh files <old>/DUX.app      # the same from the former name, 0.1.14 to 0.3.0
 release/test-update-local.sh prepare --automatic   # or without --automatic, to click through Sparkle's window
 release/test-update-local.sh run                   # opens the old app: a window, then the update
 release/test-update-local.sh run --from-shell      # instead: runs its `duckdb` as someone at a terminal would
@@ -1590,7 +1617,8 @@ release/test-update-local.sh clean
 ```
 
 **`files`** takes a build of the last version that was released as `DuckDB.app` (0.1.13: export
-that commit into a folder, `APP_VERSION=0.1.13 APP_BUILD=31 scripts/build-app.sh` there) and
+that commit into a folder, `APP_VERSION=0.1.13 APP_BUILD=31 scripts/build-app.sh` there), or of
+the last one released under the former name `DUX.app` (0.3.0, build 34, built the same way), and
 `build/dux.app`, built with a higher build number. In a folder of its own
 (`dist/update-test-files`, or `UPDATE_TEST_WORK`), which is the home directory of everything
 it runs, it installs the old copy in `<home>/Applications`, lets it leave the state of
@@ -1601,7 +1629,7 @@ installer classes, compiled from the package checkout with the flags of Sparkle'
 configuration (`release/sparkle-installer`), lets the installed copy rename itself
 (`DuckDB --take-new-name`, the first thing an ordinary launch does) and has the new app read
 what the old one left (`upgrade-verify`). It fails unless there is exactly one bundle after
-each step (`DuckDB.app` after Sparkle, `dux.app` after the rename), with the new build, the
+each step (the old name after Sparkle, `dux.app` after the rename), with the new build, the
 code of the update, valid signatures of the bundle and of the Quick Look extension, and every
 fact of the old state read the same.
 
@@ -1615,7 +1643,8 @@ the update, and once for the step to dux with `UPDATE_TEST_OLD_APP=<old>/DuckDB.
 UPDATE_TEST_OLD_BUILD=31 UPDATE_TEST_OLD_VERSION=0.1.13 UPDATE_TEST_IN_APPLICATIONS=1`: the
 old copy is then in `dist/update-test/home/Applications`, which the app takes for the
 person's Applications folder, and `run` says at its end which bundles are there (one,
-`dux.app`).
+`dux.app`). For the step from the name in capitals, give the old copy that file name with
+`UPDATE_TEST_OLD_NAME` (and a build of 0.3.0, build 34, as `UPDATE_TEST_OLD_APP`).
 
 **`prepare` and `run`** make an older copy of the app under the file name `DuckDB.app`
 (a copy of `build/dux.app`, or of `UPDATE_TEST_OLD_APP`), stamped as the last build before the app had a version of
