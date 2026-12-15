@@ -53,6 +53,9 @@ wait Sql.Results.Card.1 5 , pinned
 rclickat Sql.Results.Card.1
 click Sql.Results.Menu.copySQL
 clipboard ^SELECT\s+i \* 2 AS twice
+# (Into the editor where the cursor is: at the end of its text, on a line of its own.)
+clickat Sql.Editor
+key Ctrl+End
 rclickat Sql.Results.Card.2
 click Sql.Results.Menu.insertSQL
 wait Sql.Editor 5 nowhere;\s+SELECT\s+i AS id,
