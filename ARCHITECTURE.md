@@ -1121,6 +1121,27 @@ drawing follows when the gesture has ended (`MapRenderer.draw(in:viewport:moving
 Without the map file (a build that left `scripts/build-map-data.sh` out) the geometry is
 shown on a graticule alone, with a line that says so.
 
+**The panel without AppKit** (`MapScene.swift`, `MapSession.swift`, `MapPalette.swift` in
+`Sources/Geometry`). For a window on another toolkit the panel exists a second time as
+values. `MapSession` is what the view keeps: the geometries, their placement and extent, the
+viewport, and fit, pan, zoom and resize with the view's rules (a fitted view stays fitted
+when it is resized; a step that changes nothing does not unfit it), the read-out and the
+sentences for a screen reader. `MapSceneBuilder` makes a `MapScene` of it: the picture as a
+list of operations in view coordinates (fill, clip to a tile, path with fill and stroke,
+ellipse, rounded box, text with or without a halo), in which everything `MapRenderer.draw`
+decides is already decided: the level, the reduction far out, what is in sight, the six
+passes over the world, the graticule and its labels, the geometries with their simplified
+outlines kept per factor of two, markers and the ring around a speck, the names by rank
+without overlap and outside the corners, the scale, the note. A drawer only follows the
+list and says how large a text is in its fonts. `MapPalette` has the colours as numbers
+(the theme's values; the charts' category colours are handed in, Geometry does not know
+VegaLite). `MapRenderer` does not draw from the list: it keeps its paths as `CGPath` and
+its picture of the world for gestures, and is as it was. That the two are the same
+picture is a test (`Tests/GeometryViewsTests/SceneTests.swift`): the list drawn with Core
+Graphics against `MapRenderer`'s drawing, pixel by pixel, on a small map and on the app's
+from the whole world to a street. DUX for Windows draws the list with GDI+
+(`Sources/DuxCore/MapPicture.swift`, `MapCore.swift`; `docs/WINDOWS.md`, "The map panel").
+
 **In the result grid** (`Workbench/GeometryCells.swift`, `ResultGridViewController`,
 `GridGeometryMaps.swift`). `GeometryCells` belongs to one result: it knows which columns
 hold geometries (GEOMETRY at once; BLOB and text columns from a sample of the first rows,
@@ -1153,20 +1174,19 @@ row ids of the pages), and implements:
    picture coordinates with y down; `GeometrySketchRenderer` is forty lines) and the label
    of `GeometryCellContent`, the placeholder while it is `nil`, and `spoken` for the screen
    reader;
-2. the map's drawing: what `MapRenderer` does with `WorldMap` (tiles of a level:
-   `tiles(in:level:)`, `tile(_:)`, layers of rings and lines, labels), `MapViewport`
-   (projection, `toView`, `visiblePlane`), `Graticule`, `MapScale` and `MapReadout`: land,
-   lakes, rivers and borders per layer in the theme's colours, names, the geometries, the
-   graticule with its labels, the scale bar, the note of `GeometryPlacement`; and the
-   picture that is moved during a gesture;
+2. the map's drawing: follow a `MapScene` (`MapSceneBuilder.scene(_:palette:measure:)`:
+   rectangles, clipped paths, ellipses, boxes and texts in view coordinates, in order, with
+   the colours of `MapPalette`), and show the last picture moved and scaled during a
+   gesture;
 3. the map's hands: drag, wheel, pinch, double click and keys turned into
-   `MapViewport.panned`, `zoomed(by:around:)` and the fit (`fittedViewport`), the read-out
-   under the pointer, the three buttons and the one for a window;
+   `MapSession.panned`, `zoomed(by:around:)` and `fitted()`, the read-out under the pointer
+   (`MapSession.readout(at:)`), the three buttons and the one for a window;
 4. hosting: a row that grows by `GeometryCells.map(row:)?.height` with the map under it, the
    handle on its lower edge (`setMapHeight`), the window for one or several geometries
    (`GeometryCells.geometry` and `geometries`), the menu item, and the keys (right, left,
    Space) calling `toggleMap`;
-5. finding the map file beside the program (`WorldMapFile.url` is the Mac's answer).
+5. finding the map file beside the program (`WorldMapFile.url` is the Mac's answer,
+   `MapPanels.mapFile` the one of DUX for Windows).
 
 `geometry-check` is all of this as a program: `sheet` and `shots` write pictures, `map` one
 picture of a statement's geometries, `show` opens the panel in a window, `measure` prints
