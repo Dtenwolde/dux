@@ -323,6 +323,37 @@ internal sealed class AskPane : UserControl
             lines.Children.Add(Suggestion(text, "Ask.Start.Suggestion." + ++number, () => { Core.Call("ask", ("text", text)); FocusInput(); }));
         }
         panel.Children.Add(lines);
+
+        // What was opened last: two beside each other, as on the Mac's page; a click opens it again.
+        if (page.Part("recent") is JsonElement recent && recent.GetArrayLength() > 0)
+        {
+            var heading2 = new TextBlock { Text = page.Text("recentHeading"), Style = Ui.Style("CaptionTextBlockStyle"), Foreground = Ui.Secondary, Margin = new Thickness(4, 8, 0, 0) };
+            AutomationProperties.SetAutomationId(heading2, "Ask.Start.Recent");
+            var cards = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
+            cards.ColumnDefinitions.Add(new ColumnDefinition());
+            cards.ColumnDefinitions.Add(new ColumnDefinition());
+            var at = 0;
+            foreach (var item in recent.EnumerateArray())
+            {
+                var path = item.Text("path");
+                var words = new StackPanel { Spacing = 1 };
+                words.Children.Add(new TextBlock { Text = item.Text("name"), TextTrimming = TextTrimming.CharacterEllipsis });
+                words.Children.Add(new TextBlock { Text = item.Text("detail"), Style = Ui.Style("CaptionTextBlockStyle"), Foreground = Ui.Secondary, TextTrimming = TextTrimming.CharacterEllipsis });
+                var card = new Button { Content = words, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 7, 12, 8) };
+                Ui.Name(card, "Ask.Start.Recent." + (at + 1), item.Text("name") + ", " + item.Text("detail"));
+                ToolTipService.SetToolTip(card, path);
+                card.Click += (_, _) => Core.Call("open", ("paths", new[] { path }));
+                if (at / 2 >= cards.RowDefinitions.Count) cards.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Grid.SetRow(card, at / 2);
+                Grid.SetColumn(card, at % 2);
+                cards.Children.Add(card);
+                at++;
+            }
+            var recentPanel = new StackPanel { Spacing = 6, MaxWidth = 520 };
+            recentPanel.Children.Add(heading2);
+            recentPanel.Children.Add(cards);
+            panel.Children.Add(recentPanel);
+        }
         return panel;
     }
 

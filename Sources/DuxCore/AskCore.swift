@@ -33,7 +33,14 @@ extension Core {
         state["ready"] = ready
         if ready, let entry = conversation.model() { state["model"] = "\(entry.name) · on this computer" }
         if ready, state["models"] == nil, conversation.turns.isEmpty {
-            state["start"] = AskOutline.start(hasData: model.hasTables || !conversation.subjects.isEmpty, sample: sample)
+            var start = AskOutline.start(hasData: model.hasTables || !conversation.subjects.isEmpty, sample: sample)
+            // (What was opened last, as on the Mac's page: at most four, each with what it is and where.)
+            let recent = recentForStart()
+            if !recent.isEmpty {
+                start["recent"] = recent
+                start["recentHeading"] = "Recent"
+            }
+            state["start"] = start
         }
         state["conversations"] = model.conversations.enumerated().map { index, one in
             ["title": one.title, "current": index == model.selectedConversation, "running": one.isRunning] as [String: Any]

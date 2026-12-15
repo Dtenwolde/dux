@@ -72,7 +72,8 @@ extension CoreTests {
         var titles = core.call(["cmd": "menu"])["titles"] as? [String: String] ?? [:]
         #expect(titles["view.columnExplorer"] == "Show Column Explorer")
         let data = (core.call(["cmd": "settings"])["panes"] as? [[String: Any]])?.last?["rows"] as? [[String: Any]] ?? []
-        #expect(data.first?["key"] as? String == "ShowColumnExplorer" && data.first?["value"] as? String == "false")
+        // (Among the lines of Data, after those of the databases.)
+        #expect(data.first { $0["key"] as? String == "ShowColumnExplorer" }?["value"] as? String == "false")
         // Switched on in Settings, it is back with its numbers.
         _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.showColumnExplorer, "value": "true"])
         state = Self.explorerPart(core)

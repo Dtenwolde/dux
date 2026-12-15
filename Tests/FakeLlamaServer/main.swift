@@ -5,7 +5,10 @@
 //
 // Environment:
 //   LLAMA_API_KEY        the key every /v1 request must carry (as the real server)
-//   FAKE_LLAMA_MODE      ok (default) | oom | badmodel | port-once | die-once | hang | context | slow | deaf
+//   FAKE_LLAMA_MODE      ok (default) | oom | badmodel | port-once | die-once | hang | context | slow | deaf | stall | dies | reads
+//                        (slow: the model is "loading" for FAKE_LLAMA_LOAD seconds, 0.6 when not said; stall: it
+//                        neither listens nor writes anything; dies: it says that it is loading and ends after half a
+//                        second; reads: before an answer it says twice how far it is with reading the prompt)
 //                        (deaf: does not end when asked to, SIGTERM, as a helper that is busy with a model may not
 //                        for a while; on Windows, where a helper is never asked, it is `ok`)
 //   FAKE_LLAMA_ANSWERS   a JSON file with a list of answers, given in order (the last one repeats)
@@ -72,7 +75,17 @@ if mode == "port-once", count("port") == 0 {
 #if !os(Windows)
 if mode == "deaf" { signal(SIGTERM, SIG_IGN) }
 #endif
-let loadedAt = Date().addingTimeInterval(mode == "slow" ? 0.6 : 0)
+if mode == "stall" {
+    while true { Thread.sleep(forTimeInterval: 1) }
+}
+let loadedAt = Date().addingTimeInterval(mode == "slow" ? Double(environment["FAKE_LLAMA_LOAD"] ?? "") ?? 0.6 : mode == "dies" ? 3_600 : 0)
+if mode == "dies" {
+    Thread.detachNewThread {
+        Thread.sleep(forTimeInterval: 0.5)
+        say("llama_model_load: something went wrong half way")
+        exit(3)
+    }
+}
 let answers: [Any] = environment["FAKE_LLAMA_ANSWERS"].flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
     .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [Any] } ?? ["```sql\nSELECT 42 AS answer\n```"]
 nonisolated(unsafe) var served = 0
@@ -119,6 +132,11 @@ func answer(_ connection: LoopbackServer.Connection) {
     func usage(_ completion: Int) -> [String: Any] {
         ["choices": [Any](), "usage": ["prompt_tokens": 100, "completion_tokens": completion, "total_tokens": 100 + completion],
          "timings": ["cache_n": 60, "prompt_n": 40, "prompt_ms": 20.0, "predicted_n": completion, "predicted_ms": 50.0]]
+    }
+    if mode == "reads" {
+        for (processed, time) in [(1_100, 2_500.0), (2_100, 5_000.0)] {
+            send(["choices": [Any](), "prompt_progress": ["total": 2_100, "cache": 100, "processed": processed, "time_ms": time]])
+        }
     }
     send(delta(["role": "assistant", "content": NSNull()]))
     if let call = given as? [String: Any] {

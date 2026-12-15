@@ -173,6 +173,22 @@
      "fail": "outOfMemory"
     }
    ]
+  },
+  {
+   "words": [
+    "places"
+   ],
+   "steps": [
+    {
+     "call": "run_query",
+     "arguments": {
+      "sql": "SELECT * FROM (VALUES\n  ('Amsterdam', {'country': 'Netherlands', 'founded': 1275, 'known_for': ['canals', 'a port']}, 'POINT (4.9 52.37)'::GEOMETRY),\n  ('Utrecht', {'country': 'Netherlands', 'founded': 1122, 'known_for': ['a tower']}, 'POINT (5.12 52.09)'::GEOMETRY),\n  ('Lyon', {'country': 'France', 'founded': -43, 'known_for': ['two rivers']}, 'POINT (4.84 45.76)'::GEOMETRY)\n) t(city, facts, place)"
+     }
+    },
+    {
+     "say": "Three of the cities, each with what is known about it and where it is:\n\n{{result:$last}}\n\nA click on the facts folds them out; a click on the place opens its map."
+    }
+   ]
   }
  ],
  "fallback": [
