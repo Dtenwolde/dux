@@ -37,6 +37,8 @@ internal sealed class AskPane : UserControl
     private Button newButton = null!;
     private JsonElement? conversations;
     private readonly Dictionary<string, TurnView> turnViews = new();
+    /// <summary>The cards of the models that can be downloaded, while Ask has none: by the model's id.</summary>
+    private readonly Dictionary<string, CardParts> modelCards = new();
     private Rectangle dropOutline = new();
     private FontIcon? dropIcon;
     private string shown = "", emptyShown = "", queueShown = "", subjectsShown = "";
@@ -220,13 +222,18 @@ internal sealed class AskPane : UserControl
         var models = ask.Part("models");
         var start = ask.Part("start");
         var hasTurns = turns.GetArrayLength() > 0;
-        var empty = hasTurns ? "" : unavailable + "\u001f" + (models?.GetRawText() ?? "") + "\u001f" + (start?.GetRawText() ?? "") + "\u001f" + ask.Text("memory");
+        // (Of the models, what their cards are made of: how far a download is, and what the card says and offers
+        // then, is shown in the cards that are there.)
+        var cards = models == null ? "" : string.Join("\u001e", models.Value.EnumerateArray().Select(row =>
+            string.Join("\u001d", row.Text("id"), row.Text("name"), row.Text("summary"), row.Text("facts"), row.Text("origin"), row.Flag("recommended") ? "r" : "")));
+        var empty = hasTurns ? "" : unavailable + "\u001f" + (models == null ? "none" : cards) + "\u001f" + (start?.GetRawText() ?? "") + "\u001f" + ask.Text("memory");
         if (!hasTurns)
         {
             if (empty != emptyShown || shown != "")
             {
                 shown = "";
                 turnViews.Clear();
+                modelCards.Clear();
                 column.Children.Clear();
                 if (unavailable.Length > 0)
                     column.Children.Add(new InfoBar { Severity = InfoBarSeverity.Informational, IsOpen = true, IsClosable = false, Title = "Asking is not ready", Message = unavailable });
@@ -236,6 +243,10 @@ internal sealed class AskPane : UserControl
                     column.Children.Add(Ui.Caption(ask.Text("memory")));
                 }
                 else if (start is JsonElement page) column.Children.Add(StartPage(page));
+            }
+            else if (models != null)
+            {
+                foreach (var row in models.Value.EnumerateArray()) ShowModel(row);
             }
             emptyShown = empty;
             return;
@@ -369,11 +380,23 @@ internal sealed class AskPane : UserControl
         return button;
     }
 
-    /// <summary>One model that can be downloaded: what it is, how large, where it comes from, and how far its download is.</summary>
-    private static UIElement ModelCard(JsonElement row)
+    /// <summary>What of a model's card changes while it is downloaded.</summary>
+    private sealed class CardParts
+    {
+        public ProgressBar Bar = new();
+        public TextBlock Status = new();
+        public Button Button = new();
+        public string Label = "";
+    }
+
+    /// <summary>One model that can be downloaded: what it is, how large, where it comes from, and how far its download
+    /// is. The card is made once; a download then moves its bar and changes its words (ShowModel): a bar that
+    /// was made anew for every step would start at nothing each time and run up to where the download is.</summary>
+    private UIElement ModelCard(JsonElement row)
     {
         var id = row.Text("id");
-        var state = row.Text("state");
+        var parts = new CardParts();
+        modelCards[id] = parts;
         var text = new StackPanel { Spacing = 4 };
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         title.Children.Add(new TextBlock { Text = row.Text("name"), Style = Ui.Style("BodyStrongTextBlockStyle") });
@@ -381,31 +404,55 @@ internal sealed class AskPane : UserControl
         text.Children.Add(title);
         foreach (var line in new[] { row.Text("summary"), row.Text("facts"), row.Text("origin") })
             if (line.Length > 0) text.Children.Add(Ui.Caption(line));
-        if (state is "downloading" or "paused" or "verifying")
-            text.Children.Add(new ProgressBar { Minimum = 0, Maximum = 1, Value = row.Part("fraction")?.GetDouble() ?? 0, IsIndeterminate = state == "verifying", ShowPaused = state == "paused", Margin = new Thickness(0, 6, 0, 2) });
-        var status = row.Text("status");
-        if (status.Length > 0)
-        {
-            var line = Ui.Caption(status, Ui.Brush("TextFillColorPrimaryBrush"));
-            AutomationProperties.SetAutomationId(line, "Model.Status." + id);
-            text.Children.Add(line);
-        }
+        parts.Bar = new ProgressBar { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 6, 0, 2), Visibility = Visibility.Collapsed };
+        Ui.Name(parts.Bar, "Model.Bar." + id, "Download of " + row.Text("name"));
+        text.Children.Add(parts.Bar);
+        parts.Status = Ui.Caption("", Ui.Brush("TextFillColorPrimaryBrush"));
+        AutomationProperties.SetAutomationId(parts.Status, "Model.Status." + id);
+        text.Children.Add(parts.Status);
         var card = new Grid { Padding = new Thickness(16, 12, 16, 12), ColumnSpacing = 16, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
                               Background = Ui.Brush("CardBackgroundFillColorDefaultBrush"), BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush") };
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         card.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         card.Children.Add(text);
-        string? label = state switch { "none" or "failed" => row.Flag("fits") ? "Download" : null, "paused" => "Resume", "downloading" => "Pause", _ => null };
-        if (label != null)
-        {
-            var button = new Button { Content = label, VerticalAlignment = VerticalAlignment.Center };
-            if (label == "Download" && row.Flag("recommended")) button.Style = Ui.Style("AccentButtonStyle");
-            Ui.Name(button, "Model." + label + "." + id, label + " " + row.Text("name"));
-            button.Click += (_, _) => Core.Call(label == "Pause" ? "modelPause" : "modelDownload", ("id", id));
-            Grid.SetColumn(button, 1);
-            card.Children.Add(button);
-        }
+        // (As wide for Pause as for Resume: the bar beside it keeps its length.)
+        parts.Button = new Button { VerticalAlignment = VerticalAlignment.Center, MinWidth = 88, Visibility = Visibility.Collapsed };
+        parts.Button.Click += (_, _) => { if (parts.Label.Length > 0) Core.Call(parts.Label == "Pause" ? "modelPause" : "modelDownload", ("id", id)); };
+        Grid.SetColumn(parts.Button, 1);
+        card.Children.Add(parts.Button);
+        ShowModel(row);
         return card;
+    }
+
+    /// <summary>What the card of a model says now: only what is different is set, so that the bar goes from where it
+    /// was to where the download is, and the button that has the keyboard keeps it.</summary>
+    private void ShowModel(JsonElement row)
+    {
+        var id = row.Text("id");
+        if (!modelCards.TryGetValue(id, out var parts)) return;
+        var state = row.Text("state");
+        var busy = state == "verifying";
+        if (parts.Bar.IsIndeterminate != busy) parts.Bar.IsIndeterminate = busy;
+        if (parts.Bar.ShowPaused != (state == "paused")) parts.Bar.ShowPaused = state == "paused";
+        // (How far it is, is said while it is downloaded or paused; a bar that is not shown keeps what it had.)
+        if (state is "downloading" or "paused")
+        {
+            var fraction = row.Part("fraction")?.GetDouble() ?? 0;
+            if (parts.Bar.Value != fraction) parts.Bar.Value = fraction;
+        }
+        parts.Bar.Visibility = state is "downloading" or "paused" or "verifying" ? Visibility.Visible : Visibility.Collapsed;
+        var status = row.Text("status");
+        if (parts.Status.Text != status) parts.Status.Text = status;
+        parts.Status.Visibility = status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var label = state switch { "none" or "failed" => row.Flag("fits") ? "Download" : "", "paused" => "Resume", "downloading" => "Pause", _ => "" };
+        if (label != parts.Label)
+        {
+            parts.Label = label;
+            parts.Button.Content = label;
+            parts.Button.Style = Ui.Style(label == "Download" && row.Flag("recommended") ? "AccentButtonStyle" : "DefaultButtonStyle");
+            if (label.Length > 0) Ui.Name(parts.Button, "Model." + label + "." + id, label + " " + row.Text("name"));
+        }
+        parts.Button.Visibility = label.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // MARK: what the conversation is about, and what waits

@@ -103,6 +103,7 @@ enum HelpFigures {
             "ask.seconds": String(Int(LlamaAssistant.defaultAgentSeconds)),
             "ask.statement-seconds": String(Int(AskPolicy.timeBudget)),
             "chart.rows": Words.count(AskCharts.maxRows),
+            "map.rows": Words.count(AskMaps.maxRows),
             "archive.files": Words.count(archive.files),
             "archive.size": ByteText.size(archive.bytes),
             "recent.count": String(RecentList.limit),
