@@ -38,6 +38,6 @@ Tables are kept when the database is a file. A scratch database is in memory, so
 
 ## Closing a window {#closing}
 
-Closing the last window ends the app, and everything comes back the next time. Only when tables in memory would be lost does the app ask first, with {{ui:Save Database As…}} as one of the answers.
+Closing the last window ends the app, and everything comes back the next time. Only when tables in memory would be lost does the app ask first, once: {{ui:Close}} closes and lets the tables go, {{ui:Save Database As…}} saves the database to a file you choose and then closes, and {{ui:Cancel}} leaves the window open.
 
 Closing one window of several closes that window only. A window on a database file is closed without a question: its tabs are kept with the file and are there when you open it again. For a scratch window the app asks: {{ui:Keep for Later}} keeps its tabs for {{menu:File > Reopen Closed Window}}, which brings back the last {{closed.count}} windows you closed; {{ui:Discard}} forgets it. An empty scratch window is closed without a question.

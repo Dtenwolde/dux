@@ -118,7 +118,9 @@ public sealed partial class MainWindow
         if (file != null && !closed) Core.Call("newDatabase", ("path", file.Path));
     }
 
-    private async void SaveDatabaseAs()
+    /// <summary>File > Save Database As…. `thenClose`: chosen in the question before closing; the window closes
+    /// when the database is in the file, and stays when no file is chosen or the save fails.</summary>
+    private async void SaveDatabaseAs(bool thenClose = false)
     {
         if (mode == "terminal") return;
         var words = Core.Call("saveQuestion");
@@ -126,7 +128,7 @@ public sealed partial class MainWindow
         WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
         picker.FileTypeChoices.Add("DuckDB database", new List<string> { ".duckdb" });
         var file = await picker.PickSaveFileAsync();
-        if (file != null && !closed) Core.Call("saveDatabase", ("path", file.Path));
+        if (file != null && !closed) Core.Call("saveDatabase", ("path", file.Path), ("thenClose", thenClose));
     }
 
     // MARK: closing
@@ -179,7 +181,7 @@ public sealed partial class MainWindow
                 if (result == ContentDialogResult.Primary) answer = "go";
                 else if (result == ContentDialogResult.Secondary) answer = question.Text("discard").Length > 0 ? "discard" : "saveAs";
                 Core.Call("closeAnswered", ("kind", kind), ("answer", answer), ("doNotAskAgain", again?.IsChecked == true));
-                if (answer == "saveAs") { SaveDatabaseAs(); break; }
+                if (answer == "saveAs") { SaveDatabaseAs(thenClose: true); break; }
                 if (answer == "cancel") break;
             }
         }

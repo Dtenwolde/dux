@@ -310,7 +310,9 @@ what the Mac does with a file opened from the Finder while the app runs. Argumen
 (the window of that folder), `--terminal`, `--database <file>`.
 
 Closing the last window is what Quit is on the Mac: nothing is asked, and everything comes back, except when
-tables in memory would be lost (`CloseQuestion`, with Save Database As…). Closing one window of several is the
+tables in memory would be lost (`CloseQuestion`, with Save Database As…). An answer stands for that closing:
+Close closes without the question coming again, and Save Database As… closes the window once the database is in
+the file (it stays when no file is chosen or the save fails). Closing one window of several is the
 Mac's closing of a window: a database file's window goes without a question, its tabs stay with the file; for a
 scratch window the Mac's question (Keep for Later, Discard, Save Database As…). The closed windows are the
 folders that say so, the last ten. An empty scratch window leaves nothing behind.
@@ -780,7 +782,8 @@ Execution side, the earlier results, geometries and their maps); 37 statements t
 the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
 answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
 light and dark; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing to
-place, which stay rows with a sentence that says why); 5 is
+place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
+in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

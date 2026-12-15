@@ -187,6 +187,8 @@ $scenes += @(
 )
 # (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
 $scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
+# (The question before the last window closes with tables in memory: each of its answers, and it is asked once.)
+$scenes += @{ steps = '52-close-asks-once.txt'; arguments = @(); environment = $files }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
