@@ -20,7 +20,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>disable</ImplicitUsings>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <!-- The number of this build of the version (DUX_BUILD, as the installer has it): the fourth number of the
          assembly's version, which is what an update is compared with. The version of the files (what Explorer
          shows, and what Windows Installer compares file by file) stays the version alone. -->
