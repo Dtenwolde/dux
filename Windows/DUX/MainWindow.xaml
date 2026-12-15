@@ -226,8 +226,9 @@
       <ContentControl x:Name="TerminalHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
     </Grid>
 
-    <!-- Settings and Help (SettingsPage.cs, HelpPage.cs): a page over the mode's view, with a way back. -->
-    <Grid x:Name="PageHost" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" TabFocusNavigation="Cycle" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+    <!-- Settings and Help (SettingsPage.cs, HelpPage.cs): a page over the mode's view, with a way back. It is over
+         the sidebar too, which joins the window's grid later (MainWindow.Sidebar.cs) and would be drawn on top. -->
+    <Grid x:Name="PageHost" Grid.Row="1" Grid.ColumnSpan="3" Canvas.ZIndex="1" Visibility="Collapsed" TabFocusNavigation="Cycle" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" />
   </Grid>
 </Window>
