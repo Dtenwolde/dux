@@ -348,6 +348,9 @@ import Testing
         let rig = try Rig(mode: "slow", startTimeout: 3, loadSeconds: 6)
         let events = await rig.events(request())
         #expect(events.last == .statement("SELECT 42 AS answer"), "\(events) \(rig.helper.logTail)")
+        // Where it computes, as it said itself: kept, and in the log in plain words.
+        #expect(await rig.helper.acceleration?.processor == "AVX2")
+        #expect((try? String(contentsOf: try #require(rig.helper.logFile), encoding: .utf8))?.contains("the model runs on the processor (AVX2)") == true)
         #expect((await rig.helper.lastLoadSeconds ?? 0) >= 5.9)
         // What is said meanwhile: the name at first, then the size of the file and the time so far.
         #expect(events.first == .status("Loading Test Model…"))
@@ -379,6 +382,79 @@ import Testing
         let log = try String(contentsOf: try #require(rig.helper.logFile), encoding: .utf8)
         #expect(log.contains("ended while starting") && log.contains("something went wrong half way"), "\(log)")
         await rig.close()
+    }
+
+    #if !os(Windows)
+    @Test func whenTheHelperForTheGraphicsCardDoesNotComeUpThePlainOneIsUsed() async throws {
+        let rig = try Rig(executable: URL(fileURLWithPath: "/usr/bin/false"), startTimeout: 10, plain: Rig.fake)
+        let events = await rig.events(request())
+        #expect(events.last == .statement("SELECT 42 AS answer"), "\(events)")
+        #expect(await rig.helper.usesPlain)
+        #expect(await rig.helper.acceleration?.why == "the helper for the graphics card did not start")
+        let log = try String(contentsOf: try #require(rig.helper.logFile), encoding: .utf8)
+        #expect(log.contains("program: \(Rig.fake.path)") && log.contains("did not come up"), "\(log)")
+        // (And it stays the helper: the next question does not try the other one again.)
+        await rig.helper.stop()
+        _ = await rig.events(request())
+        #expect(await rig.helper.starts == 3)
+        await rig.close()
+    }
+    #endif
+
+    @Test func whereTheModelComputesIsReadFromWhatTheHelperSays() {
+        let processor = "0.00.007.505 I cmn  common_param: system_info: n_threads = 8 (n_threads_batch = 8) / 16 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | AVX512 = 0 | LLAMAFILE = 1 | REPACK = 1 |"
+        let arm = "system_info: n_threads = 12 (n_threads_batch = 12) / 12 | CPU : NEON = 1 | ARM_FMA = 1 | DOTPROD = 1 | LLAMAFILE = 1 | REPACK = 1 |"
+        let card = "0.00.310.112 I llama_model_load_from_file_impl: using device Vulkan0 (NVIDIA GeForce RTX 4050 Laptop GPU) (unknown id) - 5862 MiB free"
+        let chip = "llama_model_load_from_file_impl: using device Vulkan0 (Intel(R) Arc(TM) Graphics) (0000:00:02.0) - 7921 MiB free"
+
+        // A graphics card, with part of the model and with all of it.
+        var found = LlamaAcceleration.read([processor, card, "load_tensors: offloading 24 repeating layers to GPU", "load_tensors: offloaded 25/33 layers to GPU"], forGraphics: true)
+        #expect(found == LlamaAcceleration(device: "NVIDIA GeForce RTX 4050 Laptop GPU", offloaded: 25, layers: 33, processor: "AVX2"))
+        #expect(found.words == "runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers" && found.usesGraphics)
+        found = LlamaAcceleration.read([chip, "load_tensors: offloaded 33/33 layers to GPU"], forGraphics: true)
+        #expect(found.words == "runs on Intel(R) Arc(TM) Graphics, 33 of 33 layers")
+        #expect(LlamaAcceleration.read(["x: using device MTL0 (Apple M3 Max) (unknown id) - 27647 MiB free", "load_tensors: offloaded 29/29 layers to GPU"], forGraphics: true).words
+                == "runs on Apple M3 Max, 29 of 29 layers")
+
+        // The plain helper: the processor, and which of its instructions.
+        found = LlamaAcceleration.read(["warning: no usable GPU found, --gpu-layers option will be ignored", processor])
+        #expect(found == LlamaAcceleration(processor: "AVX2") && found.words == "runs on the processor (AVX2)" && !found.usesGraphics)
+        #expect(LlamaAcceleration.read([arm]).words == "runs on the processor (NEON with dot product)")
+        #expect(LlamaAcceleration.read([processor.replacingOccurrences(of: "AVX512 = 0", with: "AVX512 = 1")]).words == "runs on the processor (AVX512)")
+        #expect(LlamaAcceleration.read([]).words == "runs on the processor")
+
+        // A helper for a graphics card that computes on the processor says why: no card, a card with none of the
+        // layers, and the plain helper in the place of one that did not start.
+        #expect(LlamaAcceleration.read(["ggml_vulkan: No devices found.", processor], forGraphics: true).words
+                == "runs on the processor (AVX2): no graphics card it can use was found")
+        #expect(LlamaAcceleration.read([processor], forGraphics: true).words == "runs on the processor (AVX2): no graphics card it can use was found")
+        found = LlamaAcceleration.read([processor, card, "load_tensors: offloaded 0/33 layers to GPU"], forGraphics: true)
+        #expect(found.words == "runs on the processor (AVX2): none of the model's layers went to NVIDIA GeForce RTX 4050 Laptop GPU" && found.device == nil)
+        #expect(LlamaAcceleration.read([processor], fellBack: true).words == "runs on the processor (AVX2): the helper for the graphics card did not start")
+
+        // Only these lines of the thousands are kept.
+        #expect(LlamaAcceleration.isOfInterest(card) && LlamaAcceleration.isOfInterest(processor) && LlamaAcceleration.isOfInterest("load_tensors: offloaded 0/33 layers to GPU"))
+        #expect(!LlamaAcceleration.isOfInterest("llama_model_loader: - kv   3: general.name str = Pond"))
+    }
+
+    @Test func howManyThreadsTheHelperIsGiven() {
+        // Twelve cores of one kind: all of them. Eight cores, each with two halves, are eight entries: eight.
+        #expect(LlamaThreads.choose(classes: Array(repeating: 0, count: 12))?.count == 12)
+        // Six fast and eight efficient cores: the six. Two fast and eight efficient: all ten.
+        #expect(LlamaThreads.choose(classes: Array(repeating: 1, count: 6) + Array(repeating: 0, count: 8))?.count == 6)
+        #expect(LlamaThreads.choose(classes: [1, 1] + Array(repeating: 0, count: 8))?.count == 10)
+        #expect(LlamaThreads.choose(classes: []) == nil)
+        #expect(LlamaThreads.choose(classes: [1, 1] + Array(repeating: 0, count: 8))?.words.contains("too few fast ones") == true)
+    }
+
+    @Test func aModelTheMemoryHasRoomForIsKeptLonger() {
+        var configuration = LlamaHelperConfiguration(executable: Rig.fake, idleSeconds: 300)
+        let gigabyte: UInt64 = 1 << 30
+        #expect(LlamaHelper.idle(configuration, modelBytes: 3 << 30, memory: 16 * gigabyte) == 300)
+        configuration.roomyIdleSeconds = 1_800
+        #expect(LlamaHelper.idle(configuration, modelBytes: 3 << 30, memory: 16 * gigabyte) == 1_800)
+        #expect(LlamaHelper.idle(configuration, modelBytes: 6 << 30, memory: 16 * gigabyte) == 300)
+        #expect(LlamaHelper.idle(configuration, modelBytes: 0, memory: 16 * gigabyte) == 300)
     }
 
     @Test func aLoadThatNeverEndsIsGivenUpAtTheCeiling() async throws {

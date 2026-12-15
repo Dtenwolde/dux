@@ -65,11 +65,15 @@ Settings removes it. The installer and the programs in it are signed.
 
 **The model for Ask.** Asking questions in plain language needs a model file, which is not
 part of the download. The app offers to get one ("Get a Model…"; later under Models… in the
-menu with the DuckDB mark, or in Settings > Ask). The recommended model, Qwen3.5 9B, is a
-download of about 5.7 GB and is meant for computers with 16 GB of memory or more. One with
-32 GB or more is offered a larger one instead (Qwen3.5 27B, 16.7 GB; from 48 GB Qwen3.5
-35B-A3B, 22 GB), and can still choose the 9B in the list. On a computer with less than 16 GB
-no model is offered; the SQL editor and the terminal work as always. Model files
+menu with the DuckDB mark, or in Settings > Ask). Which model is offered depends on how fast
+it will answer on your computer. On a Mac with Apple silicon, where the graphics processor
+computes the whole model, that is Qwen3.5 9B, a download of about 5.7 GB, from 16 GB of
+memory. A Mac with 32 GB or more is offered a larger one instead (Qwen3.5 27B, 16.7 GB; from
+48 GB Qwen3.5 35B-A3B, 22 GB), and can still choose the 9B in the list. Where the model is
+computed on the processor, as in the version for Windows, the offer is the smallest model,
+Qwen3.5 4B (2.7 GB): it is the quickest there and gets queries wrong more often. The larger
+ones are in the list, marked "Will be slow on this computer". On a computer with less than
+16 GB no model is offered; the SQL editor and the terminal work as always. Model files
 are kept in `~/Library/Application Support/DuckDB/Models` (on Windows in
 `%LOCALAPPDATA%\DuckDB\Models`). A model file you already have
 (GGUF) can be imported instead of downloaded.
