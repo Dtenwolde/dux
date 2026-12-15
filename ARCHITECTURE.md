@@ -1145,7 +1145,7 @@ VegaLite). `MapRenderer` does not draw from the list: it keeps its paths as `CGP
 its picture of the world for gestures, and is as it was. That the two are the same
 picture is a test (`Tests/GeometryViewsTests/SceneTests.swift`): the list drawn with Core
 Graphics against `MapRenderer`'s drawing, pixel by pixel, on a small map and on the app's
-from the whole world to a street. DUX for Windows draws the list with GDI+
+from the whole world to a street. dux for Windows draws the list with GDI+
 (`Sources/DuxCore/MapPicture.swift`, `MapCore.swift`; `docs/WINDOWS.md`, "The map panel").
 
 **In the result grid** (`Workbench/GeometryCells.swift`, `ResultGridViewController`,
@@ -1192,7 +1192,7 @@ row ids of the pages), and implements:
    (`GeometryCells.geometry` and `geometries`), the menu item, and the keys (right, left,
    Space) calling `toggleMap`;
 5. finding the map file beside the program (`WorldMapFile.url` is the Mac's answer,
-   `MapPanels.mapFile` the one of DUX for Windows).
+   `MapPanels.mapFile` the one of dux for Windows).
 
 `geometry-check` is all of this as a program: `sheet` and `shots` write pictures, `map` one
 picture of a statement's geometries, `show` opens the panel in a window, `measure` prints
