@@ -24,7 +24,7 @@ protocol ResultsViewDelegate: AnyObject {
 
 final class ResultsViewController: NSViewController, ResultGridDelegate, ColumnExplorerDelegate, NSSplitViewDelegate {
     /// The explorer is only shown when the results area is at least this wide.
-    static let widthForExplorer: CGFloat = 640
+    static let widthForExplorer = CGFloat(ExplorerOutline.widthForExplorer)
 
     weak var delegate: ResultsViewDelegate?
     /// The selected tab's state, asked for on every `reload()`.
@@ -362,10 +362,10 @@ final class ResultsViewController: NSViewController, ResultGridDelegate, ColumnE
 
     private func layoutExplorer() {
         guard isViewLoaded else { return }
-        let hasRoom = view.bounds.width >= Self.widthForExplorer
         // Beside an error or a message there is nothing for it to explain (the wish is kept).
         // (While a statement runs it stays as it is: it neither comes for the wait nor goes with it.)
-        let visible = isExplorerWanted && hasRoom && !showsExecution && (isWaitingForResult ? isExplorerVisible : hasResultToExplain)
+        let visible = ExplorerOutline.isShown(wanted: isExplorerWanted, areaWidth: view.bounds.width, showsExecution: showsExecution, isWaitingForResult: isWaitingForResult,
+                                              wasShown: isExplorerVisible, hasResultToExplain: hasResultToExplain)
         if visible != isExplorerVisible {
             isExplorerVisible = visible
             // The explorer is always a pane of the split view and hidden when it is not shown
