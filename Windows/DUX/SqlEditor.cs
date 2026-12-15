@@ -769,21 +769,22 @@ internal sealed class SqlEditor : UserControl
 
     private void Paint()
     {
-        if (painting || scroller == null || XamlRoot == null || area.ActualHeight < 4) return;
+        if (painting || scroller is not ScrollViewer view || XamlRoot == null || area.ActualHeight < 4) return;
         painting = true;
-        try { PaintNow(); }
+        try { PaintNow(view); }
         catch (Exception problem) { App.Say("editor: " + problem); }
         finally { painting = false; }
     }
 
-    private void PaintNow()
+    // (`scroller`: the box's own, which is there by now; Paint says so.)
+    private void PaintNow(ScrollViewer scroller)
     {
         var clock = Stopwatch.GetTimestamp();
         // (A change the box made without saying so is told to the core here, not only taken.)
         if (Box.Text != text) { if (setting) Took(Box.Text); else { Note("text changed without the box saying so"); TextChanged(); } }
         // Where the box's coordinates are from: its own corner, or the corner of all of its text.
         // (A letter that is far out of sight has no place: the height of a line is taken while the first one is in sight.)
-        if (text.Length > 0 && scroller!.VerticalOffset < 0.5)
+        if (text.Length > 0 && scroller.VerticalOffset < 0.5)
         {
             var first = Box.GetRectFromCharacterIndex(0, false);
             if (first.Height > 4) { lineHeight = first.Height; top0 = first.Y; }
@@ -811,7 +812,7 @@ internal sealed class SqlEditor : UserControl
         var wanted = GutterMarks + digits * ownAdvance + 12;
         if (Math.Abs(gutter.Width - wanted) > 0.5) gutter.Width = wanted;
 
-        var topLine = Math.Min(starts.Length - 1, Math.Max(0, (int)(scroller!.VerticalOffset / height) - 1));
+        var topLine = Math.Min(starts.Length - 1, Math.Max(0, (int)(scroller.VerticalOffset / height) - 1));
         // Where the box's places are counted from: the corner of its text (which goes along when the text is scrolled),
         // or the corner of what is seen of it. Far down in a long text the two are far apart, and the place of a line in sight says which.
         if (scroller.VerticalOffset > scroller.ViewportHeight + 4 * height && topLine + 2 < starts.Length)
