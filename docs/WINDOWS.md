@@ -1,6 +1,6 @@
-# DUX for Windows: for developers
+# dux for Windows: for developers
 
-DUX for Windows is the same app as on the Mac with a window made for Windows. This page says how it is put
+dux for Windows is the same app as on the Mac with a window made for Windows. This page says how it is put
 together, how to build and test it, and how to check a change by looking at the window.
 
 ## How it is put together
@@ -79,7 +79,7 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   argument that is being written in bold (and said in words in its accessible name). Shift+Alt+Down and
   Shift+Alt+Up go through the function's other signatures. Esc sends it away.
 - **What a name is.** The pointer at rest on a function, a table or a column, or Shift+F1 with the cursor in it,
-  shows the same card with what the name is. (F1 alone is DUX Help everywhere in the window, as ⌘? is on the
+  shows the same card with what the name is. (F1 alone is dux Help everywhere in the window, as ⌘? is on the
   Mac, where the editor's own key is the help's key with one more held, ⌃⌘?.)
 - **Live preview.** A query is run while it is written (as the Mac does it: limited, never a statement that
   changes something) and its rows are in the result pane; the status line says "Preview". What DuckDB says is
@@ -124,7 +124,7 @@ menu has when the editor formats by itself (while typing, as on the Mac, unless 
 ### Around the modes: the menu, Settings, the help, About, the models
 
 A WinUI window has no menu bar. The Mac's commands are in one menu behind the button with the three dots at the
-right of the title bar (F10 opens it), in the Mac's menus as menus inside it: DUX, File, Edit, Query, View,
+right of the title bar (F10 opens it), in the Mac's menus as menus inside it: dux, File, Edit, Query, View,
 DuckDB, Help. So a command has the same path on both platforms, and the help can name it. Which commands there
 are, where they stand, and their keys on both platforms is one list, `AppCommands` in
 `Sources/Workbench/Commands/AppCommands.swift`. A test on the Mac holds it against the menu bar the Mac app
@@ -137,7 +137,7 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | --- | --- | --- |
 | F10 | The menu | the menu bar |
 | Ctrl+, | Settings… | ⌘, |
-| F1 | DUX Help | ⌘? |
+| F1 | dux Help | ⌘? |
 | Ctrl+N, Ctrl+Shift+N | New Window, New Terminal Window | ⌘N, ⌥⌘N |
 | Ctrl+T, Ctrl+W, Ctrl+Shift+T | New Tab, Close Tab, Reopen Closed Query Tab | ⌘T, ⌘W, ⌥⌘T |
 | Ctrl+O | Open… | ⌘O |
@@ -183,7 +183,7 @@ What of the Mac's window this one has, where a setting or a command depends on i
 `updates`): naming a feature there brings its lines of Settings and its commands of the menu, in the Mac's places
 and words. All three are there. The editor's lines of Settings are written to the preferences the editor reads
 (`Editing` in the core), and the core brings the tab's editor in step when one changes. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
-when the menu opens they are put into the DUX menu, where the list of commands has `app.updates` (DUX > Check
+when the menu opens they are put into the dux menu, where the list of commands has `app.updates` (dux > Check
 for Updates…, the switch, and this copy's version). The line of Settings "Check for updates automatically" is
 the same switch, read and written through the updater's own `UpdateSettings`, not through the preferences.
 
@@ -282,7 +282,7 @@ and library, Microsoft's) are never signed again.
 
 ## Updates
 
-An installed DUX looks for a new version by itself, about once a day, and when DUX > Check for Updates… is
+An installed dux looks for a new version by itself, about once a day, and when dux > Check for Updates… is
 chosen in the menu behind "More" (the button with three dots in the title bar). It offers what it finds with the release notes
 (Install Update, Skip This Version, Remind Me Later), fetches the installer when told to, and on Install and
 Relaunch closes, lets Windows Installer replace it, and opens again. "Check for updates automatically" in the
@@ -379,8 +379,8 @@ tag is `v` + `APP_VERSION` of `release/release.env`, `Windows/DUX/DUX.csproj` ha
 commit is on `main` and `release/notes/<version>.md` is there. `build` makes the app's folder for each
 architecture from nothing (no cache), without any secret. `sign` takes the two folders, has Azure Trusted
 Signing sign what `sign-list` names, makes the installers from the signed folders, has those signed, and runs
-`verify-signed`; it compiles nothing. `release` (tags only) puts `DUX-<version>-windows-x64.msi`,
-`DUX-<version>-windows-arm64.msi`, their copies `DUX-windows-x64.msi` and `DUX-windows-arm64.msi`, and
+`verify-signed`; it compiles nothing. `release` (tags only) puts `dux-<version>-windows-x64.msi`,
+`dux-<version>-windows-arm64.msi`, their copies `dux-windows-x64.msi` and `dux-windows-arm64.msi`, and
 `dux-update-windows.json` on the release, the feed last, and reads them back by checksum. The installer's
 fourth number is `APP_BUILD`.
 
