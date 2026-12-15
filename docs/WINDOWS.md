@@ -1,6 +1,6 @@
-# DUX for Windows: for developers
+# dux for Windows: for developers
 
-DUX for Windows is the same app as on the Mac with a window made for Windows. This page says how it is put
+dux for Windows is the same app as on the Mac with a window made for Windows. This page says how it is put
 together, how to build and test it, and how to check a change by looking at the window.
 
 ## How it is put together
@@ -144,7 +144,7 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   typed with the line before it left free, so that both can be read; under the line where there is no room above. Shift+Alt+Down and
   Shift+Alt+Up go through the function's other signatures. Esc sends it away.
 - **What a name is.** The pointer at rest on a function, a table or a column, or Shift+F1 with the cursor in it,
-  shows the same card with what the name is. (F1 alone is DUX Help everywhere in the window, as ⌘? is on the
+  shows the same card with what the name is. (F1 alone is dux Help everywhere in the window, as ⌘? is on the
   Mac, where the editor's own key is the help's key with one more held, ⌃⌘?.)
 - **Live preview.** A query is run while it is written (as the Mac does it: limited, never a statement that
   changes something) and its rows are in the result pane; the status line says "Preview". The status line is at
@@ -211,7 +211,7 @@ can be dragged.
 ### Around the modes: the menu, Settings, the help, About, the models
 
 A WinUI window has no menu bar. The Mac's commands are in one menu behind the button with the three dots at the
-right of the title bar (F10 opens it), in the Mac's menus as menus inside it: DUX, File, Edit, Query, View,
+right of the title bar (F10 opens it), in the Mac's menus as menus inside it: dux, File, Edit, Query, View,
 DuckDB, Help. So a command has the same path on both platforms, and the help can name it. Which commands there
 are, where they stand, and their keys on both platforms is one list, `AppCommands` in
 `Sources/Workbench/Commands/AppCommands.swift`. A test on the Mac holds it against the menu bar the Mac app
@@ -224,7 +224,7 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | --- | --- | --- |
 | F10 | The menu | the menu bar |
 | Ctrl+, | Settings… | ⌘, |
-| F1 | DUX Help | ⌘? |
+| F1 | dux Help | ⌘? |
 | Ctrl+N, Ctrl+Shift+N | New Window, New Terminal Window | ⌘N, ⌥⌘N |
 | Ctrl+T, Ctrl+W, Ctrl+Shift+T | New Tab, Close Tab, Reopen Closed Query Tab | ⌘T, ⌘W, ⌥⌘T |
 | Ctrl+O | Open… | ⌘O |
@@ -273,7 +273,7 @@ What of the Mac's window this one has, where a setting or a command depends on i
 `updates`, `session`): naming a feature there brings its lines of Settings and its commands of the menu, in the Mac's places
 and words. All four are there. The editor's lines of Settings are written to the preferences the editor reads
 (`Editing` in the core), and the core brings the tab's editor in step when one changes. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
-when the menu opens they are put into the DUX menu, where the list of commands has `app.updates` (DUX > Check
+when the menu opens they are put into the dux menu, where the list of commands has `app.updates` (dux > Check
 for Updates…, the switch, and this copy's version). The line of Settings "Check for updates automatically" is
 the same switch, read and written through the updater's own `UpdateSettings`, not through the preferences.
 
@@ -326,6 +326,41 @@ default only where a person chose it (or where nothing else opens the type). Uni
 
 `DUX_SESSION=<folder>` keeps the session (`Session`, `Scratch`) in that folder instead of the person's; the
 scenes and the tests use it.
+
+### The icons
+
+The icon is DuckDB's, a disc with two shapes, in the logo's two colourings: the dark disc with yellow shapes,
+which is for a light surface, and the yellow disc with dark shapes, which is for a dark one (yellow on white is
+hard to see, and so is the dark disc on a dark taskbar). `scripts/make-windows-icon.swift` draws three files
+into `Windows/DUX/Assets`, each with every size from 16 to 256 pixels: `dux-light.ico`, `dux-dark.ico`, and
+`DUX.ico`, the dark disc with a thin yellow ring at its edge, which has an outline on any surface. Run it on a
+Mac when the logo changes; with a folder as its argument it also writes two sheets to look at.
+
+Windows has two settings (Settings > Personalization > Colors): "Windows mode" for its own surfaces, the taskbar
+among them, and "app mode" for the windows of apps. They can differ. The app is not packaged, so Windows knows
+one picture of it, the one in the program's file; only a window that runs can give another:
+
+| Where | Follows the setting | What it shows |
+| --- | --- | --- |
+| The taskbar's button of a window that is open, the window switcher (Alt+Tab) | yes, "Windows mode", at once when it changes | the window's two icons, small and large: `dux-light.ico` on a light taskbar, `dux-dark.ico` on a dark one |
+| The title bar | yes, the window's appearance ("app mode", or what Settings in the app says), at once | the same two, as a picture the window draws itself |
+| High contrast, both of the above | | `DUX.ico`: the colours are the person's own |
+| The program's file in Explorer, the Start menu, search, a button pinned to the taskbar while the app is not open, the file of a database (`.duckdb`), "Installed apps" | no | `DUX.ico`, from the program's file and the installer |
+
+`IconChoice.cs` is the rule (surface and setting in, icon out; `Windows/DUX.Tests` runs it), `WindowIcon.cs`
+reads the settings (`SystemUsesLightTheme` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`
+for the taskbar, the window's own `ActualTheme` for the title bar, the system's high contrast) and gives the
+window its icons with `WM_SETICON`. Both of them, the large and the small, are the taskbar's kind, and they
+are given together, the small one last: the taskbar draws the large one, but looks at it again only when the
+window is given a small one (seen on Windows 11: a large icon given alone left the old picture on the button).
+The caption, where the small one would otherwise be, is drawn by the window. The window's
+procedure (`Placement.cs`) says when a setting changed (`WM_SETTINGCHANGE` and its kin), and the choice is made
+again. The picture in the title bar is the icon file's own picture of the size the screen's scale asks for,
+not a larger one scaled down. Scene 47 changes the two settings one at a time and looks at both icons.
+
+The pictures that do not follow the setting could only do so in a packaged app (one with an identity, installed
+as MSIX or registered beside the files): its manifest names pictures for a dark and for a light taskbar
+(`altform-unplated`, `altform-lightunplated`). A shortcut and a program's file have one icon.
 
 Things that were learned the hard way:
 
@@ -500,7 +535,7 @@ and library, Microsoft's) are never signed again.
 
 ## Updates
 
-An installed DUX looks for a new version by itself, about once a day, and when DUX > Check for Updates… is
+An installed dux looks for a new version by itself, about once a day, and when dux > Check for Updates… is
 chosen in the menu behind "More" (the button with three dots in the title bar). It offers what it finds with the release notes
 (Install Update, Skip This Version, Remind Me Later), fetches the installer when told to, and on Install and
 Relaunch closes, lets Windows Installer replace it, and opens again. "Check for updates automatically" in the
@@ -597,8 +632,8 @@ tag is `v` + `APP_VERSION` of `release/release.env`, `Windows/DUX/DUX.csproj` ha
 commit is on `main` and `release/notes/<version>.md` is there. `build` makes the app's folder for each
 architecture from nothing (no cache), without any secret. `sign` takes the two folders, has Azure Trusted
 Signing sign what `sign-list` names, makes the installers from the signed folders, has those signed, and runs
-`verify-signed`; it compiles nothing. `release` (tags only) puts `DUX-<version>-windows-x64.msi`,
-`DUX-<version>-windows-arm64.msi`, their copies `DUX-windows-x64.msi` and `DUX-windows-arm64.msi`, and
+`verify-signed`; it compiles nothing. `release` (tags only) puts `dux-<version>-windows-x64.msi`,
+`dux-<version>-windows-arm64.msi`, their copies `dux-windows-x64.msi` and `dux-windows-arm64.msi`, and
 `dux-update-windows.json` on the release, the feed last, and reads them back by checksum. The installer's
 fourth number is `APP_BUILD`.
 
@@ -682,8 +717,9 @@ About and the list of models; 28 a name dragged out of the sidebar; 29 a copy th
 36 the result (nested values, the selection and what is copied, a hundred thousand rows, the Column Explorer, the
 Execution side, the earlier results, geometries and their maps); 37 statements typed faster than anybody types; 38
 the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
-answer, which grow with what is folded out under them; 47 a map in an answer (points with a name and a size, a
-GEOMETRY column, and rows with nothing to place, which stay rows with a sentence that says why); 5 is
+answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
+light and dark; 48 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing to
+place, which stay rows with a sentence that says why); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
@@ -706,4 +742,5 @@ be on the screen entirely (`size 800 560` on a small screen): `drive.ps1` moves 
 database file shows the file's path, so the folder of the data files is in the pictures; `-Under <folder>` makes
 it in another place than the temporary folder.
 
-`theme dark` and `theme light` switch the system's setting; take pictures in both.
+`theme dark` and `theme light` switch the system's two settings (`theme dark windows` and `theme dark apps`
+only one of them); take pictures in both.

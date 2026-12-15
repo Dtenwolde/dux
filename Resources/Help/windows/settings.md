@@ -1,15 +1,15 @@
 # Settings
 
-{{menu:DUX > Settings…}} opens Settings as a page over the window; Esc, or the arrow at its top left, goes back. It has four sections; every change applies at once and is kept. The ? beside a section's name opens this page at its part.
+{{menu:dux > Settings…}} opens Settings as a page over the window; Esc, or the arrow at its top left, goes back. It has four sections; every change applies at once and is kept. The ? beside a section's name opens this page at its part.
 
 ## General {#general}
 
 - {{setting:General > Appearance}} is {{ui:System}}, {{ui:Light}} or {{ui:Dark}}. System follows Windows. The same choice is in the menu, under {{menu:View > Appearance > System}}.
 - {{setting:General > Text size}} sets the text of the SQL editor. It goes from {{text.smallest}} to {{text.largest}} points and is {{text.default}} as it comes.
-- {{setting:General > When DUX opens}} is {{ui:Restore windows and tabs from last time}} or {{ui:Start with a new window}}. Restoring brings back your windows with their query tabs, their text and their conversations ([Your files](help:files#kept)). With a new window, {{menu:File > Reopen Windows from Last Session}} brings the others back.
+- {{setting:General > When dux opens}} is {{ui:Restore windows and tabs from last time}} or {{ui:Start with a new window}}. Restoring brings back your windows with their query tabs, their text and their conversations ([Your files](help:files#kept)). With a new window, {{menu:File > Reopen Windows from Last Session}} brings the others back.
 - {{setting:General > Open new windows in}} decides whether a new window opens with the editor or with the terminal.
 - {{setting:General > Confirm before closing a running session}} asks before a terminal whose DuckDB is still running is left or closed.
-- {{setting:General > Check for updates automatically}}: on, an installed {{app}} looks for a new version about once a day ([Updates](help:updates)). The same switch is in the DUX menu.
+- {{setting:General > Check for updates automatically}}: on, an installed {{app}} looks for a new version about once a day ([Updates](help:updates)). The same switch is in the dux menu.
 
 ## Ask {#ask}
 

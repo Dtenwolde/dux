@@ -33,7 +33,7 @@
                 AutomationProperties.AutomationId="Sidebar.Toggle" AutomationProperties.Name="Show Sidebar" ToolTipService.ToolTip="Show Sidebar (Ctrl+B)">
           <FontIcon Glyph="&#xE8A0;" FontSize="16" />
         </Button>
-        <Image x:Name="TitleIcon" Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" />
+        <Image x:Name="TitleIcon" Grid.Column="1" Width="16" Height="16" VerticalAlignment="Center" AutomationProperties.AutomationId="Title.Icon" />
         <TextBlock x:Name="TitleText" Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
         <TextBlock x:Name="SubtitleText" Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
       </Grid>
@@ -43,7 +43,7 @@
         <SelectorBarItem x:Name="ModeTerminal" Text="Terminal" AutomationProperties.AutomationId="Mode.Terminal" ToolTipService.ToolTip="Terminal (Ctrl+3)" />
       </SelectorBar>
       <!-- The window's menu: every command, with its keys (MainWindow.Around.cs fills it from the list of commands when it opens, F10
-           opens it too). The updater's commands are made here (MainWindow.Updates.cs) and stand in the DUX menu inside it. It ends where the
+           opens it too). The updater's commands are made here (MainWindow.Updates.cs) and stand in the dux menu inside it. It ends where the
            window's own buttons begin. -->
       <Button x:Name="MoreButton" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,146,0" Width="40" Height="32" Padding="0"
               Background="Transparent" BorderBrush="Transparent" AutomationProperties.AutomationId="App.More" AutomationProperties.Name="More" ToolTipService.ToolTip="More (F10)">

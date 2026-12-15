@@ -32,7 +32,7 @@ A file that is opened this way, or given to `DUX.exe` on a command line, opens a
 
 ## What is kept {#kept}
 
-When {{app}} opens, its windows are as you left them: each on its database, with its query tabs and their text, its conversations, the mode and the place on the screen. What you type is written down within a second or two, so it is there again even after the computer or the app stopped without warning. {{setting:General > When DUX opens}} in Settings starts with a new window instead; {{menu:File > Reopen Windows from Last Session}} then brings the others back.
+When {{app}} opens, its windows are as you left them: each on its database, with its query tabs and their text, its conversations, the mode and the place on the screen. What you type is written down within a second or two, so it is there again even after the computer or the app stopped without warning. {{setting:General > When dux opens}} in Settings starts with a new window instead; {{menu:File > Reopen Windows from Last Session}} then brings the others back.
 
 Tables are kept when the database is a file. A scratch database is in memory, so its tables end with its window; a window that comes back says so. With {{setting:Data > Keep scratch databases on disk between launches}} on, a new scratch database is a file of the app's and its tables come back too. Results are not kept: run the query again.
 

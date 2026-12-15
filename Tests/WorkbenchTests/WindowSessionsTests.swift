@@ -141,7 +141,7 @@ private func kinds(_ databases: [String] = [], sql: [String] = [], missing: [Str
         #expect(FileWords.saveName(title: "shop", databaseName: "shop", isScratch: false) == "shop copy.duckdb")
         #expect(FileWords.runningTitle(count: 1) == "A query is still running" && FileWords.runningTitle(count: 3) == "3 queries are still running")
         #expect(FileWords.tablesInMemoryTitle(names: ["Scratch 1"]) == "Scratch 1’s tables are in memory")
-        #expect(FileWords.tablesInMemoryText(app: "DUX").hasPrefix("They are gone when DUX quits;"))
-        #expect(FileWords.tablesInMemoryText(app: "DUX", quits: "closes").hasPrefix("They are gone when DUX closes;"))
+        #expect(FileWords.tablesInMemoryText(app: "dux").hasPrefix("They are gone when dux quits;"))
+        #expect(FileWords.tablesInMemoryText(app: "dux", quits: "closes").hasPrefix("They are gone when dux closes;"))
     }
 }

@@ -1,6 +1,6 @@
 # What is kept between launches. A window with two query tabs is closed the way a person closes it (Alt+F4); it
 # is the last window, so the app ends. Started again, the app brings the window back: its name, both tabs with
-# their texts, the tab that was in front, the sidebar as it was left. Then "When DUX opens" is set to a new
+# their texts, the tab that was in front, the sidebar as it was left. Then "When dux opens" is set to a new
 # window: the next launch begins with one, and File > Reopen Windows from Last Session brings the other back.
 size 1200 800
 mode SQL
@@ -34,7 +34,7 @@ shot kept-quit-light
 theme dark
 shot kept-quit-dark
 theme light
-# Settings > General > When DUX opens: Start with a new window.
+# Settings > General > When dux opens: Start with a new window.
 key Ctrl+Comma
 wait Page.Title 5 ^Settings$
 focus Setting.RestoreWindowsAtLaunch

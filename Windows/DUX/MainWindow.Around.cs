@@ -35,7 +35,7 @@ public sealed partial class MainWindow
     private void AddAround()
     {
         // (The button and its menu are made in MainWindow.xaml, with the updater's commands in it; the menu is
-        // filled anew whenever it opens, and those commands then stand in the DUX menu, where the Mac has them.)
+        // filled anew whenever it opens, and those commands then stand in the dux menu, where the Mac has them.)
         var menu = (MenuFlyout)MoreButton.Flyout;
         updateItems = menu.Items.Where(item => item is not MenuFlyoutSeparator).ToList();
         menu.Opening += (_, _) => FillMenu(menu);
@@ -124,7 +124,7 @@ public sealed partial class MainWindow
     // MARK: the menu
 
     /// <summary>The updater's commands (MainWindow.Updates.cs keeps them as they are to be). They are made in
-    /// MainWindow.xaml and stand in the DUX menu, where the Mac has them.</summary>
+    /// MainWindow.xaml and stand in the dux menu, where the Mac has them.</summary>
     private List<MenuFlyoutItemBase> updateItems = new();
     /// <summary>The menus inside the menu, by their titles. They are made once: an element that was shown cannot
     /// be put into another menu, so the menus stay, the updater's commands stay in theirs, and only the other

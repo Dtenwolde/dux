@@ -28,9 +28,9 @@
     <AssemblyVersion>$(Version).$(DUX_BUILD)</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <ApplicationIcon>Assets\DUX.ico</ApplicationIcon>
-    <Product>DUX</Product>
+    <Product>dux</Product>
     <Company>DuckDB</Company>
-    <AssemblyTitle>DUX</AssemblyTitle>
+    <AssemblyTitle>dux</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
@@ -41,8 +41,11 @@
          release\release.env). Without them the app is built all the same, and does not update itself. -->
     <AssemblyMetadata Include="DuxUpdateFeed" Value="$(DUX_UPDATE_FEED)" />
     <AssemblyMetadata Include="DuxUpdateKey" Value="$(DUX_UPDATE_KEY)" />
+    <!-- The icons (scripts/make-windows-icon.swift): DUX.ico is the program's own, the shortcut's and the installer's;
+         the window chooses between the three while it runs (IconChoice.cs). -->
     <Content Include="Assets\DUX.ico" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="Assets\DUX.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\dux-light.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\dux-dark.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Document.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

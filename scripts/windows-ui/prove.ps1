@@ -1,4 +1,4 @@
-# Proves, on a Windows desktop, that DUX for Windows does what it is for: it starts the app (a folder as
+# Proves, on a Windows desktop, that dux for Windows does what it is for: it starts the app (a folder as
 # scripts\build-windows.ps1 app makes it, or an installed copy), works its window through UI Automation
 # (drive.ps1, with the steps in steps\) and takes pictures of the window. Every step that waits for something
 # fails when it does not come, so the script's exit status says whether everything worked.
@@ -9,7 +9,7 @@
 #   -Shots   where the pictures go. Default: build\windows\shots
 #   -Ask     also asks a question (steps\5-ask.txt). It needs a model on this computer (the app's Ask mode offers
 #            the download) and takes minutes on a computer without a graphics card
-#   -Associations  also opens a database through what Windows has for it (steps\45-association.txt). It needs DUX
+#   -Associations  also opens a database through what Windows has for it (steps\45-association.txt). It needs dux
 #            installed from the installer, and -App naming the installed folder
 #   -Only    only these scenes, by the numbers their files begin with: -Only 7,9
 #   -Under   the folder in which the folder of data files is made (a window on a database file shows the file's
@@ -169,8 +169,10 @@ $scenes += @(
 )
 # (The rows under an answer grow with what is folded out under them.)
 $scenes += @{ steps = '46-ask-grid-grows.txt'; arguments = @(); environment = $played }
+# (The window's icons follow the system's two settings for light and dark, and a change of them.)
+$scenes += @{ steps = '47-icons.txt'; arguments = @() }
 # (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
-$scenes += @{ steps = '47-ask-map.txt'; arguments = @(); environment = $played }
+$scenes += @{ steps = '48-ask-map.txt'; arguments = @(); environment = $played }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)

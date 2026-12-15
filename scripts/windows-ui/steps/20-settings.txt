@@ -11,7 +11,7 @@ wait Settings.Section.general 5 ^General$
 wait Settings.Section.ask 5 ^Ask$
 wait Settings.Section.editor 5 ^SQL Editor$
 wait Settings.Section.data 5 ^Data$
-wait Settings.Version 5 ^DUX .*DuckDB
+wait Settings.Version 5 ^dux .*DuckDB
 ids Setting.
 focused Setting.Appearance
 chosen Setting.Appearance ^System$
@@ -31,7 +31,7 @@ focused Setting.TerminalFontSize
 number Setting.TerminalFontSize 14
 key Up
 number Setting.TerminalFontSize 15
-# When DUX opens: the windows and tabs of last time, as it comes.
+# When dux opens: the windows and tabs of last time, as it comes.
 key Tab
 focused Setting.RestoreWindowsAtLaunch
 chosen Setting.RestoreWindowsAtLaunch ^Restore windows and tabs from last time$

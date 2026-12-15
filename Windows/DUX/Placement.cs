@@ -19,6 +19,10 @@ internal static class Placement
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
     private static SubclassProc? keep;
+    /// <summary>Every message to the window, by its number, after the window has had it: for what must know of a
+    /// change of the system's settings (the window's icons).</summary>
+    public static event Action<uint>? Message;
+
     /// <summary>Files from another copy of the program, as JSON (`{"paths": […]}`): Sources/DuxCore/SessionCore.swift sends them.</summary>
     public static event Action<string>? HandedOver;
     private const long HandOverMark = 0x44555801;
@@ -74,6 +78,7 @@ internal static class Placement
                 Marshal.WriteInt32(lParam, 32, 16000);
                 Marshal.WriteInt32(lParam, 36, 16000);
             }
+            Message?.Invoke(message);
             return answer;
         };
         SetWindowSubclass(handle, keep, (IntPtr)1, IntPtr.Zero);
