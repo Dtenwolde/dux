@@ -132,7 +132,7 @@ $scenes += @(
   # (A copy that was not installed does not look for updates, and says so.)
   @{ steps = '29-updates-off.txt'; arguments = @() }
 )
-if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
+if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($Only.Count -gt 0) { $scenes = @($scenes | Where-Object { $Only -contains ($_.steps -split '-')[0] }) }
@@ -165,6 +165,14 @@ foreach ($scene in $scenes) {
     $picture = Join-Path $Shots 'failed.png'
     if (Test-Path -LiteralPath $picture) { Move-Item -Force -LiteralPath $picture -Destination (Join-Path $Shots ("failed-" + ($scene.steps -replace '\.txt$', '') + ".png")) }
   }
+  # The model's helper is the app's child and goes with it, however the app goes. The scene with the model ends
+  # the app outright, as a crash would: what then ends the helper is the system (a job the helper is in).
+  $helpers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($started.Id) AND Name='llama-server.exe'" | ForEach-Object { $_.ProcessId })
+  if ($scene.crash -and -not $started.HasExited) {
+    if ($helpers.Count -eq 0) { $failed += "$($scene.steps): no helper of the model was running at its end" }
+    Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue
+    [void]$started.WaitForExit(5000)
+  }
   # The window is closed the way a person closes it; a copy that does not go within a while is ended.
   if (-not $started.HasExited) {
     $started.CloseMainWindow() | Out-Null
@@ -179,6 +187,13 @@ foreach ($scene in $scenes) {
     }
   }
   if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+  $until = (Get-Date).AddSeconds(8)
+  while (@($helpers | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count -gt 0 -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 200 }
+  $left = @($helpers | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+  if ($left.Count -gt 0) {
+    $failed += "$($scene.steps): the model's helper was left behind when the app had gone"
+    foreach ($id in $left) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+  } elseif ($helpers.Count -gt 0) { Write-Output "ok: the model's helper went with the app$(if ($scene.crash) { ', which was ended outright' })" }
   Start-Sleep -Seconds 1
 }
 # Typing in the long script: half of the keystrokes were on screen within this many milliseconds, and the slowest.

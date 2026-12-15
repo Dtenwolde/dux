@@ -52,6 +52,9 @@
 #   ids <id prefix>                  prints the elements whose id begins so, with what they say
 #   count <id prefix> <number>       fails unless so many elements have an id that begins so
 #   width <id> <least> <most>        fails unless the element is so many pixels wide
+#   nowindow <process name> <seconds>
+#                                    until a program of that name runs (the model's helper), and fails when a window of
+#                                    it, or a console, has come onto the desktop since the scene began
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
 #                                    into it with real key strokes and Enter chooses it
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
@@ -169,6 +172,17 @@ public static class Drive {
       if (p == pid && IsWindowVisible(h) && c.ToString() == "WinUIDesktopWin32WindowClass") { found = h; return false; } return true; }, IntPtr.Zero);
     return found;
   }
+  // The windows on the desktop that can be seen: "<handle> <process> <class> <title>" each.
+  public static string[] Shown() {
+    var all = new List<string>();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(128); GetClassName(h, c, 128);
+      var t = new StringBuilder(160); GetWindowText(h, t, 160);
+      all.Add(h.ToInt64() + " " + p + " " + c + " " + t); return true; }, IntPtr.Zero);
+    return all.ToArray();
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   // (A file chooser is a window of a helper process of the system's: any dialog on the desktop counts.)
   public static IntPtr Dialog() {
     IntPtr found = IntPtr.Zero;
@@ -227,6 +241,9 @@ $main = [IntPtr]::Zero
 for ($i = 0; $i -lt 100 -and $main -eq [IntPtr]::Zero; $i++) { $main = [Drive]::MainWindow([uint32]$process.Id); if ($main -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
 if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: DUX has no window'; exit 1 }
 New-Item -ItemType Directory -Force $Shots | Out-Null
+# (The windows that were on the desktop before the scene: `nowindow` looks for those that came since.)
+$before = @{}
+foreach ($window in [Drive]::Shown()) { $before[($window -split ' ')[0]] = $true }
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
 # An element of the window by its id; or of a menu of the app, which is a window of its own beside the app's.
@@ -241,6 +258,14 @@ function Find([string]$id) {
   }
   return $null
 }
+# The name of the program a window belongs to, for a note.
+function Whose([uint32]$id) {
+  if ($id -eq 0) { return 'nobody' }
+  $other = Get-Process -Id $id -ErrorAction SilentlyContinue
+  if ($other) { return $other.ProcessName }
+  return "process $id"
+}
+
 function Element([string]$id) {
   for ($i = 0; $i -lt 40; $i++) {
     $found = Find $id
@@ -556,6 +581,32 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $w = [int](Element $id).Current.BoundingRectangle.Width
         if ($w -lt [int]$least -or $w -gt [int]$most) { throw "$id is $w pixels wide, not $least to $most" }
         Write-Output "ok: $id is $w pixels wide"
+      }
+      'nowindow' {
+        # A program the app starts beside itself has no window: a program for the console that is started without
+        # saying so gets a console of its own from Windows, and that is a window on the person's screen.
+        $name, $seconds = $rest -split ' '
+        $until = (Get-Date).AddSeconds([double]$seconds)
+        while (-not (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+          if ((Get-Date) -gt $until) { throw "no $name is running after $seconds s" }
+          Start-Sleep -Milliseconds 200
+        }
+        # (A console comes within a moment of the program; looked for a little longer than that.)
+        $looked = (Get-Date).AddSeconds(3)
+        do {
+          $theirs = @(Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.Id })
+          foreach ($window in [Drive]::Shown()) {
+            $handle, $owner, $class, $title = $window -split ' ', 4
+            if ($before[$handle] -or $owner -eq [string]$process.Id) { continue }
+            # (Its own window; or a console, which belongs to the program that hosts consoles and has the name of
+            # the program in it as its title. Another job's console on the same desktop has another title.)
+            if ($theirs -contains $owner -or ($class -in 'ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS', 'PseudoConsoleWindow' -and $title -like "*$name*")) {
+              throw "a window came up while $name runs: '$title' ($class, of $(Whose ([uint32]$owner)))"
+            }
+          }
+          Start-Sleep -Milliseconds 200
+        } while ((Get-Date) -lt $looked)
+        Write-Output "ok: $name runs ($($theirs -join ', ')) and has no window"
       }
       'is' {
         # A switch, a ticked command of a menu, or one choice of several: whether it is on.

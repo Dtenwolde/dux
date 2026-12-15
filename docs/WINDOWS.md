@@ -194,6 +194,13 @@ Things that were learned the hard way:
 - Use the system's brushes and styles (`ThemeResource`), so that light, dark and high contrast follow the system.
   A brush looked up in code (`Application.Current.Resources[...]`) is the theme's of that moment and stays so
   when the theme changes: name it in markup instead (a style or a template made with `XamlReader`).
+- A program for the console that the app starts beside itself (the model's helper, the system's `tar`) must be
+  started with `CREATE_NO_WINDOW`: the app has no console, and Windows gives such a child one of its own, which
+  is a window on the person's screen for as long as the child runs. Foundation's `Process` cannot say so;
+  `WindowlessProcess` (Sources/Assistant) starts these, and .NET's `ProcessStartInfo.CreateNoWindow` does it for
+  what the window starts. The scenes play the model's answers from a file and start no helper, which is how
+  this was missed: the scene with the model (5, `-Ask`) now fails when a window or a console comes up with the
+  helper, ends the app outright and fails when the helper is still there afterwards.
 - A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
 - `DUX_LOG=<file>` also gets `<file>.window`: what the window says when something in it fails.
 - Commands belong where they cannot be pushed out of sight at a small window size: in the row at the top.
