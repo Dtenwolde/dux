@@ -90,6 +90,8 @@ public sealed partial class MainWindow
                         if (id == "query.older") { ClosePage(); args.Handled = true; }
                         return;
                     }
+                    // (In the terminal the keys of the Query menu are the client's: Ctrl+D ends its input.)
+                    if (mode == "terminal" && id.StartsWith("query.")) return;
                     Do(id);
                     args.Handled = true;
                 };
@@ -217,7 +219,7 @@ public sealed partial class MainWindow
                 if (mode == "ask") askPane.FocusInput(); else editor.FocusBox();
                 break;
             case "file.newTerminalWindow": case "file.reopenTab": case "view.hideQueryLog": case "query.nextTab": case "query.previousTab": case "query.livePreview":
-            case "query.older": case "query.newer": case "query.latest": case "query.clearResults": case "query.clearAll":
+            case "query.keep": case "query.older": case "query.newer": case "query.latest": case "query.clearResults": case "query.clearAll":
                 Core.Call("command", ("id", id));
                 break;
             case "file.open": ChooseFile(); break;

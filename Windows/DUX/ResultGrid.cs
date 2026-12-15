@@ -1189,6 +1189,9 @@ internal sealed class ResultGrid : UserControl
         bool Down(VirtualKey k) => InputKeyboardSource.GetKeyStateForCurrentThread(k).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         bool control = Down(VirtualKey.Control), shift = Down(VirtualKey.Shift), alt = Down(VirtualKey.Menu);
         if (control && args.Key == VirtualKey.C) { Copy(shift ? "header" : "tsv"); args.Handled = true; return; }
+        // (Alt with Left, Right or Home is the Query menu's, here as in the editor: the result before this one, the
+        // one after it, the latest. Every level of a nested value folds with Alt and a click.)
+        if (alt && args.Key is VirtualKey.Left or VirtualKey.Right or VirtualKey.Home) return;
         var name = args.Key switch
         {
             VirtualKey.Left => "Left", VirtualKey.Right => "Right", VirtualKey.Up => "Up", VirtualKey.Down => "Down",

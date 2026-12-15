@@ -65,6 +65,17 @@ public enum AppCommands {
                                     "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F6", "Ctrl+F", "Ctrl+H", "F3", "Shift+F3", "Tab", "Shift+Tab", "Esc", "Ctrl+Break", "Ctrl+Space",
                                     "Shift+F1", "F2", "F12", "Alt+Enter", "Ctrl+.", "Ctrl+Shift+\\", "Shift+Alt+Right", "Shift+Alt+Left", "Shift+Alt+Down", "Shift+Alt+Up"]
 
+    /// The keys that other parts of the window have for themselves while the keyboard is in them (the plain
+    /// arrows and letters aside): a page over the mode's view (Settings, the help), the result grid, a map.
+    /// The menu must not listen for one of them, unless `sharedKeys` says which of the two it is when.
+    public static let viewKeys: [(view: String, keys: [String])] = [
+        ("a page", ["Esc", "Alt+Left", "Ctrl+F"]),
+        ("the result grid", ["Ctrl+C", "Ctrl+Shift+C", "Ctrl+A", "Ctrl+Left", "Ctrl+Right", "Ctrl+Up", "Ctrl+Down", "Home", "End", "Space", "Enter", "Esc"]),
+        ("a map", ["Plus", "Minus", "0", "Esc"]),
+    ]
+    /// A key that is a command of the menu and a view's own, and what decides.
+    public static let sharedKeys = ["Alt+Left": "Over a page it is the page's way back: the result is out of sight then, and the menu's command rests."]
+
     public static let all: [AppCommand] = {
         let app = AppIdentity.name
         return [
@@ -115,7 +126,7 @@ public enum AppCommands {
             AppCommand("query.runAll", ["Query", "Run All"], "⇧⌘↩", own("Ctrl+Shift+Enter")),
             AppCommand("query.cancel", ["Query", "Cancel"], "⌘.", own("Esc", "Ctrl+Break")),
             AppCommand("query.livePreview", ["Query", "Live Preview"], "⇧⌘L", keys("Ctrl+Shift+L")),
-            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", .notYet("Keeps the live preview's result. The result of every run is kept as it is.")),
+            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", keys("Ctrl+D")),
             AppCommand("query.older", ["Query", "Show Older Result"], "⌥⌘←", keys("Alt+Left"), group: true),
             AppCommand("query.newer", ["Query", "Show Newer Result"], "⌥⌘→", keys("Alt+Right")),
             AppCommand("query.latest", ["Query", "Show Latest Result"], "⌥⌘↑", keys("Alt+Home")),
@@ -217,7 +228,8 @@ public enum AppCommands {
     }
 
     /// What is wrong with the keys on Windows, in words; a test wants nothing: a key twice, a key of the editor's
-    /// taken for something else, Ctrl+Alt with a letter (which is AltGr, and types characters on many keyboards).
+    /// or of another view's taken for something else, Ctrl+Alt with a letter (which is AltGr, and types characters
+    /// on many keyboards).
     public static func keyProblems() -> [String] {
         var problems: [String] = []
         var seen: [String: String] = [:]
@@ -227,9 +239,15 @@ public enum AppCommands {
                 if let other = seen[key] { problems.append("\(key) is the key of \(other) and of \(command.id)") }
                 seen[key] = command.id
                 if listens, editorKeys.contains(key) { problems.append("\(key), the key of \(command.id), is a key of the editor") }
+                if listens, sharedKeys[key] == nil {
+                    for view in viewKeys where view.keys.contains(key) { problems.append("\(key), the key of \(command.id), is a key of \(view.view)") }
+                }
                 let parts = key.components(separatedBy: "+")
                 if parts.contains("Ctrl"), parts.contains("Alt") { problems.append("\(key), the key of \(command.id), is AltGr with a letter") }
             }
+        }
+        for key in sharedKeys.keys where seen[key] == nil || !viewKeys.contains(where: { $0.keys.contains(key) }) {
+            problems.append("\(key) is said to be shared, and is not")
         }
         return problems
     }

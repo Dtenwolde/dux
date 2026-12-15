@@ -50,7 +50,8 @@ key does. The window asks for the rows in sight (`gridRows`), tells what was pre
 - **Nested values.** A list, a struct, a map or a VARIANT is a summary in its cell
   (`NestedFormatter.summary`) with a mark that folds it out under its row, line by line, a list's first fifty
   items and a line that shows more. A click on the cell or a line, Space or Enter, Right and Left fold; Alt
-  with the click or the key folds all levels; Up and Down go through the lines.
+  with the click folds all levels (Alt with Left or Right is the Query menu's, in the grid too); Up and Down go
+  through the lines.
 - **Geometries.** A geometry's cell has a small drawing of its shape (`GeometrySketch`, drawn as a XAML path)
   and what it is. A click on the drawing, or Space, opens the map under the row (`MapPanel`, below); its lower
   edge is dragged to make it higher; it opens in a window of its own; "Show on Map" in the grid's menu shows
@@ -73,7 +74,9 @@ key does. The window asks for the rows in sight (`gridRows`), tells what was pre
   describes them): "Latest" first, then the newest the strip has room for, and the list of all at its end.
   A click shows that result again, Escape in the grid goes back to the latest; a card's menu runs its
   statement again, copies its SQL, inserts it into the editor, pins or removes it. Query > Show Older Result,
-  Show Newer Result and Show Latest Result are Alt+Left, Alt+Right and Alt+Home. Settings >
+  Show Newer Result and Show Latest Result are Alt+Left, Alt+Right and Alt+Home. A live preview leaves no
+  card by itself: Query > Keep Result (Ctrl+D) keeps the one on screen, pinned, under the statement the cursor
+  is in (`QueryTabModel.keepPreview`, as the Mac's ⌘D). Settings >
   "Keep previous results up to" is the memory they may use. They are kept while the window is open.
 
 With `DUX_GRID_TIMING` set to a file's name the grid writes a line for each layout and for each frame that
@@ -226,6 +229,7 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | Ctrl+Z, Ctrl+Y | Undo, Redo | ⌘Z, ⇧⌘Z |
 | Ctrl+Tab, Ctrl+Shift+Tab | Show Next, Previous Query Tab | ⌃⇥, ⌃⇧⇥ |
 | Ctrl+Shift+L | Live Preview | ⇧⌘L |
+| Ctrl+D | Keep Result (the live preview on screen becomes a pinned card of the strip) | ⌘D |
 | F2, F12, Alt+Enter or Ctrl+. | Rename…, Go to Definition, Apply Fix (the editor's keys) | none, ⌃⌘J, ⌥↩ |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Ask, SQL, Terminal | ⌘1 (Editor), ⌘2 (Terminal) |
 | Ctrl+I | Show or Hide Column Explorer | ⌘I |
@@ -601,7 +605,7 @@ Column Explorer of a result ("Columns"), sources that open the
 documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
 distribution of a column's values.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
-Use Selection for Find, Keep Result (which keeps a live preview's result), Clear (the terminal's screen), and
+Use Selection for Find, Clear (the terminal's screen), and
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
 are not there, because what they are about is not: the font, the markers of a statement's parts, keeping results
 between launches.

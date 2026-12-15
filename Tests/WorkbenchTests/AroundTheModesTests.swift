@@ -148,6 +148,12 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
     @Test func noKeyOnWindowsIsThereTwiceOrTakenFromTheEditor() {
         #expect(AppCommands.keyProblems().isEmpty, "\(AppCommands.keyProblems())")
         #expect(Set(AppCommands.all.map(\.id)).count == AppCommands.all.count)
+        // The earlier results and the kept preview have keys of their own, none of them the editor's, the grid's
+        // or a map's; Alt+Left alone is also a page's way back, and nothing else is shared.
+        #expect(AppCommands.command("query.keep")?.windowsKeys == ["Ctrl+D"] && AppCommands.command("query.older")?.windowsKeys == ["Alt+Left"])
+        #expect(AppCommands.command("query.newer")?.windowsKeys == ["Alt+Right"] && AppCommands.command("query.latest")?.windowsKeys == ["Alt+Home"])
+        #expect(Array(AppCommands.sharedKeys.keys) == ["Alt+Left"])
+        #expect(AppCommands.command("help.help")?.windowsKeys == ["F1"] && AppCommands.editorKeys.contains("Shift+F1") && !AppCommands.editorKeys.contains("F1"))
         // The keys the editor has for itself stay what they are.
         func keys(_ id: String) -> [String] { AppCommands.command(id)?.windowsKeys ?? [] }
         #expect(keys("query.run") == ["Ctrl+Enter", "F5"] && keys("query.runAll") == ["Ctrl+Shift+Enter"] && keys("query.format") == ["Ctrl+Shift+F"] && keys("query.formatAll") == ["Shift+Alt+F"])
@@ -209,7 +215,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         let help = AppCommands.windowsMenu([])
         #expect(help.item("DUX > Settings…")?.keys == "Ctrl+," && help.item("Query > Run")?.keys == "Ctrl+Enter, F5" && help.item("View > Appearance > Dark") != nil)
         #expect(help.item("File > Save Database…")?.keys == "Ctrl+S" && AppCommands.macMenu.item("File > Save Database…")?.keys == "⌘S")
-        #expect(help.item("File > Save Database As…")?.keys == "Ctrl+Shift+S" && help.item("File > Reopen Closed Window") != nil && help.item("File > Query > Keep Result") == nil)
+        #expect(help.item("File > Save Database As…")?.keys == "Ctrl+Shift+S" && help.item("File > Reopen Closed Window") != nil && help.item("Query > Keep Result")?.keys == "Ctrl+D")
     }
 }
 
