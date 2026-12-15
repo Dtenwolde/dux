@@ -79,7 +79,10 @@ enum ResultStoreSchema {
 
     static func insert(_ kept: KeptResult) -> String {
         let columns = kept.columns.enumerated().map { index, column in
-            ["name": column.name, "type": column.typeName, "stored": index < kept.storeColumns.count ? kept.storeColumns[index] : column.name]
+            var item = ["name": column.name, "type": column.typeName, "stored": index < kept.storeColumns.count ? kept.storeColumns[index] : column.name]
+            // (The store's own column is a GEOMETRY without a system: it is kept here.)
+            if let crs = column.coordinateSystem { item["crs"] = crs }
+            return item
         }
         let json = (try? JSONSerialization.data(withJSONObject: columns)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         func text(_ value: String?) -> String { value.map(sqlLiteral) ?? "NULL" }
@@ -97,7 +100,7 @@ enum ResultStoreSchema {
             if let data = rows.cell(row, 8)?.data(using: .utf8), let list = try? JSONSerialization.jsonObject(with: data) as? [[String: String]] {
                 for item in list {
                     let type = item["type"] ?? ""
-                    columns.append(ResultColumn(name: item["name"] ?? "", typeName: type, typeClass: columnClass(ofTypeNamed: type)))
+                    columns.append(ResultColumn(name: item["name"] ?? "", typeName: type, typeClass: columnClass(ofTypeNamed: type), coordinateSystem: item["crs"]))
                     stored.append(item["stored"] ?? item["name"] ?? "")
                 }
             }
