@@ -83,6 +83,10 @@ public final class AskConversationModel {
     /// The optional tool session instead of the fixed pipeline (question, statement, result).
     /// Off: it is not what the app does, and is kept for a runtime that proves it useful.
     public var usesToolSession = false
+    /// Whether an answer may have a map: the model is given the `map` tool, and `{{result:r3|map}}` is a map.
+    /// The program that shows the conversation says no while its window does not draw one: its answers would
+    /// have a result nobody can see. (The "Map" switch of a result, `showMap`, is that program's to offer.)
+    public var drawsMaps = true
     /// How many earlier turns go into a prompt, at most.
     public var historyLimit = 40
     /// The most statements the model may run for one question before it must answer.
@@ -335,6 +339,7 @@ public final class AskConversationModel {
         let tools = AskTools(instance: instance, session: session, syntax: syntax, policy: AskPolicy.policy(from: basePolicy), knowledge: knowledge,
                              subjects: subjects, firstResult: nextResult)
         tools.homeDirectory = homeInEffect
+        tools.drawsMaps = drawsMaps
         tools.viewFiles = viewFiles
         tools.onViewsMade = { [weak self] in Task { @MainActor in self?.onCatalogMayHaveChanged?() } }
         self.tools = tools
@@ -783,6 +788,10 @@ public final class AskConversationModel {
             // A statement with a chart: a query in the log and for everything that follows from one.
             step = AskStep(id: call.id, kind: .query, title: "Drew a chart", sql: call.arguments["sql"]); progress = "Drawing a chart…"
             step.chart = call.arguments["chart"].flatMap { AskCharts.isAuto($0) ? nil : $0 } ?? "auto"
+        case ToolName.map:
+            // A statement whose rows go on a map: a query in the log and for everything that follows from one.
+            step = AskStep(id: call.id, kind: .query, title: "Drew a map", sql: call.arguments["sql"]); progress = "Drawing a map…"
+            step.map = AskMaps.Request(arguments: call.arguments).arguments
         case ToolName.proposeStatement: step = AskStep(id: call.id, kind: .propose, title: "Proposed a statement", sql: call.arguments["sql"]); progress = "Writing a statement for you…"
         case ToolName.searchDocumentation:
             step = AskStep(id: call.id, kind: .search, title: "Searched the documentation for “\(call.arguments["query"] ?? "")”"); progress = "Searching the documentation…"
@@ -838,6 +847,8 @@ public final class AskConversationModel {
                     } else {
                         turn.steps[index].outcome = AskSQL.scrubbed(result.text)
                     }
+                    // (A map that was asked for and could not be drawn: the statement ran, and that is what the log says.)
+                    if turn.steps[index].map != nil, !result.isError, result.resultID.flatMap({ self.tools?.map($0) }) == nil { turn.steps[index].title = "Ran a query" }
                     // The same statement once more with a column added: the list shows the later one only (AskNear.swift).
                     if let syntax = self.syntax { turn.noteRefinements(by: callID, syntax: syntax) }
                     // A statement that would change something: DuckDB refused it, the person gets it with a Run button.
@@ -936,10 +947,13 @@ public final class AskConversationModel {
 
     /// How a result stands in the answer. One that `plot` drew is its chart wherever the answer names it (the model
     /// cites it like any result), and stays a chart when it is named again; its rows are behind the "Chart" switch.
+    /// The same for one that `map` drew: its map, with the rows behind the "Map" switch.
     private func place(_ block: inout AskDataBlock, as style: AnswerMarkup.ResultStyle) {
         if block.chart == nil, let drawn = tools?.chart(block.id) { block.chart = drawn }
+        if block.map == nil, let drawn = tools?.map(block.id) { block.map = drawn }
         let wasDrawn = tools?.chart(block.id) != nil || block.style == .chart
-        block.style = style == .table && wasDrawn ? .chart : style
+        let wasMapped = tools?.map(block.id) != nil || block.style == .map
+        block.style = style == .table && wasMapped ? .map : style == .table && wasDrawn ? .chart : style
     }
 
     /// This turn's results as the model read them, while its answer arrives (made once for a turn's steps).
@@ -995,6 +1009,17 @@ public final class AskConversationModel {
                 turn.answer += (turn.answer.isEmpty ? "" : "\n\n") + AnswerMarkup.resultMarker(drawn)
                 self.layOut(&turn, streaming: false)
             }
+            // The same for a map; and one that was asked for and not drawn is said in one sentence, when the answer does not.
+            if state == .finished, let drawn = turn.steps.last(where: { $0.map != nil && !$0.isError })?.resultID, tools.map(drawn) != nil,
+               !turn.dataBlocks.contains(where: { $0.id == drawn }) {
+                turn.answer += (turn.answer.isEmpty ? "" : "\n\n") + AnswerMarkup.resultMarker(drawn)
+                self.layOut(&turn, streaming: false)
+            }
+            if state == .finished, turn.steps.contains(where: { $0.map != nil }), let problem = tools.mapProblem,
+               !turn.dataBlocks.contains(where: { $0.map != nil }), !AskMaps.saysThereIsNoMap(turn.answer) {
+                turn.answer += (turn.answer.isEmpty ? "" : "\n\n") + "(" + problem + ")"
+                self.layOut(&turn, streaming: false)
+            }
             // A model that placed no result still has shown what its answer is about: one result under each item of
             // a list, all of them when it speaks of several, else the last query's rows (AskResults).
             if state == .finished, turn.dataBlocks.isEmpty {
@@ -1028,6 +1053,14 @@ public final class AskConversationModel {
                     let chosen = (try? await AskCharts.table(of: slot.base)).flatMap { AskCharts.choose(for: $0, sql: block.sql, question: turn.question) }
                     self.updateBlock(block.id, in: id) { block in
                         if let chosen { block.chart = AskChart(spec: chosen.json, isShown: true) } else { block.style = .table }
+                    }
+                }
+                // {{result:r3|map}} of a result that `map` did not draw: from its columns, when they say where the rows are; else it is its table.
+                if block.style == .map, block.map == nil {
+                    let planned = self.drawsMaps ? try? await AskMaps.plan(for: slot.base) : nil
+                    let drawable = planned != nil ? (try? await AskMaps.scene(of: slot.base, map: planned!, isCut: !block.isComplete)) != nil : false
+                    self.updateBlock(block.id, in: id) { block in
+                        if let planned, drawable { block.map = planned } else { block.style = .table }
                     }
                 }
                 await self.keepRows(of: block.id, in: id, tools: tools)
@@ -1181,6 +1214,36 @@ public final class AskConversationModel {
     public func setAttemptsShown(_ shown: Bool, for id: UUID) {
         update(id) { $0.attemptsShown = shown ? true : nil }
         onSave?()
+    }
+
+    /// The "Map" switch of a result: what it shows is kept with the result's block.
+    public func setMap(_ map: AskMap?, for blockID: String) {
+        for turn in turns where turn.dataBlocks.contains(where: { $0.id == blockID }) {
+            updateBlock(blockID, in: turn.id) { $0.map = map }
+        }
+        onSave?()
+    }
+
+    /// The "Map" switch is used: a result that has a map shows or hides it; one that has none gets one from its
+    /// columns (`AskMaps.plan`), when they say where its rows are. Returns the one sentence that says why there is
+    /// no map, when there is none.
+    @discardableResult
+    public func showMap(_ shown: Bool, for blockID: String) async -> String? {
+        guard let block = turns.flatMap(\.dataBlocks).first(where: { $0.id == blockID }) else { return nil }
+        if var map = block.map {
+            map.isShown = shown
+            setMap(map, for: blockID)
+            return nil
+        }
+        guard shown, let slot = slot(for: blockID) else { return nil }
+        do {
+            let planned = try await AskMaps.plan(for: slot.base)
+            _ = try await AskMaps.scene(of: slot.base, map: planned, isCut: !block.isComplete)
+            setMap(planned, for: blockID)
+            return nil
+        } catch {
+            return (error as? AskMaps.Failure)?.sentence ?? "No map was drawn: \(error.localizedDescription)"
+        }
     }
 
     /// The "Chart" switch of a result: what it shows is kept with the result's block.

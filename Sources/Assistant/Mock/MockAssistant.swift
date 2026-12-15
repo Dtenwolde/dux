@@ -266,6 +266,25 @@ public enum DemoScripts {
         .say("Bill length against bill depth, one point for each penguin. The three species form three groups: within each, longer bills are also deeper.\n\n{{result:$last}}"),
     ])
 
+    /// A map that was asked for: a statement and, when the model names them, the columns the map is drawn from.
+    public static func map(_ sql: String, _ columns: [String: String] = [:]) -> MockStep { .call(ToolName.map, columns.merging(["sql": sql]) { _, sql in sql }) }
+
+    /// "Where are our stations?", on a table `stations` with a name, a longitude, a latitude and a number: points, each with its name.
+    public static let stationsMap = MockScript([
+        map("FROM stations\nSELECT name, lon, lat, passengers\nORDER BY passengers DESC", ["lon": "lon", "lat": "lat", "label": "name", "size": "passengers"]),
+        .say("The stations are spread over western Europe. Amsterdam and Milan have the most passengers:\n\n{{result:$last}}"),
+    ])
+    /// "Where do we deliver?", on a table `areas` with a GEOMETRY column of polygons.
+    public static let areasMap = MockScript([
+        map("FROM areas\nSELECT name, shape"),
+        .say("We deliver in three areas, all of them around the Alps:\n\n{{result:$last}}"),
+    ])
+    /// "Where are our customers?", on the shop: its tables have a country and no positions, so there is no map to draw.
+    public static let customersMap = MockScript([
+        map("FROM customers\nSELECT country, count(*) AS customers\nGROUP BY ALL\nORDER BY customers DESC"),
+        .say("Our customers by country, the most first:\n\n{{result:$last}}"),
+    ])
+
     /// "What is in here?": look first, then speak.
     public static let lookAround = MockScript([
         .think("I should see which tables there are before saying anything."),
@@ -367,6 +386,9 @@ public enum DemoScripts {
     ])
 
     public static let rules: [MockAssistant.Rule] = [
+        .words("where", "stations", script: stationsMap),
+        .words("where", "deliver", script: areasMap),
+        .words("where", "customers", script: customersMap),
         .words("penguin", "bar chart", script: penguinBars),
         .words("penguin", "line chart", script: penguinLines),
         .words("scatter", "bill", script: penguinBills),

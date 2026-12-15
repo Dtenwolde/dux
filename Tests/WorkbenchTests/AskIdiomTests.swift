@@ -315,9 +315,9 @@ private let leftAlone: [String] = [
         let model = try String(contentsOf: sources.appendingPathComponent("Workbench/Ask/AskConversationModel.swift"), encoding: .utf8)
         #expect(model.components(separatedBy: "AskSQL.idiomatic(").count - 1 == 3 && !model.contains("fromFirst(") && !model.contains("lowerCaseFunctions("))
         let tools = try String(contentsOf: sources.appendingPathComponent("Workbench/Ask/AskTools.swift"), encoding: .utf8)
-        // (In the tools: one place for the three calls that carry a statement of the model's, run_query, plot and propose_statement.)
+        // (In the tools: one place for the calls that carry a statement of the model's, run_query, plot, map and propose_statement.)
         #expect(tools.components(separatedBy: "AskSQL.idiomatic(").count - 1 == 1 && !tools.contains("fromFirst(") && !tools.contains("lowerCaseFunctions("))
-        #expect(tools.contains("case ToolName.runQuery, ToolName.plot, ToolName.proposeStatement:"))
+        #expect(tools.contains("case ToolName.runQuery, ToolName.plot, ToolName.map, ToolName.proposeStatement:"))
     }
 }
 

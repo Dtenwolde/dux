@@ -149,33 +149,47 @@ public final class PtyProcess: @unchecked Sendable {
         lock.withLock { readSource = reader }
 
         let watcher = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: ioQueue)
-        watcher.setEventHandler { [weak self] in
-            // The program is collected whether or not anybody still wants to know how it
-            // ended: a window that was closed has let go of this object, and a program that
-            // nobody waits for stays behind as a zombie for as long as the app runs. (The
-            // source keeps itself until then: its handler holds it, and is released when
-            // the source is cancelled.)
-            var status: Int32 = 0
-            var waited: pid_t
-            // Under the lock, with `running`: no signal is sent to a process id that has
-            // been collected (and may by now be somebody else's).
-            self?.lock.lock()
-            repeat { waited = waitpid(child, &status, 0) } while waited < 0 && errno == EINTR
-            self?.running = false
-            self?.lock.unlock()
-            watcher.cancel()
-            guard let self, self.ending == nil else { return }
-            self.ending = waited == child ? Ending(waitStatus: status) : .exited(0)
-            // What the program printed last is usually read by now. If something it started
-            // still holds the terminal open, the end is reported all the same, a moment later.
-            self.ioQueue.asyncAfter(deadline: .now() + 0.25) {
-                self.outputIsOver = true
-                self.reportEndIfComplete()
-            }
-            self.reportEndIfComplete()
-        }
+        let queue = ioQueue
+        watcher.setEventHandler { [weak self] in PtyProcess.collect(child, watcher: watcher, on: queue) { [weak self] in self } }
         reader.resume()
         watcher.resume()
+    }
+
+    /// The program is ending (on ioQueue). It is collected whether or not anybody still wants to know how it
+    /// ended: a window that was closed has let go of this object, and a program that nobody waits for stays
+    /// behind as a zombie for as long as the app runs. (The source keeps itself until then: its handler holds
+    /// it, and is released when the source is cancelled.)
+    ///
+    /// Without waiting for it on this queue: a program that leads its terminal has not ended before what it
+    /// printed last was read, and that is read on this queue. Waited for here, the two waited for each other:
+    /// the program was never heard of again, and whoever asked `isRunning` (the lock is held while the program
+    /// is collected) stood still with it. Seen when the word of the end came before the output was read, on a
+    /// machine with much else to do. So it is asked for, and asked again a moment later, with the reading in between.
+    private static func collect(_ child: pid_t, watcher: DispatchSourceProcess, on queue: DispatchQueue, owner: @escaping () -> PtyProcess?) {
+        let process = owner()
+        var status: Int32 = 0
+        var waited: pid_t
+        // Under the lock, with `running`: no signal is sent to a process id that has
+        // been collected (and may by now be somebody else's).
+        process?.lock.lock()
+        repeat { waited = waitpid(child, &status, WNOHANG) } while waited < 0 && errno == EINTR
+        if waited == 0 {
+            process?.lock.unlock()
+            queue.asyncAfter(deadline: .now() + .milliseconds(5)) { collect(child, watcher: watcher, on: queue, owner: owner) }
+            return
+        }
+        process?.running = false
+        process?.lock.unlock()
+        watcher.cancel()
+        guard let process, process.ending == nil else { return }
+        process.ending = waited == child ? Ending(waitStatus: status) : .exited(0)
+        // What the program printed last is usually read by now. If something it started
+        // still holds the terminal open, the end is reported all the same, a moment later.
+        queue.asyncAfter(deadline: .now() + 0.25) {
+            process.outputIsOver = true
+            process.reportEndIfComplete()
+        }
+        process.reportEndIfComplete()
     }
 
     private func reportEndIfComplete() {

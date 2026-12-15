@@ -272,13 +272,15 @@ public extension Assistant {
 ///   {{result:r3|summary}}  a line of figures about r3 (rows, columns) instead of its rows
 ///   {{result:r3|chart}}    r3 as a chart (the one the `plot` tool made of it, else one chosen from its columns);
 ///                          its rows are behind the result's "Chart" switch
+///   {{result:r3|map}}      r3 on the map of the world (as the `map` tool drew it, else from its GEOMETRY column or
+///                          its longitude and latitude columns); its rows are behind the result's "Map" switch
 ///   {{doc:csv/options}}    a reference to a passage of the documentation that was used
 ///
 /// Markdown that is drawn: paragraphs, `#` headings, `-` and `1.` lists, **bold**, `code`,
 /// and fenced code blocks. Anything else is shown as it is written. The brief tells the
 /// model so; a model that ignores it still gets its text shown.
 public enum AnswerMarkup {
-    public enum ResultStyle: String, Sendable, Codable { case table, value, summary, chart }
+    public enum ResultStyle: String, Sendable, Codable { case table, value, summary, chart, map }
 
     public static func resultMarker(_ id: String, _ style: ResultStyle = .table) -> String {
         style == .table ? "{{result:\(id)}}" : "{{result:\(id)|\(style.rawValue)}}"
@@ -298,6 +300,9 @@ public enum ToolName {
     public static let runQuery = "run_query"
     /// A read-only statement and how to draw its rows: arguments `sql` and `chart` (a Vega-Lite spec without data, or "auto").
     public static let plot = "plot"
+    /// A read-only statement whose rows are shown on the map of the world: arguments `sql`, and optionally the columns
+    /// to take (`geometry`, or `lon` and `lat`; `label`; `size`).
+    public static let map = "map"
     public static let proposeStatement = "propose_statement"
     public static let searchDocumentation = "search_documentation"
     public static let readDocumentation = "read_documentation"
