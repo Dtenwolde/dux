@@ -47,8 +47,10 @@ public sealed partial class MainWindow : Window
         handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
-        Title = "DUX";
+        Title = "dux";
         SqlGridHost.Content = sqlGrid;
+        PlaceResultStrip();
+        AddExecution();
         EditorHost.Content = editor;
         SplitterHost.Content = splitter;
         splitter.Moved += by => { editorHeight = Math.Max(60, EditorRow.ActualHeight + by); FitEditor(); };
@@ -70,9 +72,10 @@ public sealed partial class MainWindow : Window
         Placement.Message += message => { if (IconChoice.MayChangeTheIcon(message)) windowIcon.Changed(); };
         AddKeys();
         AddAround();
+        AddExplorer();
         Root.Loaded += (_, _) => { PassModesThrough(); CaptionButtons(); windowIcon.Update(); Root.XamlRoot.Changed += (_, _) => windowIcon.Changed(); Render(); };
         Root.SizeChanged += (_, _) => PassModesThrough();
-        Root.ActualThemeChanged += (_, _) => { windowIcon.Update(); sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); Render(); };
+        Root.ActualThemeChanged += (_, _) => { windowIcon.Update(); sqlChartFor = ""; askPane.ThemeChanged(); summaryPane.Forget(); terminal.Changed(); CaptionButtons(); MapWindow.ThemeChanged(); Render(); };
         CaptionButtons();
         AppWindow.Closing += OnClosing;
         // (For the editor's log of what was typed: a key struck while another window is in front never arrives.)
@@ -84,7 +87,7 @@ public sealed partial class MainWindow : Window
         if (problem != null)
         {
             SqlView.Visibility = Visibility.Visible;
-            SqlError.Title = "DUX cannot start";
+            SqlError.Title = "dux cannot start";
             SqlError.Message = problem;
             SqlError.IsOpen = true;
             closed = true;
@@ -101,14 +104,13 @@ public sealed partial class MainWindow : Window
 
     private void OnEvent(JsonElement e)
     {
+        // (What a grid is told goes to the grid that shows the result: the editor's, an answer's, a summary's.)
+        if (ResultGrid.Route(e)) { ExplorerHeard(e); return; }
         switch (e.Text("event"))
         {
             case "state": Render(); break;
             case "editor": editor.Assist(); break;
-            case "rows":
-                var target = e.Text("target");
-                if (target.StartsWith("ask:")) askPane.Rows(e); else if (target == "summary") summaryPane.Rows(e); else sqlGrid.Rows(e);
-                break;
+            case "explorer": ExplorerHeard(e); break;
             case "chart": if (e.Text("target").StartsWith("ask:")) askPane.Chart(e); else ShowChart(e); break;
             case "alert": Alert(e.Text("title"), e.Text("text")); break;
             case "terminal": terminal.Changed(); break;
@@ -134,6 +136,7 @@ public sealed partial class MainWindow : Window
             askPane.Show(state.Part("ask")!.Value);
             RenderSidebar(state);
             RenderAround(state);
+            RenderExplorer(state);
             var banner = state.Part("terminal")!.Value.Text("banner");
             TerminalBanner.Message = banner;
             TerminalBanner.IsOpen = banner.Length > 0;
@@ -223,8 +226,12 @@ public sealed partial class MainWindow : Window
         SqlError.IsOpen = body == "error";
         if (body == "error") { SqlError.Title = sql.Text("errorTitle"); SqlError.Message = sql.Text("message"); }
         SqlMessage.Text = body is "empty" or "message" or "running" ? sql.Text("message") : chart ? sqlChartNote : "";
+        // (With nothing to say it is not there: a text that can be selected takes the pointer over all of its place, above the grid.)
+        SqlMessage.Visibility = SqlMessage.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         sqlKey = result?.Text("key") ?? "";
+        RenderResultStrip();
         if (chart) RequestChart("sql", sqlKey, SqlResultArea, ref sqlChartFor); else sqlChartFor = "";
+        RenderExecution(sql);
     }
 
     private string sqlChartNote = "";
@@ -270,7 +277,7 @@ public sealed partial class MainWindow : Window
         }
         else image.Source = null;
         sqlChartNote = note;
-        if (SqlChartToggle.IsChecked == true) SqlMessage.Text = note;
+        if (SqlChartToggle.IsChecked == true) { SqlMessage.Text = note; SqlMessage.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
     }
 
     private void OnSqlChartToggled(object sender, RoutedEventArgs e) { sqlChartFor = ""; Render(); }
@@ -346,7 +353,7 @@ public sealed partial class MainWindow : Window
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Open in DUX";
+        e.DragUIOverride.Caption = "Open in dux";
         askPane.SetDropTarget(true);
     }
 
@@ -449,6 +456,7 @@ public sealed partial class MainWindow : Window
         args.Cancel = true;
         closed = true;
         Placement.Save(this, handle);
+        foreach (var map in System.Linq.Enumerable.ToList(MapWindow.Open)) map.Close();
         SidebarPane.Save(sidebarWidth, sidebarDecided, !sidebarShown);
         AppWindow.Hide();
         Core.Call("close");

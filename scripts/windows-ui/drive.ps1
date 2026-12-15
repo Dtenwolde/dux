@@ -1,4 +1,4 @@
-# Drives the window of DUX for Windows from outside, the way a person's hands and eyes would be stood in for
+# Drives the window of dux for Windows from outside, the way a person's hands and eyes would be stood in for
 # by a program: it finds the app's window on the desktop and works it through the interface screen readers use
 # (UI Automation): it chooses a mode, puts text into the editor, presses buttons, types into the terminal, waits
 # for what the window then says, and takes pictures of the window.
@@ -54,11 +54,15 @@
 #                                    drags files into a text box and lets them go on the character at that place: a real
 #                                    drag (a small window of this script is its source) with the real pointer
 #   rclickat <id>                    a real click with the right button
-#   dblclickat <id>                  two real clicks, as fast as a double click is
+#   dblclickat <id> [Shift]          two real clicks, as fast as a double click is; with Shift held when that is said
 #   dragat <id> <dx> <dy>            presses the left button on the element's middle, moves by so many pixels, lets go
 #   dragedge <id> <dx>               the same from just right of the element's right edge (a divider there)
+#   dbledge <id>                     two real clicks just right of the element's right edge (a divider there)
 #   dialog <seconds>                 a dialog of the system's has to come within the seconds; a click on its Cancel closes it
-#   wheel <id> <notches>             turns the mouse's wheel over the element: so many notches up, or down when negative
+#   wheel <id> <notches> [Ctrl]      turns the mouse's wheel over the element: so many notches up, or down when negative;
+#                                    with Ctrl held when that is said
+#   window <title>                   goes on with the app's window that has this title (a map in a window of its own);
+#                                    `window` alone is the first window again
 #   gone <id> [<seconds>]            fails when there still is such an element on screen after the seconds (5)
 #   some <id prefix>                 fails unless an element has an id that begins so
 #   ids <id prefix>                  prints the elements whose id begins so, with what they say
@@ -81,13 +85,15 @@
 #
 # The ids are the window's own (Windows/DUX): Mode.Ask, Mode.SQL, Mode.Terminal; Sql.Editor, Sql.Run, Sql.ChartToggle,
 # Sql.Status, Sql.Grid, Sql.Chart, Sql.Message, Sql.Error, Sql.Tabs.Summary; Terminal.Screen, Terminal.Banner;
+# Sql.ExplorerToggle, Sql.Explorer with its .Title, .Basis, .Notice, .List and, of the card of column <n>, Sql.Explorer.Card.<n>
+# and its .Name, .Type, .Nulls, .Distinct, .Mean, .Range, .Low, .High, .Value.<m> and .Count.<m>;
 # Ask.Input, Ask.Send, Ask.Stop, Ask.Progress, Ask.Model, Ask.New, Ask.Conversations, Ask.Start and Ask.Start.Open,
 # .Sample, .Suggestion.<n>; of the turn <t> of a conversation Ask.Question.<t>, Ask.Edit.<t>, Ask.Log.<t>,
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
 # Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
 # Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon. (`ids <prefix>` prints the ones on screen.)
-# App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its DUX menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
+# App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its dux menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
 # Update.Text, Update.Notes, Update.Status, Update.Problem, and its buttons PrimaryButton, SecondaryButton, CloseButton.
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
 param([Parameter(Mandatory = $true)][string]$Steps, [string]$Shots = '.')
@@ -283,10 +289,10 @@ public static class DriveDrag {
 '@
 [Drive]::SetProcessDPIAware() | Out-Null
 $process = Get-Process -Name DUX -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1
-if (-not $process) { Write-Output 'failed: DUX is not running'; exit 1 }
+if (-not $process) { Write-Output 'failed: dux is not running'; exit 1 }
 $main = [IntPtr]::Zero
 for ($i = 0; $i -lt 100 -and $main -eq [IntPtr]::Zero; $i++) { $main = [Drive]::MainWindow([uint32]$process.Id); if ($main -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
-if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: DUX has no window'; exit 1 }
+if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: dux has no window'; exit 1 }
 New-Item -ItemType Directory -Force $Shots | Out-Null
 # (The windows that were on the desktop before the scene: `nowindow` looks for those that came since.)
 $before = @{}
@@ -326,6 +332,7 @@ function Element([string]$id) {
     # (A menu is a window of its own, beside the app's.)
     if ($i -ge 2) {
       $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$process.Id)
+      $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
       foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
         $found = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
         if ($found) { return $found }
@@ -573,6 +580,18 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 30; [Drive]::Stroke(0x56); Start-Sleep -Milliseconds 30; [Drive]::Hold(0x11, $false)
         Start-Sleep -Milliseconds 400
       }
+      'clipboard' {
+        # What is on the clipboard as text: clipboard <seconds> <pattern>
+        $seconds, $pattern = $rest -split ' ', 2
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = [System.Windows.Forms.Clipboard]::GetText() } catch { $seen = '' }
+          if ($seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { $head = if ($seen.Length -gt 200) { $seen.Substring(0, 200) } else { $seen }; throw "after $seconds s the clipboard does not match '$pattern'; it has: $head" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: the clipboard matches '$pattern'"
+      }
       'select' {
         $id, $from, $length = $rest -split ' '
         $pattern = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
@@ -610,8 +629,10 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         Start-Sleep -Milliseconds 700
       }
       'dblclickat' {
-        $x, $y = Reach $rest
-        [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y)
+        $id, $with = $rest -split ' '
+        $x, $y = Reach $id
+        if ($with -eq 'Shift') { [Drive]::Hold(0x10, $true) }
+        try { [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y) } finally { if ($with -eq 'Shift') { Start-Sleep -Milliseconds 60; [Drive]::Hold(0x10, $false) } }
         Start-Sleep -Milliseconds 600
       }
       'dragat' {
@@ -625,6 +646,11 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $x, $y = Reach $id 1 3
         [Drive]::Drag($x, $y, [int]$dx, 0)
         Start-Sleep -Milliseconds 500
+      }
+      'dbledge' {
+        $x, $y = Reach $rest 1 3
+        [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y)
+        Start-Sleep -Milliseconds 600
       }
       'dialog' {
         # A dialog of the system's (a file chooser) is a window of its own: it has to come, and goes again.
@@ -666,9 +692,29 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [void][Drive]::Front($main)
       }
       'wheel' {
-        $id, $notches = $rest -split ' '
+        $id, $notches, $with = $rest -split ' '
         $x, $y = Reach $id
-        [Drive]::Wheel($x, $y, [int]$notches); Start-Sleep -Milliseconds 700
+        if ($with -eq 'Ctrl') { [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 60 }
+        try { [Drive]::Wheel($x, $y, [int]$notches) } finally { if ($with -eq 'Ctrl') { Start-Sleep -Milliseconds 120; [Drive]::Hold(0x11, $false) } }
+        Start-Sleep -Milliseconds 700
+      }
+      'window' {
+        if (-not $first) { $first = $main }
+        $wanted = $first
+        if ($rest) {
+          $wanted = [IntPtr]::Zero
+          $mine = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$process.Id)
+          for ($i = 0; $i -lt 40 -and $wanted -eq [IntPtr]::Zero; $i++) {
+            foreach ($window in [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $mine)) {
+              if ($window.Current.Name -eq $rest) { $wanted = [IntPtr]$window.Current.NativeWindowHandle }
+            }
+            if ($wanted -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 250 }
+          }
+          if ($wanted -eq [IntPtr]::Zero) { throw "the app has no window called $rest" }
+        }
+        $main = $wanted
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
+        Start-Sleep -Milliseconds 400
       }
       'gone' {
         # (A number alone: the app itself has to end within so many seconds.)
