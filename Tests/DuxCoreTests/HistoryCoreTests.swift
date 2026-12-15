@@ -49,8 +49,8 @@ struct HistoryCoreTests {
         Clipboard.put = { copied.append($0); return true }
         defer { Clipboard.put = put }
         _ = core.call(["cmd": "historyAction", "index": 1, "action": "copySQL"])
-        // (A copy that an earlier test began may arrive here too: the statement is among what was put.)
-        #expect(copied.contains("SELECT i AS id FROM range(3) t(i);"), "\(copied)")
+        // (The statement as it was run, without the mark that ends it; "Insert" ends it.)
+        #expect(copied.last == "SELECT i AS id FROM range(3) t(i)", "\(copied)")
         let text = core.state()["text"] as? String ?? ""
         let inserted = core.call(["cmd": "historyAction", "index": 1, "action": "insertSQL", "start": (text as NSString).length, "length": 0])
         #expect(inserted["insert"] as? String == "\nSELECT i AS id FROM range(3) t(i);")
