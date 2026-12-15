@@ -565,7 +565,8 @@ final class LocalSession: Session, @unchecked Sendable {
             let storeColumns = (0..<described.rowCount).map { described.cell($0, 0) ?? "" }
             let columns = storeColumns.indices.map { index -> ResultColumn in
                 let type = (types.indices.contains(index) ? types[index].display : nil) ?? described.cell(index, 1) ?? ""
-                return ResultColumn(name: names.indices.contains(index) ? names[index] : storeColumns[index], typeName: type, typeClass: columnClass(ofTypeNamed: type))
+                return ResultColumn(name: names.indices.contains(index) ? names[index] : storeColumns[index], typeName: type, typeClass: columnClass(ofTypeNamed: type),
+                                    coordinateSystem: types.indices.contains(index) ? types[index].crs : nil)
             }
             let bytes = LocalInstance.storeTableBytes(store, table: table, rows: rowCount, columns: columns.count)
             // A query that was run (not a preview, and not inside a transaction, whose rows may

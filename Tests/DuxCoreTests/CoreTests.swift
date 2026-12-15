@@ -1,4 +1,4 @@
-// The core of DUX for Windows without its window: the commands the window sends, and the events and the state it
+// The core of dux for Windows without its window: the commands the window sends, and the events and the state it
 // gets back, against the real engine. One core for all of them, as a process has one; so they run one after another.
 #if os(Windows)
 import Foundation
@@ -37,6 +37,8 @@ enum Fixture {
             core?.flush()
         }
     }
+
+    static func sawEvent(_ matches: ([String: Any]) -> Bool) -> Bool { events.contains(where: matches) }
 
     static func sql(_ core: Core) -> [String: Any] { core.state()["sql"] as? [String: Any] ?? [:] }
 
