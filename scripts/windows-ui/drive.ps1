@@ -72,6 +72,15 @@
 #                                    until a program of that name runs (the model's helper), and fails when a window of
 #                                    it, or a console, has come onto the desktop since the scene began
 #   height <id> <least> <most>       fails unless the element is so many pixels high (a line of text that took a second line)
+#   forward <id> <seconds> [<id> <regex>]
+#                                    watches a progress bar, many times a second, for the seconds or until the other
+#                                    element's text matches: its value, how much of it is painted on the screen, and
+#                                    whether it is the same control still. Fails when the value goes down (or to
+#                                    nothing), when less of it is painted than was (a bar that fills again from the
+#                                    left), or when another bar has taken its place; with an element to wait for, also
+#                                    when that does not come. What the bar was at is kept for the next `forward` on it:
+#                                    after a pause, or a download that broke off, it goes on from where it was.
+#                                    Prints what it saw. The window has to be on the screen
 #   status <id> <seconds> <regex>    until what the element says of its state beside its name matches (UI Automation's item
 #                                    status: the load bars say `bars` or `ticks`, and ` warning`); fails after the seconds
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
@@ -299,6 +308,29 @@ public static class DriveDrag {
   }
 }
 '@
+# How much of a progress bar is painted: the pixels of its colour (the track behind it and the window are grey)
+# in the row of the screen that has most of them.
+Add-Type -ReferencedAssemblies System.Drawing @'
+using System; using System.Drawing;
+public static class DriveBar {
+  public static int Painted(int x, int y, int width, int height) {
+    if (width <= 0 || height <= 0) return 0;
+    using (var picture = new Bitmap(width, height)) {
+      using (var g = Graphics.FromImage(picture)) g.CopyFromScreen(x, y, 0, 0, picture.Size);
+      var most = 0;
+      for (var row = 0; row < height; row++) {
+        var count = 0;
+        for (var at = 0; at < width; at++) {
+          var c = picture.GetPixel(at, row);
+          if (Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)) >= 60) count++;
+        }
+        if (count > most) most = count;
+      }
+      return most;
+    }
+  }
+}
+'@
 [Drive]::SetProcessDPIAware() | Out-Null
 $process = Get-Process -Name DUX -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1
 if (-not $process) { Write-Output 'failed: dux is not running'; exit 1 }
@@ -435,6 +467,8 @@ function TitleBarIcon {
   try { return IconKind $bmp ([int]$place.X - $r.L) ([int]$place.Y - $r.T) ([int]$place.Width) } finally { $bmp.Dispose() }
 }
 
+# (What `forward` saw of each bar so far.)
+$bars = @{}
 $failed = $false
 foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
   $line = $line.Trim()
@@ -796,6 +830,75 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           Start-Sleep -Milliseconds 200
         } while ((Get-Date) -lt $looked)
         Write-Output "ok: $name runs ($($theirs -join ', ')) and has no window"
+      }
+      'forward' {
+        $id, $seconds, $other, $pattern = $rest -split ' ', 4
+        # (The window is moved, if it has to be, until the bar is on the screen: what is painted is read off the screen.)
+        [void](Reach $id)
+        $bar = Element $id
+        if (-not $bars[$id]) { $bars[$id] = @{ value = -1.0; painted = 0; control = '' } }
+        $was = $bars[$id]
+        $awaited = if ($other) { Find $other } else { $null }
+        $began = Get-Date
+        $until = $began.AddSeconds([double]$seconds)
+        $looked = $began
+        $seen = New-Object System.Collections.Generic.List[string]
+        $samples = 0; $came = $false; $first = $null; $width = 0
+        while ((Get-Date) -lt $until) {
+          # (Now and then the window is asked anew for the bar of this id: one that was made in the place of the
+          # first is another control, however alike.)
+          if (((Get-Date) - $looked).TotalMilliseconds -ge 700) {
+            $looked = Get-Date
+            $bar = Find $id
+            if ($other) { $awaited = Find $other }
+          }
+          if (-not $bar) { break }
+          $range = $null
+          try {
+            $control = $bar.GetRuntimeId() -join '.'
+            # (A bar that only says that something is going on, the file being checked, has no value: the download is over.)
+            if (-not $bar.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$range)) { break }
+            $value = [Math]::Round(100 * ($range.Current.Value - $range.Current.Minimum) / [Math]::Max(1e-9, $range.Current.Maximum - $range.Current.Minimum), 2)
+            $r = $bar.Current.BoundingRectangle
+            # (No place: it is on its way out of the window, or into it.)
+            if ($r.IsEmpty) { $looked = $began; Start-Sleep -Milliseconds 30; continue }
+            $width = [int]$r.Width
+            $painted = [DriveBar]::Painted([int]$r.X, [int]$r.Y, $width, [int]$r.Height)
+            if (-not $bar.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$range)) { break }
+            $said = if ($awaited) { $awaited.Current.Name } else { '' }
+          } catch {
+            # (The element is no longer the window's: the window is asked for the one that is.)
+            if ("$($_.Exception.GetType().Name) $($_.Exception.InnerException)" -notmatch 'ElementNotAvailable') { throw }
+            $looked = $began
+            Start-Sleep -Milliseconds 30
+            continue
+          }
+          # (What was read while the awaited words were there already is of the time after the download.)
+          if ($other -and $said -match $pattern) { $came = $true; break }
+          $samples++
+          if ($null -eq $first) { $first = $value }
+          $now = '{0}%/{1}px' -f $value, $painted
+          if ($seen.Count -eq 0 -or $seen[$seen.Count - 1] -ne $now) { $seen.Add($now) }
+          $so = "after $samples looks, $([int]((Get-Date) - $began).TotalMilliseconds) ms: " + (($seen | Select-Object -Last 12) -join ' ')
+          if ($was.control -and $control -ne $was.control) { throw "another bar has taken the place of $id ($so)" }
+          if ($value -lt $was.value - 0.001) { throw "$id went back from $($was.value)% to $value% ($so)" }
+          if ($painted -lt $was.painted - [Math]::Max(4, $width / 100)) { throw "$id was painted $($was.painted) pixels long and is $painted now, at $value% ($so)" }
+          $was.control = $control
+          $was.value = [Math]::Max($was.value, $value)
+          $was.painted = [Math]::Max($was.painted, $painted)
+        }
+        if ($samples -eq 0) { throw "$id was not there to be looked at" }
+        # (The bar went, or became one without a value, a moment before the words came.)
+        for ($i = 0; $other -and -not $came -and $i -lt 25; $i++) {
+          $awaited = Find $other
+          if ($awaited -and $awaited.Current.Name -match $pattern) { $came = $true } else { Start-Sleep -Milliseconds 200 }
+        }
+        # (Painted where it can be seen: a bar outside the screen, or under another window, was not looked at.)
+        if ($was.value -ge 5 -and $was.painted -lt $width * $was.value / 200) { throw "$id says $($was.value)% and $($was.painted) of its $width pixels are painted: it is not on the screen, or not drawn" }
+        if ($other -and -not $came) { throw "$other did not say $pattern within $seconds s (${id}: $(($seen | Select-Object -Last 6) -join ' '))" }
+        $distinct = @($seen | ForEach-Object { ($_ -split '%')[0] } | Select-Object -Unique).Count
+        Write-Output "ok: $id only went forward: looked at $samples times in $([int]((Get-Date) - $began).TotalMilliseconds) ms, $distinct values from $first% to $($was.value)%, painted up to $($was.painted) of $width pixels, one control"
+        Write-Output "seen: $($seen -join ' ')"
       }
       'height' {
         $id, $least, $most = $rest -split ' '

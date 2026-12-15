@@ -109,7 +109,8 @@ func isAlive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
 func endOutright(_ pid: Int32) { kill(pid, SIGKILL) }
 #endif
 
-func waitUntil(_ seconds: Double = 5, _ condition: () async -> Bool) async -> Bool {
+/// (Nothing is measured with the seconds: it returns as soon as the condition holds.)
+func waitUntil(_ seconds: Double = 60, _ condition: () async -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(seconds)
     while Date() < deadline {
         if await condition() { return true }

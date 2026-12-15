@@ -139,13 +139,15 @@ import DuckDBEngineMock
         let held = folder.appendingPathComponent("busy.duckdb")
         let process = Process()
         process.executableURL = try #require(KeptResults.helper)
-        process.arguments = ["--engine-check", "--exit-while-busy", folder.path, "20000", "halt"]
+        // (It has the database open until this test ends it: with twenty seconds, it had gone by itself before a
+        // busy machine got to the save, and the file was replaced, rightly.)
+        process.arguments = ["--engine-check", "--exit-while-busy", folder.path, "3600000", "halt"]
         process.environment = ["HOME": scratch.directory.appendingPathComponent("home").path]
         let said = Pipe()
         process.standardOutput = said
         process.standardError = FileHandle.nullDevice
         try process.run()
-        defer { process.terminate(); process.waitUntilExit() }
+        defer { process.terminate(); process.waitForExit() }
         // ("busy": the database is open and its sessions work.)
         let word = said.fileHandleForReading.readData(ofLength: 4)
         #expect(String(decoding: word, as: UTF8.self) == "busy")

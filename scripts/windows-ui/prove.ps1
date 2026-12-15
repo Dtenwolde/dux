@@ -123,6 +123,15 @@ $catalogue = Join-Path $data 'models.json'
 Copy-Item -LiteralPath (Join-Path $served 'quick-model.gguf') -Destination (Join-Path $data 'my-own-model.gguf')
 [IO.File]::WriteAllText((Join-Path $data 'not-a-model.gguf'), 'This is not a model.', $utf8)
 $downloads = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = $fresh; DUX_MODEL_CATALOGUE = $catalogue }
+# (Two that arrive in hundreds of small pieces, for the bar of a download: one whole, one that breaks off half way.)
+$steady = @(
+  @{ id = 'steady'; name = 'Steady Model 9B'; file = 'steady-model.gguf'; bytes = 3145728; sha256 = (ModelFile 'steady-model.gguf' 3145728); tier = 16; summary = 'Arrives a little at a time.' },
+  @{ id = 'falters'; name = 'Faltering Model 4B'; file = 'falters-model.gguf'; bytes = 4194304; sha256 = (ModelFile 'falters-model.gguf' 4194304); tier = 8; summary = 'Arrives a little at a time, and breaks off half way.' }
+)
+foreach ($model in $steady) { $model.publisher = 'Proof'; $model.licence = 'Apache 2.0'; $model.source = 'this computer'; $model.memoryBytes = 2147483648 }
+New-Item -ItemType Directory -Force -Path (Join-Path $data 'fresh-list'), (Join-Path $data 'fresh-ask') | Out-Null
+$small = Join-Path $data 'models-steady.json'
+[IO.File]::WriteAllText($small, (@{ address = "http://127.0.0.1:$port/"; memoryGB = 16; models = $steady } | ConvertTo-Json -Depth 4), $utf8)
 $scenes += @(
   @{ steps = '20-settings.txt'; arguments = @(); environment = $around },
   @{ steps = '21-settings-kept.txt'; kept = $true; arguments = @(); environment = $around },
@@ -171,6 +180,11 @@ $scenes += @(
 $scenes += @{ steps = '46-ask-grid-grows.txt'; arguments = @(); environment = $played }
 # (The window's icons follow the system's two settings for light and dark, and a change of them.)
 $scenes += @{ steps = '47-icons.txt'; arguments = @() }
+# (The bar of a download that arrives in many small pieces: in the list of Settings, and on the page of Ask.)
+$scenes += @(
+  @{ steps = '48-download-list.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-list'); DUX_MODEL_CATALOGUE = $small }; server = $true },
+  @{ steps = '49-download-ask.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-ask'); DUX_MODEL_CATALOGUE = $small }; server = $true }
+)
 # (The load bars: the real readings first, then made-up states that the scene names in a file, for the pictures.)
 $scenes += @{ steps = '50-load-bars.txt'; arguments = @(); environment = $played + @{ DUX_LOAD_SCENE = (Join-Path $data 'load-scene.txt') } }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
