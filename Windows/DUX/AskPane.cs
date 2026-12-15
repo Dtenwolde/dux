@@ -171,6 +171,17 @@ internal sealed class AskPane : UserControl
         foreach (var data in turnViews.Values.SelectMany(t => t.Data)) if (data.Target == id) data.ShowChart(e);
     }
 
+    /// <summary>The map of a result: its panel is there (or the sentence that says why it is not), or its switch brought none.</summary>
+    public void Map(JsonElement e)
+    {
+        var id = "ask:" + e.Text("id");
+        foreach (var data in turnViews.Values.SelectMany(t => t.Data))
+        {
+            if (data.Target != id) continue;
+            if (e.Text("event") == "askMap") data.MapSwitchSaid(e.Text("problem")); else data.MapTold(e);
+        }
+    }
+
     /// <summary>The window's conversations, the one in front ticked; choosing one brings it in front, and each can be closed.</summary>
     private void ShowConversations()
     {

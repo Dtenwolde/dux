@@ -112,6 +112,7 @@ public sealed partial class MainWindow : Window
             case "editor": editor.Assist(); break;
             case "explorer": ExplorerHeard(e); break;
             case "chart": if (e.Text("target").StartsWith("ask:")) askPane.Chart(e); else ShowChart(e); break;
+            case "askMapPanel": case "askMap": askPane.Map(e); break;
             case "alert": Alert(e.Text("title"), e.Text("text")); break;
             case "saved": Render(); break;
             case "terminal": terminal.Changed(); break;
