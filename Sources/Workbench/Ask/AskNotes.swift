@@ -3,16 +3,16 @@
 // `search_documentation` before the pack's (a question about maps or places gets them first) and read by
 // `read_documentation` under their ids, like any passage.
 //
-// What they say about DuckDB is held to DuckDB itself: Tests/DuckDBEngineTests/GeometryValueTests.swift runs
-// every statement and function they name, without the spatial extension.
+// What they say about DuckDB is held to DuckDB itself: a test runs the statements they show and looks up every
+// function they name, without the spatial extension (Tests/WorkbenchTests/AskMapTests.swift).
 import Assistant
 import Foundation
 
 public enum AskNotes {
     /// A question with one of these words is about where things are.
     static let words: Set<String> = ["map", "maps", "geometry", "geometries", "geography", "geographic", "longitude", "latitude", "lon", "lat", "lng",
-                                     "coordinate", "coordinates", "point", "points", "route", "routes", "polygon", "polygons", "linestring", "spatial",
-                                     "wkt", "wkb", "geojson", "st_point", "st_geomfromtext", "place", "places", "location", "locations", "where"]
+                                     "coordinate", "coordinates", "route", "routes", "polygon", "polygons", "linestring", "spatial",
+                                     "wkt", "wkb", "geojson", "st_point", "st_geomfromtext", "places", "location", "locations"]
 
     public static let passages: [DocPassage] = [
         DocPassage(id: "dux/maps", title: "Maps in dux", section: "Showing rows on a map", text: """

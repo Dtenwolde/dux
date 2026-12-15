@@ -412,12 +412,71 @@ private let stations = "FROM stations\nSELECT name, lon, lat, passengers\nWHERE 
         let read = await tools.call(ToolCall(id: "c", name: ToolName.readDocumentation, arguments: ["id": "dux/geometry"]))
         #expect(!read.isError && read.text.contains("INSTALL AND LOAD spatial") && read.text.contains("::GEOMETRY"), "\(read.text)")
         // A question about something else finds nothing of the app's own.
+        #expect(AskNotes.search("rows where a point in time is in a range").isEmpty)
         #expect(AskNotes.search("window functions over a partition").isEmpty)
         // Where maps are not drawn the tool is not offered and its passages are not found.
         tools.drawsMaps = false
         #expect(!tools.tools.contains { $0.name == ToolName.map })
         let none = await tools.call(ToolCall(id: "d", name: ToolName.searchDocumentation, arguments: ["query": "show points on a map"]))
         #expect(!none.text.contains("dux/maps"), "\(none.text)")
+        await window.close()
+    }
+
+    /// What the cheat-sheet and the app's passage say about geometries, held to DuckDB as the app runs it: the
+    /// statements they show work without an extension, the functions they call built in are there, and the ones
+    /// they send to the spatial extension are not.
+    @Test func whatTheModelIsToldAboutGeometryHoldsInDuckDB() async throws {
+        let scratch = try QAScratch()
+        let window = try await places(scratch)
+        let session = try #require(window.instance).newSession()
+        func first(_ sql: String) async throws -> [String?] {
+            let outcome = await session.run(sql, onProgress: nil)
+            guard case .result(let handle) = outcome.status else {
+                if case .failed(let error) = outcome.status { throw error }
+                return []
+            }
+            defer { handle.dispose() }
+            let page = try await handle.page(offset: 0, count: 1)
+            return page.rowCount > 0 ? (0..<handle.columns.count).map { page.text(row: 0, column: $0) } : []
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sheet = try String(contentsOf: root.appendingPathComponent("Resources/Assistant/duckdb-cheatsheet.md"), encoding: .utf8)
+        let section = try #require(sheet.components(separatedBy: "\n## ").first { $0.hasPrefix("Geometry") })
+        let passage = try #require(AskNotes.read("dux/geometry")).text
+        // The functions: in each text, the lines that send to the spatial extension, and the others.
+        func functions(_ text: String) -> Set<String> {
+            var names: Set<String> = []
+            for word in text.components(separatedBy: CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_")).inverted) where word.hasPrefix("ST_") { names.insert(word.lowercased()) }
+            return names
+        }
+        var builtIn: Set<String> = [], extension_: Set<String> = []
+        for text in [section, passage] {
+            for line in text.components(separatedBy: "\n") {
+                if line.contains("spatial extension") { extension_.formUnion(functions(line)) } else { builtIn.formUnion(functions(line)) }
+            }
+        }
+        #expect(builtIn.isSuperset(of: ["st_astext", "st_asgeojson", "st_aswkb", "st_geomfromgeojson", "st_geomfromwkb", "st_crs"]), "\(builtIn)")
+        #expect(extension_.isSuperset(of: ["st_point", "st_geomfromtext", "st_x", "st_y", "st_distance", "st_area", "st_centroid", "st_intersects", "st_contains", "st_makeline", "st_read"]), "\(extension_)")
+        for name in builtIn.union(extension_).sorted() {
+            let count = try await first("SELECT count(*) FROM duckdb_functions() WHERE function_name = '\(name)'").first ?? nil
+            #expect((count != "0") == builtIn.contains(name), "\(name) is \(count == "0" ? "not " : "")a function of DuckDB without an extension")
+        }
+        // The statements, as the texts show them.
+        for shown in ["'POINT (4.9 52.37)'::GEOMETRY", "('POINT (' || lon || ' ' || lat || ')')::GEOMETRY", "('LINESTRING (' || string_agg(lon || ' ' || lat, ', ' ORDER BY seq) || ')')::GEOMETRY"] {
+            #expect(section.contains(shown) && passage.contains(shown), "\(shown)")
+        }
+        #expect(try await first("SELECT typeof('POINT (4.9 52.37)'::GEOMETRY), 'LINESTRING (4.9 52.37, 13.4 52.52)'::GEOMETRY::VARCHAR, 'POLYGON ((0 0, 1 0, 1 1, 0 0))'::GEOMETRY::VARCHAR, TRY_CAST('nonsense' AS GEOMETRY) IS NULL")
+            == ["GEOMETRY", "LINESTRING (4.9 52.37, 13.4 52.52)", "POLYGON ((0 0, 1 0, 1 1, 0 0))", "true"])
+        #expect(try await first("SELECT ST_AsText(('POINT (' || lon || ' ' || lat || ')')::GEOMETRY) FROM stations WHERE name = 'Amsterdam'") == ["POINT (4.9 52.37)"])
+        #expect(try await first("SELECT (('LINESTRING (' || string_agg(lon || ' ' || lat, ', ' ORDER BY seq) || ')')::GEOMETRY)::VARCHAR FROM (SELECT lon, lat, row_number() OVER () AS seq FROM stations WHERE name IN ('Amsterdam', 'Cologne'))")
+            == ["LINESTRING (4.9 52.37, 6.96 50.94)"])
+        #expect(try await first("SELECT ST_GeomFromGeoJSON(ST_AsGeoJSON('POINT (1 2)'::GEOMETRY))::VARCHAR, ST_GeomFromWKB(ST_AsWKB('POINT (1 2)'::GEOMETRY))::VARCHAR, "
+            + "'POINT (1 2)'::GEOMETRY && 'POLYGON ((0 0, 3 0, 3 3, 0 0))'::GEOMETRY, ST_CRS('POINT (1 2)'::GEOMETRY('OGC:CRS84'))") == ["POINT (1 2)", "POINT (1 2)", "true", "OGC:CRS84"])
+        // A GEOMETRY column comes back from a Parquet file as one.
+        let file = scratch.file("areas.parquet").path
+        _ = try await first("COPY (SELECT name, shape FROM areas) TO '\(file)' (FORMAT parquet)")
+        let back = try await first("SELECT typeof(shape), shape::VARCHAR FROM '\(file)' WHERE name = 'Route'")
+        #expect(back.first??.hasPrefix("GEOMETRY") == true && back.last == "LINESTRING (4.9 52.37, 9.19 45.46)", "\(back)")
         await window.close()
     }
 }

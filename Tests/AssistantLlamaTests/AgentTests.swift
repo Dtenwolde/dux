@@ -178,6 +178,28 @@ private func ask(_ question: String = "How many ducks?", history: [ConversationT
         #expect(withoutCharts.utf8.count == 7059 && withoutCharts != method)
     }
 
+    /// The map tool is among the tools offered, and the paragraph about it is in the system prompt only with it.
+    /// What the prompt grew by is small beside the room there is: the method, the paragraph and the cheat-sheet
+    /// together stay under a quarter of the smallest context a model of the app has.
+    @Test func theParagraphAboutMapsGoesWithTheMapTool() throws {
+        let offered = LlamaAssistant.offered([ToolSpec(name: ToolName.listTables, summary: ""), ToolSpec(name: ToolName.runQuery, summary: ""), ToolSpec(name: ToolName.map, summary: "")])
+        #expect(offered.map(\.name) == [ToolName.runQuery, ToolName.map])
+        let maps = LlamaAgentPrompt.maps
+        #expect(maps.hasPrefix("Maps: when the question is about where things are") && maps.contains("call map instead of run_query") && maps.contains("SELECT name, lon, lat FROM stores"))
+        #expect(!maps.contains("\n") && maps.utf8.count <= 600, "\(maps.utf8.count)")
+        #expect(!LlamaAgentPrompt.method.contains("Maps: "))
+        let without = LlamaAgentPrompt.system(cheatSheet: "CHEAT", context: "CONTEXT"), with = LlamaAgentPrompt.system(cheatSheet: "CHEAT", context: "CONTEXT", maps: true)
+        #expect(!without.contains("Maps: ") && with.contains(LlamaAgentPrompt.method + "\n" + maps) && with.utf8.count == without.utf8.count + maps.utf8.count + 1)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sheet = try String(contentsOf: root.appendingPathComponent("Resources/Assistant/duckdb-cheatsheet.md"), encoding: .utf8)
+        #expect(sheet.contains("## Geometry (places, routes, areas)") && sheet.utf8.count <= 8_400, "\(sheet.utf8.count)")
+        let system = LlamaAgentPrompt.system(cheatSheet: sheet, context: "", maps: true)
+        let tokens = LlamaAgentPrompt.estimatedTokens([LlamaMessage("system", system)])
+        let smallest = try #require(LlamaCatalogue.models.map(\.entry.contextTokens).min())
+        print("system prompt: method \(LlamaAgentPrompt.method.utf8.count) bytes, maps \(maps.utf8.count), cheat-sheet \(sheet.utf8.count), about \(tokens) tokens of \(smallest)")
+        #expect(tokens <= smallest / 4 + smallest / 16, "\(tokens) of \(smallest)")
+    }
+
     @Test func theStepsAreCappedAndTheAnswerSaysSo() async throws {
         // (A turn whose steps work goes on half as far again as the cap: 3 steps for a cap of 2.)
         let rig = try Rig(answers: [call("SELECT 1"), call("SELECT 2"), call("SELECT 3"), "So far: 1 and 2."])

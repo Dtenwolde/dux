@@ -61,8 +61,13 @@ public enum LlamaAgentPrompt {
         Charts: only when the person asks for a chart, plot or graph, or names one (bar chart, line, scatter, histogram), call plot instead of run_query: the statement (grouped in SQL, one row for each bar or point) and the chart as a Vega-Lite spec without data. "Revenue by region as a bar chart": sql FROM orders SELECT region, sum(amount) AS revenue GROUP BY ALL ORDER BY revenue DESC, chart {"mark": "bar", "encoding": {"x": {"field": "region", "type": "nominal"}, "y": {"field": "revenue", "type": "quantitative"}}}. Over time: mark line, x temporal. Scatter: mark point, two quantitative fields, color for a group. Cite the result as usual; the chart stands there. Never chart unasked.
         """
 
-    public static func system(cheatSheet: String?, context: String) -> String {
-        var parts = [method]
+    /// The paragraph about the map tool: part of the working method when the app offers that tool.
+    public static let maps = """
+        Maps: when the question is about where things are (where, places, a route, areas, "on a map"), call map instead of run_query: one row for each place, with a GEOMETRY column or with the longitude and the latitude as two number columns (no extension needed), and label for the column that names the places. "Where are our stores?": sql SELECT name, lon, lat FROM stores, lon lon, lat lat, label name. Cite the result as usual; the map stands there. Data without positions has no map: answer with its rows and say so.
+        """
+
+    public static func system(cheatSheet: String?, context: String, maps: Bool = false) -> String {
+        var parts = [maps ? method + "\n" + self.maps : method]
         if let cheatSheet, !cheatSheet.isEmpty { parts.append(cheatSheet.trimmingCharacters(in: .whitespacesAndNewlines)) }
         if !context.isEmpty { parts.append("## What there is\n" + context) }
         return parts.joined(separator: "\n\n")
@@ -260,7 +265,7 @@ extension LlamaAssistant {
     /// them (more tools make a small model's loop worse, and the schema is in the prompt).
     static func offered(_ tools: [ToolSpec]) -> [ToolSpec] {
         guard tools.contains(where: { $0.name == ToolName.runQuery }) else { return tools }
-        return tools.filter { $0.name == ToolName.runQuery || $0.name == ToolName.plot || $0.name == ToolName.proposeStatement || $0.name == ToolName.searchDocumentation || $0.name == ToolName.unpackArchive }
+        return tools.filter { $0.name == ToolName.runQuery || $0.name == ToolName.plot || $0.name == ToolName.map || $0.name == ToolName.proposeStatement || $0.name == ToolName.searchDocumentation || $0.name == ToolName.unpackArchive }
     }
 
     public func ask(_ request: AskRequest, tools: ToolExecutor) -> AsyncStream<AssistantEvent> {
@@ -339,7 +344,7 @@ extension LlamaAssistant {
         // (The cap counts time the Mac was awake: this clock stands still in sleep. A turn that slept was "Stopped after 180 seconds".)
         let awakeAtStart = DispatchTime.now().uptimeNanoseconds
         let specs = Self.offered(tools.tools)
-        let system = LlamaAgentPrompt.system(cheatSheet: cheatSheet, context: request.context)
+        let system = LlamaAgentPrompt.system(cheatSheet: cheatSheet, context: request.context, maps: specs.contains { $0.name == ToolName.map })
         let maxTokens = 1024
         // Room for this question's own steps is kept free.
         let budget = model.contextTokens - maxTokens - min(3_000, model.contextTokens / 4)
