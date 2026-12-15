@@ -380,6 +380,17 @@ Things that were learned the hard way:
   what the window starts. The scenes play the model's answers from a file and start no helper, which is how
   this was missed: the scene with the model (5, `-Ask`) now fails when a window or a console comes up with the
   helper, ends the app outright and fails when the helper is still there afterwards.
+- The requests to the model's helper (`/health`, the streamed answer) do not go through `URLSession` on Windows
+  but over a socket of our own (`LlamaWire.swift`). `URLSession` watches its sockets with Dispatch sources, and
+  Dispatch for Windows (Swift 6.4.3) takes a socket's source apart unsafely: the system's thread pool can still
+  call Dispatch's callback for a socket whose wait Dispatch has closed. The process then ends inside
+  `dispatch.dll` or the thread pool: an access violation in `dispatch.dll`, or STATUS_INVALID_PARAMETER
+  (0xc000000d) from `SetThreadpoolWait`, depending on the version of Windows. Every request to the helper
+  ends with a socket being let go of while the other side may still send or close; it was one run in some
+  dozens of the tests of `AssistantLlamaTests`, and a program of a hundred lines that only makes, reads and
+  cancels Dispatch sources on sockets ends that way within a minute or two. The download of a model still uses
+  `URLSession` (one connection per download, where the helper has hundreds): anything new that talks to a
+  local server again and again should not.
 - A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
   The same goes for every other job that starts in that desktop session while a scene runs, a build as much as a
   scene: its console is in front for about half a second, and the keys that are struck meanwhile go to it. That

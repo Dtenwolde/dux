@@ -4,7 +4,9 @@
 //
 // Not on a Mac (Linux), Foundation's URLSession is in FoundationNetworking and has no
 // `bytes(for:)`: there the same lines come from a data task's delegate (`LlamaLines`, at
-// the end of this file). What is done with the lines is the same code.
+// the end of this file). On Windows the requests do not go through URLSession at all but
+// over a socket of our own (LlamaWire.swift, which says why). What is done with the lines is
+// the same code everywhere.
 import Assistant
 import Foundation
 #if canImport(FoundationNetworking)
@@ -188,6 +190,9 @@ public enum LlamaClient {
     static func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         #if canImport(Darwin)
         return try await session.data(for: request)
+        #elseif os(Windows)
+        // (Not through URLSession there: LlamaWire.swift says why.)
+        return try await LlamaWire.data(for: request, patience: request.timeoutInterval)
         #else
         return try await withCheckedThrowingContinuation { continuation in
             session.dataTask(with: request) { data, response, error in
@@ -213,6 +218,8 @@ public enum LlamaClient {
                     #if canImport(Darwin)
                     let (bytes, response) = try await session.bytes(for: request)
                     let lines = bytes.lines
+                    #elseif os(Windows)
+                    let (lines, response) = try await LlamaWire.lines(for: request, patience: 600)
                     #else
                     let (lines, response) = try await LlamaLines.open(request)
                     #endif
@@ -286,7 +293,7 @@ public enum LlamaClient {
     }
 }
 
-#if !canImport(Darwin)
+#if !canImport(Darwin) && !os(Windows)
 /// The lines of an answer as they arrive, where URLSession has no `bytes(for:)`: a data
 /// task of a session of its own, whose delegate cuts what comes into lines. `open` returns
 /// when the answer's head is there (or throws when there is none); ending the iteration of
