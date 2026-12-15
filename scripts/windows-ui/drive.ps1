@@ -17,7 +17,13 @@
 #   wait <id> <seconds> <regex>      until the element's text matches; fails after the seconds
 #   text <id>                        prints the element's text
 #   rows <id> [<count>]              prints the first rows of a grid
-#   theme <dark|light>               the system's setting for apps, which the window follows
+#   theme <dark|light> [apps|windows]
+#                                    the system's two settings, for apps (which the window follows) and for Windows
+#                                    itself (the taskbar); with a second word only that one
+#   icon <taskbar|titlebar> <light|dark|both>
+#                                    fails unless the window gives the taskbar that icon (its small and its large
+#                                    icon), or shows it in its title bar: `light` is the dark disc, which is for a light surface, `dark`
+#                                    the yellow disc, `both` the dark disc with the yellow ring
 #   shot <name>                      a picture of the window: <folder>\<name>.png
 #   screenshot <name>                a picture of the window as it is on the screen, with a menu that is open over it
 #                                    (a menu is a window of its own, which `shot` does not see). The window must
@@ -94,7 +100,7 @@
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
 # Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
-# Summary.Facts, Summary.Column.<n>, Summary.Grid. (`ids <prefix>` prints the ones on screen.)
+# Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon. (`ids <prefix>` prints the ones on screen.)
 # App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its dux menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
 # Update.Text, Update.Notes, Update.Status, Update.Problem, and its buttons PrimaryButton, SecondaryButton, CloseButton.
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
@@ -389,6 +395,42 @@ function Reach($id, [double]$alongX = 0.5, [double]$extraX = 0) {
   throw "$id cannot be brought onto the screen"
 }
 
+# Which of the app's three icons a picture is (scripts/make-windows-icon.swift draws them): by the colour of the
+# disc above the shapes, and of the disc's edge at the top. `light` is the dark disc, `dark` the yellow one, `both`
+# the dark disc with the yellow ring.
+function IconKind($bitmap, [int]$left, [int]$top, [int]$size) {
+  $disc = $bitmap.GetPixel($left + [int]($size / 2), $top + [int]($size * 0.2))
+  $edge = $bitmap.GetPixel($left + [int]($size / 2), $top)
+  $yellow = { param($c) $c.R -gt 180 -and $c.G -gt 170 -and $c.B -lt 110 }
+  if (& $yellow $disc) { return 'dark' }
+  if ($disc.R -gt 80 -or $disc.G -gt 80 -or $disc.B -gt 80) { return "no icon of the app ($($disc.R) $($disc.G) $($disc.B))" }
+  if (& $yellow $edge) { return 'both' }
+  return 'light'
+}
+# The icons the window gives the taskbar and the window switcher: its small and its large icon (WM_GETICON,
+# ICON_SMALL and ICON_BIG). They are to be the same one.
+function TaskbarIcon {
+  $kinds = @()
+  foreach ($which in 0, 1) {
+    $icon = [Drive]::SendMessage($main, 0x007F, [IntPtr]$which, [IntPtr]::Zero)
+    if ($icon -eq [IntPtr]::Zero) { $kinds += 'none'; continue }
+    $bmp = [System.Drawing.Icon]::FromHandle($icon).ToBitmap()
+    try { $kinds += (IconKind $bmp 0 0 $bmp.Width) } finally { $bmp.Dispose() }
+  }
+  if ($kinds[0] -eq $kinds[1]) { return $kinds[0] }
+  return "small $($kinds[0]), large $($kinds[1])"
+}
+# The picture in the title bar, as the window draws it.
+function TitleBarIcon {
+  $place = (Element 'Title.Icon').Current.BoundingRectangle
+  $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+  $bmp = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $dc = $g.GetHdc()
+  [Drive]::PrintWindow($main, $dc, 2) | Out-Null
+  $g.ReleaseHdc($dc); $g.Dispose()
+  try { return IconKind $bmp ([int]$place.X - $r.L) ([int]$place.Y - $r.T) ([int]$place.Width) } finally { $bmp.Dispose() }
+}
+
 $failed = $false
 foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
   $line = $line.Trim()
@@ -446,14 +488,27 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if ($n -eq 0) { throw "grid $id shows no rows" }
       }
       'theme' {
-        $light = if ($rest -eq 'dark') { 0 } else { 1 }
+        $to, $which = $rest -split ' '
+        $light = if ($to -eq 'dark') { 0 } else { 1 }
         $personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-        New-Item -Force $personalize | Out-Null
-        Set-ItemProperty $personalize AppsUseLightTheme $light -Type DWord
-        Set-ItemProperty $personalize SystemUsesLightTheme $light -Type DWord
+        # (Only when it is not there: made anew, the key would lose the setting that is not written here.)
+        if (-not (Test-Path $personalize)) { New-Item -Force $personalize | Out-Null }
+        if ($which -ne 'windows') { Set-ItemProperty $personalize AppsUseLightTheme $light -Type DWord }
+        if ($which -ne 'apps') { Set-ItemProperty $personalize SystemUsesLightTheme $light -Type DWord }
         $result = [IntPtr]::Zero
         [Drive]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [IntPtr]::Zero, 'ImmersiveColorSet', 2, 2000, [ref]$result) | Out-Null
         Start-Sleep -Milliseconds 1500
+      }
+      'icon' {
+        $where, $want = $rest -split ' '
+        $seen = ''
+        for ($i = 0; $i -lt 24; $i++) {
+          $seen = if ($where -eq 'taskbar') { TaskbarIcon } else { TitleBarIcon }
+          if ($seen -eq $want) { break }
+          Start-Sleep -Milliseconds 250
+        }
+        if ($seen -ne $want) { throw "the icon of the $where is $seen, not $want" }
+        Write-Output "ok: the icon of the $where is $want"
       }
       'shot' {
         Start-Sleep -Milliseconds 400

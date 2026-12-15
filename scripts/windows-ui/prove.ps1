@@ -169,6 +169,8 @@ $scenes += @(
 )
 # (The rows under an answer grow with what is folded out under them.)
 $scenes += @{ steps = '46-ask-grid-grows.txt'; arguments = @(); environment = $played }
+# (The window's icons follow the system's two settings for light and dark, and a change of them.)
+$scenes += @{ steps = '47-icons.txt'; arguments = @() }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
