@@ -40,3 +40,21 @@ launch
 attach 30
 wait Sql.Tabs 10 Query 2
 wait Sql.Editor 20 ^SELECT 'typed just before the end';$
+# What was attached to the window is attached again when it comes back (Settings > Data > Reattach databases
+# from the last session).
+clickat Sql.Editor
+key Ctrl+T
+type ATTACH '{data}/extra.duckdb' AS extra;
+key Ctrl+Enter
+wait Sql.Status 20 ^Run
+key Ctrl+T
+type CREATE TABLE extra.kept AS SELECT 1 AS one;
+key Ctrl+Enter
+wait Sidebar.Item.extra.main.kept 20 Table kept
+sleep 2500
+kill
+launch
+attach 30
+wait Window.Title 10 ^shop$
+wait Sidebar.Item.extra.main.kept 30 Table kept
+wait Sidebar.Item.shop.main.orders 10 Table orders
