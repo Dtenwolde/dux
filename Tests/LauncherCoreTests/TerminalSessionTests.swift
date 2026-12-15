@@ -178,7 +178,7 @@ private func plain(_ text: String) -> String {
         let pipe = Pipe()
         ps.standardOutput = pipe
         try ps.run()
-        ps.waitUntilExit()
+        ps.waitForExit()
         let fields = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
             .split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)
         #expect(fields.count == 4, "\(fields)")

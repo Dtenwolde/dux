@@ -333,7 +333,7 @@ import Testing
         let started = Date()
         try process.run()
         let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
+        process.waitForExit()
         return (process.terminationStatus, output, Date().timeIntervalSince(started))
     }
 

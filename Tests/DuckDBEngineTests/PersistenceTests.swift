@@ -251,7 +251,7 @@ extension Scratch {
         #else
         kill(process.processIdentifier, SIGKILL)
         #endif
-        process.waitUntilExit()
+        process.waitForExit()
 
         let instance = try await scratch.open(store: .named("crash"))
         #expect(instance.resultStoreState == .persistent)

@@ -52,7 +52,7 @@ private func tool(_ path: String, _ arguments: [String], in directory: URL) -> I
     process.standardError = FileHandle.nullDevice
     // (A tool that is not there: on Linux asking a process that never ran for its status is a trap.)
     do { try process.run() } catch { return -1 }
-    process.waitUntilExit()
+    process.waitForExit()
     return process.terminationStatus
 }
 

@@ -147,7 +147,7 @@ import DuckDBEngineMock
         process.standardOutput = said
         process.standardError = FileHandle.nullDevice
         try process.run()
-        defer { process.terminate(); process.waitUntilExit() }
+        defer { process.terminate(); process.waitForExit() }
         // ("busy": the database is open and its sessions work.)
         let word = said.fileHandleForReading.readData(ofLength: 4)
         #expect(String(decoding: word, as: UTF8.self) == "busy")

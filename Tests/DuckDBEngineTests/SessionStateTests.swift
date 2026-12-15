@@ -29,7 +29,7 @@ func runClient(_ client: URL, in directory: URL, arguments: [String]) throws -> 
     process.standardOutput = out; process.standardError = err; process.standardInput = FileHandle.nullDevice
     try process.run()
     let output = out.fileHandleForReading.readDataToEndOfFile(), errors = err.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
+    process.waitForExit()
     return (String(decoding: output, as: UTF8.self), String(decoding: errors, as: UTF8.self))
 }
 

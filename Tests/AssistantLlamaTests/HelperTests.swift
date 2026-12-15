@@ -272,7 +272,7 @@ import Testing
         ps.standardOutput = output
         guard (try? ps.run()) != nil else { return [] }
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        ps.waitUntilExit()
+        ps.waitForExit()
         return text.split(separator: "\n").compactMap { line in
             let parts = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
             guard parts.count == 4, let pid = Int32(parts[0]), Int32(parts[1]) == parent, !parts[2].hasPrefix("Z") else { return nil }
@@ -291,7 +291,7 @@ import Testing
         ps.standardOutput = output
         guard (try? ps.run()) != nil else { return false }
         let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        ps.waitUntilExit()
+        ps.waitForExit()
         return text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("Z")
         #endif
     }
