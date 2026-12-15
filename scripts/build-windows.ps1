@@ -1546,13 +1546,15 @@ function Step-Feed {
 #                    the copies under the fixed names and the feed anew
 #   verify-signed    fails unless every program and library of the app's folder and every installer carries a valid
 #                    signature with a time stamp. For a build that is to be released
+# (A function's list of none is nothing at all to the one that called it, and of one is that one: whoever counts the
+# result puts it into @( ) first. The script is strict about a count of nothing.)
 function UnsignedOf([string[]]$Files) { @($Files | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_).Status -ne 'Valid' }) }
 function AppBinaries { @(Get-ChildItem -LiteralPath $AppDir -Recurse -File | Where-Object { $_.Extension -in @('.exe', '.dll') } | ForEach-Object { $_.FullName }) }
 function SignListFile { Join-Path $W "sign-files-$(InstallerArch (Get-Arch)).txt" }
 function Step-SignList {
   if (-not (Test-Path -LiteralPath (Join-Path $AppDir 'DUX.exe'))) { Fail "no app in $AppDir (scripts\build-windows.ps1 app)" }
-  $all = AppBinaries
-  $unsigned = UnsignedOf $all
+  $all = @(AppBinaries)
+  $unsigned = @(UnsignedOf $all)
   $byPublisher = $all | Where-Object { $unsigned -notcontains $_ } | Group-Object { ((Get-AuthenticodeSignature -LiteralPath $_).SignerCertificate.Subject -split ',')[0] }
   foreach ($group in $byPublisher) { Say "build-windows: $($group.Count) files signed by $($group.Name): left alone" }
   WriteText (SignListFile) (($unsigned -join "`r`n") + "`r`n")
@@ -1571,25 +1573,26 @@ function Invoke-Signer([string]$List, [string]$What) {
 function Step-SignApp {
   Step-SignList
   if (Invoke-Signer (SignListFile) "the app in $AppDir") {
-    $left = UnsignedOf (AppBinaries)
+    $left = @(UnsignedOf (AppBinaries))
     if ($left.Count -gt 0) { Fail "not signed after signing: $($left -join ', ')" }
     Say "build-windows: every program and library in $AppDir is signed"
   }
 }
 function Installers { @(Get-ChildItem -LiteralPath $Dist -Filter "dux-$(AppVersion)-windows-*.msi" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }) }
 function Step-SignInstaller {
-  $unsigned = UnsignedOf (Installers)
+  $unsigned = @(UnsignedOf (Installers))
   $list = Join-Path $W 'sign-installers.txt'
   WriteText $list (($unsigned -join "`r`n") + "`r`n")
   if ($unsigned.Count -gt 0 -and (Invoke-Signer $list "the installers in $Dist")) {
-    $left = UnsignedOf (Installers)
+    $left = @(UnsignedOf (Installers))
     if ($left.Count -gt 0) { Fail "not signed after signing: $($left -join ', ')" }
   }
   Step-Feed
 }
 function Step-VerifySigned {
   $bad = @()
-  foreach ($file in ((AppBinaries) + (Installers))) {
+  $installers = @(Installers)
+  foreach ($file in (@(AppBinaries) + $installers)) {
     $signature = Get-AuthenticodeSignature -LiteralPath $file
     if ($signature.Status -ne 'Valid') { $bad += "$file ($($signature.Status))" }
     elseif (-not $signature.TimeStamperCertificate) { $bad += "$file (no time stamp)" }
@@ -1599,7 +1602,7 @@ function Step-VerifySigned {
   $key = UpdatePublicKey
   $feedFile = Join-Path $Dist 'dux-update-windows.json'
   # (Before the installers are made there is no feed to check: the app's folder alone was asked about.)
-  if ((Installers).Count -eq 0) { }
+  if ($installers.Count -eq 0) { }
   elseif ($key) { Invoke-FeedTool "checking the feed's signature" @('verify', '--public-key', $key, $feedFile, $Dist) }
   else { Say "build-windows: **** no update key (WINDOWS_UPDATE_PUBLIC_KEY in release\release.env): the feed is not signed, and these apps do not update themselves ****" }
   $ours = (Get-AuthenticodeSignature -LiteralPath (Join-Path $AppDir 'DUX.exe')).SignerCertificate.Subject
