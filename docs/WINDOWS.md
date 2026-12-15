@@ -267,6 +267,10 @@ dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in
 - **The models.** `ModelsOutline` gives the list with the Mac's words and buttons (the Mac's list takes its
   buttons from the same code). `DUX_MODEL_CATALOGUE=<file>` offers a list of one's own from an address on this
   computer, for the scenes: `scripts/windows-ui/model-server.ps1` serves small files slowly, or breaks off.
+  Which model is offered goes by speed (`ModelChoice.recommended(among:on:)`): this build's helper computes on the
+  processor, so the smallest model is the offer and the larger ones say "Will be slow on this computer". A list
+  of the scenes is shown as on a computer whose graphics processor takes whole models, so that the scenes look
+  the same everywhere; `"compute": "processor"` in the list's file shows it as this build shows the real one.
 
 What of the Mac's window this one has, where a setting or a command depends on it, is said in one place,
 `WindowsFeature.present` in `Sources/Workbench/Settings/SettingsOutline.swift` (`livePreview`, `editorHelp`,
