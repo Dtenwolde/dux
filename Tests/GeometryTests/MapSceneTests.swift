@@ -44,7 +44,8 @@ private func ellipses(_ scene: MapScene) -> [(rect: MapRect, fill: MapColor?, st
         let square = MapItem(geometry: try WKTReader.read("POLYGON ((-4 16, 4 16, 4 24, -4 24, -4 16))"), title: "g")
         var session = MapSession(items: [square], hasMap: true, width: 400, height: 300)
         #expect(session.placement == .world && session.projection == .mercator && session.note == nil && session.followsFit)
-        #expect(session.viewport == MapViewport(projection: .mercator, width: 400, height: 300).fitted(to: try #require(session.extent)))
+        let extent = try #require(session.extent)
+        #expect(session.viewport == MapViewport(projection: .mercator, width: 400, height: 300).fitted(to: extent))
         let fit = session.viewport
         // Resized while it shows the fit: fitted to the new size.
         session = session.resized(width: 800, height: 300)
@@ -100,7 +101,8 @@ private func ellipses(_ scene: MapScene) -> [(rect: MapRect, fill: MapColor?, st
         let bare = MapSession(items: [point], hasMap: false, width: 400, height: 300)
         #expect(bare.note == MapSession.noMapNote && bare.projection == .mercator && MapSession(items: [], hasMap: false).note == nil)
         // Under a note the shapes are fitted into what is below it.
-        #expect(bare.viewport == MapViewport(projection: .mercator, width: 400, height: 266).fitted(to: try #require(bare.extent)).resized(width: 400, height: 300).panned(byX: 0, y: 17))
+        let extent = try #require(bare.extent)
+        #expect(bare.viewport == MapViewport(projection: .mercator, width: 400, height: 266).fitted(to: extent).resized(width: 400, height: 300).panned(byX: 0, y: 17))
     }
 }
 
