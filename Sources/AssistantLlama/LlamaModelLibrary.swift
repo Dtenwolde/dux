@@ -135,6 +135,10 @@ public final class LlamaModelLibrary: ModelLibrary, LlamaModelFiles, @unchecked 
     /// Single files that are only used where they are.
     public let files: [URL]
     public let physicalMemory: UInt64
+    /// What the helper computes on, and the processor's cores: with the memory, what decides which model is offered.
+    public let compute: ModelCompute
+    public let cores: Int
+    public var hardware: ModelHardware { ModelHardware(physicalMemory: physicalMemory, cores: cores, compute: compute) }
     public let catalogue: [LlamaCatalogueModel]
     /// The context an imported model is started with (its own limit is not read from the file).
     public static let importedContextTokens = 8_192
@@ -151,12 +155,15 @@ public final class LlamaModelLibrary: ModelLibrary, LlamaModelFiles, @unchecked 
     public let downloadSettings: LlamaDownloadSettings
 
     public init(directory: URL, readOnlyDirectories: [URL] = [], files: [URL] = [], physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory,
+                compute: ModelCompute = LlamaRuntime.compute(), cores: Int = ProcessInfo.processInfo.activeProcessorCount,
                 catalogue: [LlamaCatalogueModel] = LlamaCatalogue.models, downloadSettings: LlamaDownloadSettings = LlamaDownloadSettings()) {
         self.downloadSettings = downloadSettings
         self.directory = directory
         self.readOnlyDirectories = readOnlyDirectories
         self.files = files
         self.physicalMemory = physicalMemory
+        self.compute = compute
+        self.cores = cores
         self.catalogue = catalogue
         scan()
     }

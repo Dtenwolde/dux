@@ -8,11 +8,9 @@ The SQL editor and the terminal need no model.
 
 {{app}} offers {{model.name}}, an open model under the {{model.licence}} licence. It is a download of {{model.download}} and needs about {{model.memory}} of memory while it runs.
 
-It is recommended for a computer with {{model.minimum}} of memory or more. The list of models also shows {{model.small.name}} ({{model.small.download}}), marked {{says:Below the recommended minimum: expect wrong answers}}.
+It is offered on a computer with {{model.minimum}} of memory or more. The helper of this version computes on the processor, not on a graphics card, so the smallest model is the one that is recommended: it is the quickest here. It gets queries wrong more often than the larger ones, and its first answer in a conversation can still take a minute or more.
 
-On a computer with more memory a larger model is recommended instead: {{model.larger}}. The list shows every model this computer can run, with what each needs. You can download more than one and choose with {{ui:Use}}.
-
-The helper of this version computes on the processor, not on a graphics card: an answer can take minutes.
+The list shows every model this computer can run, with what each needs. The larger ones ({{model.larger}}) answer better and are marked {{says:Will be slow on this computer}}: an answer can take minutes. You can download more than one and choose with {{ui:Use}}.
 
 ## Getting the model {#download}
 

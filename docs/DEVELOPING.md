@@ -1507,6 +1507,17 @@ What a Mac of another memory size is offered: `DuckDB --render-shots <dir> --ask
 with the real catalogue and no model downloaded, and fails when a size is offered another
 model than `ModelChoice.recommended` says.
 
+Which model is offered is decided in one function of values, `ModelChoice.recommended(among:on:)`
+(`Sources/Assistant/Contract/Models.swift`), over a `ModelHardware`: the memory, the processor's
+cores, and what the helper computes on (`ModelCompute`: the processor, or a graphics processor with
+its name, its own memory where it has some, and how much of a model it is given). Memory is the
+upper bound; within it the offer goes by speed: the most capable model that runs whole on the
+graphics processor, and where none does (the builds for Windows and Linux compute on the processor),
+the smallest model. `ModelChoice.slowness(of:among:on:)` says which models the list marks as slow.
+`LlamaRuntime.compute` fills in `ModelCompute` from what the build and the system know; what a
+running helper reports about itself fits the same value. The table of computers the decision is
+tested for is `theOfferGoesByHowFastAModelWillAnswer` in `Tests/AssistantLlamaTests/LibraryTests.swift`.
+
 The pictures of the README (`docs/images/*.png`) are drawn the same way: `scripts/readme-pictures.sh`
 builds the app, runs `DuckDB --render-shots <dir> --readme` (`Sources/DuckDB/Window/ReadmeShots.swift`:
 Ask, the SQL editor, Terminal mode, the list of models and Settings, on the sample data of the start

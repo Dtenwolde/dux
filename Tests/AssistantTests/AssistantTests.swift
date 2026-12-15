@@ -39,11 +39,11 @@ func collect(_ stream: AsyncStream<AssistantEvent>) async -> [AssistantEvent] {
         }
         #expect(MemoryTier.allCases == [.gb8, .gb16, .gb32, .gb48, .gb64] && MemoryTier.gb48.title == "48 GB")
         // Nothing below the 16 GB tier is recommended: the small model was measured too weak.
-        #expect(ModelChoice.recommended(among: entries, physicalMemory: 8 * gigabyte) == nil && ModelChoice.isBelowMinimum(entries[0]))
-        #expect(ModelChoice.recommended(among: entries, physicalMemory: 16 * gigabyte)?.id == "slide-rule-12b")
-        #expect(ModelChoice.recommended(among: entries, physicalMemory: 36 * gigabyte)?.id == "difference-engine-32b")
+        #expect(ModelChoice.recommended(among: entries, on: .sharedGraphics(physicalMemory: 8 * gigabyte)) == nil && ModelChoice.isBelowMinimum(entries[0]))
+        #expect(ModelChoice.recommended(among: entries, on: .sharedGraphics(physicalMemory: 16 * gigabyte))?.id == "slide-rule-12b")
+        #expect(ModelChoice.recommended(among: entries, on: .sharedGraphics(physicalMemory: 36 * gigabyte))?.id == "difference-engine-32b")
         // A Mac too small for any of them is offered none.
-        #expect(ModelChoice.recommended(among: entries, physicalMemory: 4 * gigabyte) == nil)
+        #expect(ModelChoice.recommended(among: entries, on: .sharedGraphics(physicalMemory: 4 * gigabyte)) == nil)
         #expect(!ModelChoice.fits(entries[2], physicalMemory: 16 * gigabyte))
         #expect(ByteText.size(7_400_000_000) == "7.4 GB" && ByteText.size(640_000_000) == "640 MB")
     }
@@ -65,7 +65,7 @@ func collect(_ stream: AsyncStream<AssistantEvent>) async -> [AssistantEvent] {
         #expect(ModelChoice.isLarger(entries[0]) && ModelChoice.isLarger(entries[1]) && !ModelChoice.isLarger(entries[2]) && !ModelChoice.isLarger(entries[3]) && !ModelChoice.isLarger(entries[4]))
         // What each is offered: the model of its step, and the one before where a step has none.
         let offered: [(UInt64, String?)] = [(8, nil), (16, "standard"), (24, "standard"), (32, "middle"), (36, "middle"), (48, "large"), (64, "large"), (128, "large")]
-        for (gigabytes, id) in offered { #expect(ModelChoice.recommended(among: entries, physicalMemory: gigabytes * gigabyte)?.id == id, "\(gigabytes) GB") }
+        for (gigabytes, id) in offered { #expect(ModelChoice.recommended(among: entries, on: .sharedGraphics(physicalMemory: gigabytes * gigabyte))?.id == id, "\(gigabytes) GB") }
     }
 
     @Test func aDownloadGoesThroughItsStatesAndEndsReady() async {

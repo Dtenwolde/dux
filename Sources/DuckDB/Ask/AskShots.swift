@@ -350,7 +350,7 @@ enum AskShots {
                     let library = MockModelLibrary(physicalMemory: memory, entries: ModelChoice.listed(catalogue, physicalMemory: memory))
                     let controller = try await window(environment, assistant: MockAssistant.demo(library: library), surface: nil)
                     let offered = controller.surfaces.services.setup?.offer?.id
-                    guard let offered, offered == ModelChoice.recommended(among: catalogue, physicalMemory: memory)?.id else {
+                    guard let offered, offered == ModelChoice.recommended(among: catalogue, on: library.hardware)?.id else {
                         throw Shots.Failure(description: "a Mac with \(gigabytes) GB is offered \(offered ?? "nothing")")
                     }
                     controller.surfaces.show(.ask)
