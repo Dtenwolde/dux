@@ -655,6 +655,8 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'inside' {
         $box = (Element $rest).Current.BoundingRectangle
+        # (An element that is scrolled away has no place at all: said so, not as a number that is none.)
+        if ($box.IsEmpty) { throw "$rest is not inside the window: it is not in sight (scrolled away, or hidden)" }
         $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
         if ($box.Width -le 0 -or $box.Height -le 0 -or $box.X -lt $r.L -or $box.Y -lt $r.T -or ($box.X + $box.Width) -gt $r.R -or ($box.Y + $box.Height) -gt $r.B) {
           throw "$rest is not inside the window: it is at $([int]$box.X),$([int]$box.Y) $([int]$box.Width)x$([int]$box.Height), the window at $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)"
