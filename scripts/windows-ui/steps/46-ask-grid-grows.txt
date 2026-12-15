@@ -10,6 +10,13 @@ key Enter
 wait Ask.Caption.r1 60 ^3 rows
 gone Ask.Stop
 rows Ask.Grid.r1 3
+# (The log of the steps is folded away, and the statement that the answer then shows: the rows and what opens
+# under them are then in sight in the window, and a height that is measured is the whole height.)
+clickat Ask.Log.1
+gone Ask.Step.1.1
+wait Ask.Sql.Text.r1 5 VALUES
+clickat Ask.Sql.r1
+gone Ask.Sql.Text.r1
 wait Ask.Grid.r1.Cell.0.2 10 ^Point
 sleep 400
 height Ask.Grid.r1 80 92
