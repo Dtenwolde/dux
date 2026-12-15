@@ -874,6 +874,9 @@ function Copy-Runtime([string]$Folder, [string]$Arch) {
         $queue.Enqueue((Join-Path $Folder $from.Name))
       } elseif (($name -like 'api-ms-win-*') -or ($name -like 'ext-ms-*') -or (Test-Path -LiteralPath (Join-Path $system $name))) {
         # Windows' own.
+      } elseif ($name -ieq 'vulkan-1.dll') {
+        # The graphics driver's: there on a computer with a graphics card that knows Vulkan, and not handed on by
+        # us. A build machine without such a driver has none; the helper that needs it is started only where it is.
       } else {
         $unknown += "$name (needed by $(Split-Path -Leaf $file))"
       }
