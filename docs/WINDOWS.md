@@ -80,6 +80,24 @@ are `EditorPalette` (the Mac's palette; a test holds the two together).
 No key is Ctrl+Alt with a letter: that is AltGr, which types characters on many keyboards. The Format button's
 menu has when the editor formats by itself (while typing, as on the Mac, unless chosen otherwise).
 
+### The Column Explorer
+
+Beside the editor's result stands the Column Explorer (`Windows/DUX/ColumnExplorer.cs`, put in its place by
+`MainWindow.Explorer.cs`): one card for each column, with the share of NULLs, the number of distinct values, the
+mean and the range, and a histogram for numbers and dates or the most frequent values for text. The numbers are
+computed by the engine, in the background, through the Mac's own model (`StatisticsModel`), only while the
+explorer is in sight, and histograms only for the cards in sight. What a card says, every number as text and
+how long every bar is, is made by `ColumnCardOutline` and `ExplorerOutline` in `Workbench`, which the Mac's view
+draws from as well; `Sources/DuxCore/ExplorerCore.swift` hands them to the window (`explorer`, and the event
+`explorer` when numbers arrive), and the window only draws: a list whose rows are the cards, so a result of
+hundreds of columns makes the cards in sight. A click on a card, or Enter or Space on it, selects its column in
+the grid and brings it into sight; a column selected in the grid marks its card. The button "Columns" over the
+editor, Ctrl+I, View > Show Column Explorer and the line of Settings "Show the Column Explorer beside results"
+are one switch, the setting the Mac keeps under the same name. As on the Mac the explorer is shown when it is
+wanted, the result has rows, and the place for a result is at least 640 wide (`ExplorerOutline.isShown`: the
+window says how wide that place is, the core says whether the explorer is there). Its width is fixed; the Mac's
+can be dragged.
+
 ### Around the modes: the menu, Settings, the help, About, the models
 
 A WinUI window has no menu bar. The Mac's commands are in one menu behind the button with the three dots at the
@@ -104,6 +122,7 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | Ctrl+Z, Ctrl+Y | Undo, Redo | ⌘Z, ⇧⌘Z |
 | Ctrl+Tab, Ctrl+Shift+Tab | Show Next, Previous Query Tab | ⌃⇥, ⌃⇧⇥ |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Ask, SQL, Terminal | ⌘1 (Editor), ⌘2 (Terminal) |
+| Ctrl+I | Show or Hide Column Explorer | ⌘I |
 | F11 | Full Screen | the system's ⌃⌘F |
 
 The editor's keys are in the table of the section above; the menu names them and does not listen for them a
@@ -379,7 +398,7 @@ Database File…, Save Database… and Save Database As…, Reopen Closed Window
 Use Selection for Find, Keep Result and the earlier results of a tab, Clear (the terminal's screen), and
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
 are not there, because what they are about is not: the font, bringing windows and tabs back at launch,
-reattaching databases, scratch databases on disk, the Column Explorer, kept results. Windows and tabs are not
+reattaching databases, scratch databases on disk, kept results. Windows and tabs are not
 kept between launches.
 `docs/DEVELOPING.md`, "The shared code on Windows", lists what the shared code itself does differently there.
 
