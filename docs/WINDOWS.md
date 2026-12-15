@@ -666,7 +666,8 @@ signatures and cards, the live preview, the cursor's ways); 20 to 27 Settings, t
 About and the list of models; 28 a name dragged out of the sidebar; 29 a copy that does not update itself; 30 to
 36 the result (nested values, the selection and what is copied, a hundred thousand rows, the Column Explorer, the
 Execution side, the earlier results, geometries and their maps); 37 statements typed faster than anybody types; 38
-the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 5 is
+the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
+answer, which grow with what is folded out under them; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
