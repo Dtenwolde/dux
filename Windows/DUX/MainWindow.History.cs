@@ -13,6 +13,9 @@ public sealed partial class MainWindow
     private void PlaceResultStrip()
     {
         ResultStripHost.Content = resultStrip;
+        // (What the head has beside the switch at its right end.)
+        resultStrip.Room = () => Math.Max(0, SqlResultHead.ActualWidth - SqlShow.ActualWidth - 18);
+        SqlResultHead.SizeChanged += (_, _) => resultStrip.Refresh();
         resultStrip.Selection = () => (editor.Box.SelectionStart, editor.Box.SelectionLength);
         resultStrip.Insert = text =>
         {

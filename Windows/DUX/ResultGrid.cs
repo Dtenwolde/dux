@@ -236,6 +236,7 @@ internal sealed class ResultGrid : UserControl
     private bool dragging, movedSinceDown;
     private (int row, int column, int line, bool all)? clickedBranch;
     private (int column, double start, double width)? sizing;
+    private (int column, long at) lastGripPress = (-1, 0);
     private (int row, double start, double height)? mapSizing;
     private bool shownMessage;
     private CellInspector? inspector;
@@ -299,6 +300,14 @@ internal sealed class ResultGrid : UserControl
         vertical.Scroll += (_, args) => { ScrollToRow(args.NewValue); };
         horizontal.Scroll += (_, args) => { left = args.NewValue; Lay(); };
         body.SizeChanged += (_, _) => Lay();
+        header.PointerMoved += (_, args) =>
+        {
+            if (sizing is not var (column, start, was)) return;
+            Core.Call("gridWidth", ("target", target), ("column", column), ("width", was + args.GetCurrentPoint(header).Position.X - start));
+            Refresh();
+        };
+        header.PointerReleased += (_, args) => { if (sizing != null) { sizing = null; header.ReleasePointerCapture(args.Pointer); } };
+        header.PointerCaptureLost += (_, _) => sizing = null;
         body.PointerPressed += OnPressed;
         body.PointerMoved += OnMoved;
         body.PointerReleased += OnReleased;
@@ -669,16 +678,25 @@ internal sealed class ResultGrid : UserControl
             headerCells.Children.Add(rule);
             var grip = new HeaderGrip { Width = 9, Height = HeaderHeight };
             Canvas.SetLeft(grip, gutter + lefts[i + 1] - 5);
-            grip.PointerPressed += (sender, args) => { sizing = (column, args.GetCurrentPoint(header).Position.X, widths[column]); ((UIElement)sender).CapturePointer(args.Pointer); args.Handled = true; };
-            grip.PointerMoved += (_, args) =>
+            // (The header holds the pointer while a divider is dragged: its heads are made anew with every width.)
+            // (A second press soon after the first, on the same divider, fits the column to what it holds: the header
+            // holds the pointer, so the press is counted here.)
+            grip.PointerPressed += (_, args) =>
             {
-                if (sizing is not var (sized, start, was) || sized != column) return;
-                Core.Call("gridWidth", ("target", target), ("column", column), ("width", was + args.GetCurrentPoint(header).Position.X - start));
-                Refresh();
+                args.Handled = true;
+                var now = Environment.TickCount64;
+                if (lastGripPress.column == column && now - lastGripPress.at < 500)
+                {
+                    lastGripPress = (-1, 0);
+                    sizing = null;
+                    Core.Call("gridFit", ("target", target), ("column", column), ("first", topRow), ("count", PageRows + 1));
+                    Refresh();
+                    return;
+                }
+                lastGripPress = (column, now);
+                sizing = (column, args.GetCurrentPoint(header).Position.X, widths[column]);
+                header.CapturePointer(args.Pointer);
             };
-            grip.PointerReleased += (sender, args) => { sizing = null; ((UIElement)sender).ReleasePointerCapture(args.Pointer); };
-            grip.PointerCaptureLost += (_, _) => sizing = null;
-            grip.DoubleTapped += (_, args) => { Core.Call("gridFit", ("target", target), ("column", column), ("first", topRow), ("count", PageRows + 1)); args.Handled = true; Refresh(); };
             // (Over the heads on both of its sides: a press a little right of the line sizes too, and does not sort.)
             Canvas.SetZIndex(grip, 1);
             headerCells.Children.Add(grip);
@@ -1020,7 +1038,6 @@ internal sealed class ResultGrid : UserControl
         var point = args.GetCurrentPoint(body);
         Focus(FocusState.Pointer);
         var (view, column, line, x, map) = Hit(point.Position);
-        if (map) return;
         // The lower edge of a map: dragged, it makes the map higher.
         if (view == null && shown.Values.FirstOrDefault(v => v.MapColumn >= 0 && Math.Abs(Canvas.GetTop(v) + v.RowHeight - point.Position.Y) < 6) is GridRowView edged) view = edged;
         if (view != null && view.MapColumn >= 0 && Math.Abs(Canvas.GetTop(view) + view.RowHeight - point.Position.Y) < 6 && point.Properties.IsLeftButtonPressed)
@@ -1030,6 +1047,7 @@ internal sealed class ResultGrid : UserControl
             args.Handled = true;
             return;
         }
+        if (map) return;
         if (!point.Properties.IsLeftButtonPressed) return;
         clickedBranch = null;
         movedSinceDown = false;

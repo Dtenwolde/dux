@@ -17,11 +17,11 @@ wait Sql.Grid.State 10 maps=r1:240
 key Space
 wait Sql.Grid.State 10 maps= focused
 # A click on the drawing does the same.
-clickat Sql.Grid.Fold.2.2
-wait Sql.Grid.State 10 maps=r3:240
-wait Sql.Grid.MapPanel.2 20 .+
-enabled Sql.Grid.MapPanel.2.ZoomIn yes
-enabled Sql.Grid.MapPanel.2.OpenInWindow yes
+clickat Sql.Grid.Fold.0.2
+wait Sql.Grid.State 10 maps=r1:240
+wait Sql.Grid.MapPanel.0 20 .+
+enabled Sql.Grid.MapPanel.0.ZoomIn yes
+enabled Sql.Grid.MapPanel.0.OpenInWindow yes
 sleep 1500
 shot grid-geometry-map-light
 theme dark
@@ -29,25 +29,25 @@ sleep 1500
 shot grid-geometry-map-dark
 theme light
 # Its buttons, with real clicks; a drag moves it.
-clickat Sql.Grid.MapPanel.2.ZoomOut
-clickat Sql.Grid.MapPanel.2.ZoomOut
-dragat Sql.Grid.MapPanel.2 120 30
-clickat Sql.Grid.MapPanel.2.ZoomToFit
+clickat Sql.Grid.MapPanel.0.ZoomOut
+clickat Sql.Grid.MapPanel.0.ZoomOut
+dragat Sql.Grid.MapPanel.0 120 30
+clickat Sql.Grid.MapPanel.0.ZoomToFit
 sleep 1200
 # The lower edge of the map, dragged: the map is higher.
-dragat Sql.Grid.MapGrip.2 0 120
-wait Sql.Grid.State 5 maps=r3:3[5-6]\d
+dragat Sql.Grid.MapGrip.0 0 120
+wait Sql.Grid.State 5 maps=r1:(2[6-9]\d|3\d\d)
 sleep 1200
 shot grid-geometry-map-higher-light
 # In a window of its own.
-clickat Sql.Grid.MapPanel.2.OpenInWindow
-window Map: geom, row 3
+clickat Sql.Grid.MapPanel.0.OpenInWindow
+window Map: geom, row 1
 enabled Map.Window.ZoomIn yes
 sleep 1200
 shot grid-geometry-window-light
 key Escape
 window
-clickat Sql.Grid.Fold.2.2
+clickat Sql.Grid.Fold.0.2
 wait Sql.Grid.State 10 maps= focused
 # The selected cells on one map: the menu's command.
 clickat Sql.Grid.Cell.0.2

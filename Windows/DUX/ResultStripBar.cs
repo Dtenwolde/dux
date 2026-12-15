@@ -21,6 +21,8 @@ internal sealed class ResultStripBar : Grid
     public Action<string>? Insert;
     /// <summary>Where the editor's selection is, for the text that is to go there.</summary>
     public Func<(int start, int length)>? Selection;
+    /// <summary>How wide the strip may be.</summary>
+    public Func<double>? Room;
     /// <summary>Something was chosen: the window shows the state again.</summary>
     public Action? Changed;
 
@@ -50,15 +52,16 @@ internal sealed class ResultStripBar : Grid
         Ui.Name(this, "Sql.Results", "Previous results");
         Ui.Name(list, "Sql.Results.List", "Earlier Results");
         AutomationProperties.SetAutomationId(note, "Sql.Results.Note");
-        SizeChanged += (_, _) => { if (Math.Abs(ActualWidth - askedWidth) >= 1) Refresh(); };
         ActualThemeChanged += (_, _) => { shownAs = ""; Refresh(); };
     }
 
     /// <summary>Asks the core for the strip as it is now, for the width there is; hidden while the tab has no earlier result.</summary>
     public void Refresh()
     {
-        var width = ActualWidth > 0 ? ActualWidth : (Parent as FrameworkElement)?.ActualWidth ?? 0;
-        askedWidth = ActualWidth;
+        // (The room the window has for the strip, not the strip's own width: its cards would hold that open.)
+        var width = Room?.Invoke() ?? ActualWidth;
+        askedWidth = width;
+        MaxWidth = Math.Max(0, width);
         var state = Core.Call("history", ("width", width));
         if (state.Flag("none")) { Visibility = Visibility.Collapsed; shownAs = ""; cards.Children.Clear(); return; }
         Visibility = Visibility.Visible;
