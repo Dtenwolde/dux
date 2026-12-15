@@ -117,7 +117,7 @@ public enum ModelsOutline {
     }
 }
 
-/// What the app says about itself (About DUX).
+/// What the app says about itself (About dux).
 public enum AboutOutline {
     /// The small words of the panel: what the name stands for, what the app is, which DuckDB is inside, and
     /// whose work is in it. On the Mac they stand under the version, which the system's panel writes itself.

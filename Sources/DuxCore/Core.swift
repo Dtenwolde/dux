@@ -1,4 +1,4 @@
-// What is behind the window of DUX for Windows: one database, opened through the engine in this process, the
+// What is behind the window of dux for Windows: one database, opened through the engine in this process, the
 // window's models (the same ones the Mac app's window has: query tabs, runs, the conversation), the assistant,
 // and Terminal mode. The window asks with commands (JSON in, JSON out) and is told with events that something
 // changed; it then asks for the state and shows it. Everything here runs on the main actor, which is the
@@ -18,7 +18,7 @@ public typealias DuxEventCallback = @convention(c) (UnsafePointer<CChar>?) -> Vo
 @MainActor
 final class Core {
     static var shared: Core?
-    static let appName = "DUX"
+    static let appName = "dux"
 
     private let callback: DuxEventCallback?
     let engine: LocalEngine

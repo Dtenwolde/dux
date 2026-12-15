@@ -1,5 +1,5 @@
-// What the app is called: DUX, short for "DuckDB User eXperience", in everything a person sees
-// (the bundle DUX.app, menus, alerts, settings, the disk image and the download files).
+// What the app is called: dux, short for "DuckDB User eXperience", in everything a person sees
+// (the bundle dux.app, menus, alerts, settings, the disk image and the download files).
 //
 // What state hangs on kept the name the app had before, DuckDB, and must keep it: the bundle
 // identifier org.duckdb.DuckDB (preferences, the Keychain, the update feed's key), the folders
@@ -12,11 +12,11 @@ import Foundation
 
 public enum AppIdentity {
     /// The name in menus, alerts and settings.
-    public static let name = "DUX"
+    public static let name = "dux"
     /// What the three letters stand for; the About panel says it.
     public static let longName = "DuckDB User eXperience"
     /// The bundle's file name.
-    public static let bundleName = "DUX.app"
+    public static let bundleName = "dux.app"
     /// The bundle's file name up to version 0.1.13. A copy installed under it keeps that file
     /// name through an update (Sparkle puts the new bundle where the old one was) until the
     /// app renames itself (`InstallLocation.renameTarget`).
@@ -37,11 +37,11 @@ public enum AppIdentity {
         return "\(version) (\(build))"
     }
 
-    /// "DUX.app 0.1.0 (18), with DuckDB 2.0.1 inside": what the app says it is, wherever it
+    /// "dux.app 0.1.0 (18), with DuckDB 2.0.1 inside": what the app says it is, wherever it
     /// says so in full: the app by its bundle's name, next to the DuckDB inside, which has a
     /// version of its own. The two versions are independent; without a DuckDB
     /// version (a build that does not record one) only the app's is said.
-    /// (`product`: what the app is called as a thing on disk; on Windows it is "DUX", there is no bundle.)
+    /// (`product`: what the app is called as a thing on disk; on Windows it is "dux", there is no bundle.)
     public static func versionLine(version: String?, build: String?, duckdb: String?, product: String = bundleName) -> String {
         let app = "\(product) \(versionAndBuild(version: version, build: build))"
         guard let duckdb, !duckdb.isEmpty else { return app }

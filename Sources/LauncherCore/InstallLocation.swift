@@ -37,7 +37,7 @@ public enum InstallLocation {
         path.contains("/AppTranslocation/")
     }
 
-    /// Whether to ask "Move DUX to the Applications folder?".
+    /// Whether to ask "Move dux to the Applications folder?".
     ///
     /// Yes when the app runs from where it was downloaded to and cannot stay or update itself:
     /// translocated (a downloaded app opened before it was moved: from the mounted disk image,
@@ -144,7 +144,7 @@ public enum InstallLocation {
     }
 
     /// Whether the bundle sits at the top of the volume mounted at `volumePath`, as the app
-    /// does on its disk image ("/Volumes/DUX 0.1.14/DUX.app"). Only such a volume is
+    /// does on its disk image ("/Volumes/dux 0.1.14/dux.app"). Only such a volume is
     /// ejected after a move; deciding that it is a disk image is the app's part.
     public static func bundle(_ bundlePath: String, isAtTopOfVolume volumePath: String) -> Bool {
         let volume = (volumePath as NSString).standardizingPath
@@ -161,7 +161,7 @@ extension InstallLocation {
     /// The explanation under the title.
     /// - fromDiskImage: the app runs from a mounted disk image (else: from wherever it was downloaded to).
     /// - destinationDirectory: where it will go, "/Applications" normally.
-    /// - existingVersion: the version of the app that is already there (as DUX.app, or as DuckDB.app, its name up to 0.1.13), "" if unknown, nil if there is none.
+    /// - existingVersion: the version of the app that is already there (as dux.app, or as DuckDB.app, its name up to 0.1.13), "" if unknown, nil if there is none.
     /// - formerName: what is already there is called DuckDB.app.
     public static func moveAlertText(fromDiskImage: Bool, destinationDirectory: String, existingVersion: String?, formerName: Bool = false, homeDirectory: String) -> String {
         var text = fromDiskImage
@@ -185,7 +185,7 @@ extension InstallLocation {
 // bundle where the old one was, under the old file name (Autoupdate/SUInstaller.m: the
 // installation path is the host's bundle path), and the installer that does it is the one of
 // the version that is being replaced. So the app gives itself its name: at a launch from an
-// Applications folder under the old file name it renames its bundle to DUX.app, in place, and
+// Applications folder under the old file name it renames its bundle to dux.app, in place, and
 // starts again from there (Sources/DuckDB/Startup.swift, `FormerName`). The same bundle, the
 // same identifier, the same signature: only the last part of its path changes.
 extension InstallLocation {
@@ -197,13 +197,13 @@ extension InstallLocation {
         case notInstalled
         /// The path is a link to the bundle: the link is somebody's own arrangement.
         case isALink
-        /// A DUX.app is already beside it: nothing is ever replaced by a rename.
+        /// A dux.app is already beside it: nothing is ever replaced by a rename.
         case newNameIsTaken(String)
         /// The folder cannot be written to (installed by an administrator).
         case folderIsNotWritable(String)
     }
 
-    /// Where the bundle at `bundlePath` goes to have its new name: `DUX.app` beside it. Only
+    /// Where the bundle at `bundlePath` goes to have its new name: `dux.app` beside it. Only
     /// for a bundle called `DuckDB.app` that is installed in /Applications or ~/Applications.
     public static func renameTarget(bundlePath: String, homeDirectory: String, isTranslocated: Bool,
                                     fileManager: FileManager = .default) -> Result<URL, KeepsName> {
@@ -231,7 +231,7 @@ extension InstallLocation {
 
     /// The app under its earlier file name in `directory`, when a copy under the new name is
     /// about to be put there: `DuckDB.app` with this app's bundle identifier (and not a link).
-    /// The move replaces it, as it replaces a DUX.app; otherwise there would be two of the app.
+    /// The move replaces it, as it replaces a dux.app; otherwise there would be two of the app.
     public static func formerBundle(in directory: URL, identifier: String, fileManager: FileManager = .default) -> URL? {
         let candidate = directory.appendingPathComponent(AppIdentity.formerBundleName, isDirectory: true)
         var isDirectory: ObjCBool = false

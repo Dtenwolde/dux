@@ -1,4 +1,4 @@
-// The Settings window (DUX > Settings…, Cmd-,): a standard tabbed settings window. The
+// The Settings window (dux > Settings…, Cmd-,): a standard tabbed settings window. The
 // tabs are in the toolbar, the window is called what the tab in front is called and is as
 // tall as that tab's pane, and the tab in front last time is in front again. Which pane
 // shows which setting is Workbench.SettingsPane's to say; the controls of the database

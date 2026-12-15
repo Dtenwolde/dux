@@ -348,7 +348,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSMenuItemVali
                 })
             Timeline.note("program: started")
         } catch {
-            NSLog("DUX: %@", error.localizedDescription)
+            NSLog("dux: %@", error.localizedDescription)
             show(message: SessionEnd.startFailureMessage(executable: executable, reason: error.localizedDescription))
         }
     }
@@ -380,7 +380,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSMenuItemVali
         case .closeWindow:
             window.close()
         case .keepWindow(let message):
-            NSLog("DUX: %@", message)
+            NSLog("dux: %@", message)
             show(message: message)
         }
     }
@@ -452,7 +452,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSMenuItemVali
         for (index, line) in testInput.enumerated() {
             // (Not weak: the lines that are commands go on when this window has been closed;
             // the tests of tabs close it on the way. And timers, not blocks on the main queue:
-            // a line that puts up an alert, "!menu Quit DUX", does not return until the
+            // a line that puts up an alert, "!menu Quit dux", does not return until the
             // alert is answered, and the main queue runs nothing else until it has.)
             let timer = Timer(timeInterval: delay * Double(index + 1), repeats: false) { [self] _ in MainActor.assumeIsolated {
                 guard !self.closed || line.hasPrefix("!") else { return }
@@ -635,7 +635,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate, NSMenuItemVali
         do {
             try image?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
         } catch {
-            NSLog("DUX: could not write %@: %@", path, error.localizedDescription)
+            NSLog("dux: could not write %@: %@", path, error.localizedDescription)
         }
     }
 

@@ -1,4 +1,4 @@
-// A copy that was installed as DuckDB.app, the bundle's name up to 0.1.13, becomes DUX.app
+// A copy that was installed as DuckDB.app, the bundle's name up to 0.1.13, becomes dux.app
 // (Sources/LauncherCore/InstallLocation.swift, "the name the bundle had before"): when the
 // bundle is renamed, when it is left alone, and that the rename touches nothing in it.
 import Foundation
@@ -32,14 +32,14 @@ private final class Home {
 }
 
 @Suite struct TheBundleTakesItsNewName {
-    @Test func anInstalledDuckDBAppBecomesDUXAppBesideItself() throws {
+    @Test func anInstalledDuckDBAppBecomesDuxAppBesideItself() throws {
         let home = try Home()
         let old = try home.makeApp("DuckDB.app")
         let target = try home.target(old).get()
-        #expect(target.path == home.applications.appendingPathComponent("DUX.app").path)
+        #expect(target.path == home.applications.appendingPathComponent("dux.app").path)
         try InstallLocation.rename(bundle: old, to: target)
         // One bundle, under the new name, with what was in it.
-        #expect(try FileManager.default.contentsOfDirectory(atPath: home.applications.path) == ["DUX.app"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: home.applications.path) == ["dux.app"])
         #expect(try String(contentsOf: target.appendingPathComponent("Contents/MacOS/DuckDB"), encoding: .utf8) == "one")
         // And then there is nothing left to do.
         #expect(home.target(target) == .failure(.notTheFormerName))
@@ -60,7 +60,7 @@ private final class Home {
     @Test func nothingIsEverReplaced() throws {
         let home = try Home()
         let old = try home.makeApp("DuckDB.app", content: "old")
-        let new = try home.makeApp("DUX.app", content: "new")
+        let new = try home.makeApp("dux.app", content: "new")
         #expect(home.target(old) == .failure(.newNameIsTaken(new.path)))
         // Also when it is asked for all the same: the rename itself refuses a name that is taken.
         #expect(throws: (any Error).self) { try InstallLocation.rename(bundle: old, to: new) }
@@ -68,7 +68,7 @@ private final class Home {
         #expect(try String(contentsOf: old.appendingPathComponent("Contents/MacOS/DuckDB"), encoding: .utf8) == "old")
         // A link of the new name that points at nothing is a name that is taken, too.
         try FileManager.default.removeItem(at: new)
-        try FileManager.default.createSymbolicLink(atPath: new.path, withDestinationPath: "/nowhere/DUX.app")
+        try FileManager.default.createSymbolicLink(atPath: new.path, withDestinationPath: "/nowhere/dux.app")
         #expect(home.target(old) == .failure(.newNameIsTaken(new.path)))
     }
 
@@ -86,7 +86,7 @@ private final class Home {
         #expect(home.target(old) == .failure(.folderIsNotWritable(home.applications.path)))
     }
 
-    /// The move to Applications of a copy called DUX.app: the DuckDB.app that is there is the same app.
+    /// The move to Applications of a copy called dux.app: the DuckDB.app that is there is the same app.
     @Test func theMoveFindsTheAppUnderItsEarlierName() throws {
         let home = try Home()
         #expect(InstallLocation.formerBundle(in: home.applications, identifier: AppIdentity.bundleIdentifier) == nil)
