@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         workbench.onWindowClosed = { [weak self] in self?.quitIfIdle() }
         workbench.openTerminalWindow = { [weak self] in self?.newWindow(nil) }
         applyAppearance()
+        LoadIndicator.follow(settings)
         settingsObserver = NotificationCenter.default.addObserver(forName: AppSettings.didChange, object: settings, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.applyAppearance() }
         }

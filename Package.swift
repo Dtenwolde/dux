@@ -123,6 +123,11 @@ let portableTargets: [Target] = [
     // What the app is called, and its own settings (appearance, text size, the question before closing): for the
     // Mac's windows (through LauncherCore) and for the window for Windows. Foundation only.
     .target(name: "AppBasics", path: "Sources/AppBasics"),
+    // The load indicator's core: the app's own processor, memory and transfer load as samples, smoothed, with a
+    // minute of history and the words for it. Foundation only; the one file that reads the system is the Mac's
+    // (LoadSamplerMac.swift), and the window for Windows can feed the same model from its own readings.
+    .target(name: "SystemLoad", path: "Sources/SystemLoad"),
+    .testTarget(name: "SystemLoadTests", dependencies: ["SystemLoad"], path: "Tests/SystemLoadTests", swiftSettings: testSettings),
     // The engine behind the app's own windows: the public contract (protocols and value types)
     // and its implementation on DuckDB. Foundation only; see ARCHITECTURE.md.
     .target(name: "DuckDBEngine", dependencies: ["CDuckDB", "ClientIdentity", sha256Fallback], path: "Sources/DuckDBEngine",
@@ -153,7 +158,7 @@ let portableTargets: [Target] = [
     .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", "Geometry", "AppBasics", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
-    .target(name: "AssistantLlama", dependencies: ["Assistant", sha256Fallback], path: "Sources/AssistantLlama"),
+    .target(name: "AssistantLlama", dependencies: ["Assistant", "SystemLoad", sha256Fallback], path: "Sources/AssistantLlama"),
     // SHA-256 where there is no CryptoKit (Linux, Windows): the three places that hash import it
     // there under CryptoKit's names. Our own few lines, no package; on the Mac it is only
     // built for its test, which holds it against CryptoKit.
@@ -201,9 +206,10 @@ let appDependencies: [Package.Dependency] = [
 ]
 let appTargets: [Target] = [
     // Views of the app that are checked without the app (the executable cannot be imported by
-    // tests): AppKit and Core Animation only. Today the line that says the app is working.
-    .target(name: "AppViews", path: "Sources/AppViews"),
-    .testTarget(name: "AppViewsTests", dependencies: ["AppViews"], path: "Tests/AppViewsTests", swiftSettings: testSettings),
+    // tests): AppKit and Core Animation only. The line that says the app is working, and the load indicator
+    // (three thin bars and their detail panel, over SystemLoad).
+    .target(name: "AppViews", dependencies: ["SystemLoad"], path: "Sources/AppViews"),
+    .testTarget(name: "AppViewsTests", dependencies: ["AppViews", "SystemLoad"], path: "Tests/AppViewsTests", swiftSettings: testSettings),
     // Charts on screen: draws a compiled scene (VegaLite) with Core Graphics, as a view with
     // hover and a description for VoiceOver, and as PNG and PDF. AppKit; no web view.
     .target(name: "ChartViews", dependencies: ["VegaLite"], path: "Sources/ChartViews"),
@@ -232,7 +238,7 @@ let appTargets: [Target] = [
     .target(name: "CPty", path: "Sources/CPty"),
     .executableTarget(
         name: "DuckDB",
-        dependencies: ["AppViews", "ChartViews", "VegaLite", .product(name: "Sparkle", package: "Sparkle"), .product(name: "SwiftTerm", package: "SwiftTerm"), "LauncherCore",
+        dependencies: ["AppViews", "SystemLoad", "ChartViews", "VegaLite", .product(name: "Sparkle", package: "Sparkle"), .product(name: "SwiftTerm", package: "SwiftTerm"), "LauncherCore",
                        "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "AskCommandLine", "Geometry", "GeometryViews",
                        // The canned engine behind `DuckDB --mock-engine` and `DuckDB --editor-demo`, for developing the interface.
                        "DuckDBEngineMock"],
