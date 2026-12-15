@@ -97,7 +97,8 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         // Windows and tabs that are kept between launches bring what is set about them, in the Mac's places.
         let kept = SettingsOutline(store: MemoryDefaults(), platform: .windows([.session]))
         #expect(kept.rows(for: .general).map(\.title) == ["Appearance", "Text size", "When DUX opens", "Open new windows in", "Confirm before closing a running session"])
-        #expect(kept.rows(for: .data).map(\.title) == ["Reattach databases from the last session", "Keep scratch databases on disk between launches", "Install core extensions automatically when a query needs them"])
+        #expect(kept.rows(for: .data).map(\.title) == ["Reattach databases from the last session", "Keep scratch databases on disk between launches", "Show the Column Explorer beside results",
+                                                       "Keep previous results up to", "Install core extensions automatically when a query needs them"])
         #expect(kept.set(WorkbenchSettings.Key.restoreWindows, to: "false") && !kept.workbench.restoreWindows)
         #expect(kept.set(WorkbenchSettings.Key.keepScratchOnDisk, to: "true") && kept.workbench.keepScratchOnDisk)
         #expect(WindowsFeature.present.contains(.session))

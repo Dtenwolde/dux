@@ -31,11 +31,11 @@ When and how SQL is formatted is also in the menu of the {{ui:Format}} button ov
 
 ## Data {#data}
 
+- {{setting:Data > Reattach databases from the last session}} attaches again what was attached to a window when it comes back. Databases on a server are attached again only when you allow it.
+- {{setting:Data > Keep scratch databases on disk between launches}}: off, a new database that is not a file yet is in memory, which is fast, and its tables are gone when the app ends. On, it is a file of the app's, and its tables come back. It applies to windows opened from then on.
 - {{setting:Data > Show the Column Explorer beside results}} opens the column statistics beside a result. It is the same switch as {{menu:View > Show Column Explorer}}.
 - {{setting:Data > Keep previous results up to}} limits the memory that the earlier results of a window may use. When they need more, the oldest give their rows back first; a pinned result keeps its rows.
 - {{setting:Data > Install core extensions automatically when a query needs them}}: off, a query that needs an extension fails until you install the extension yourself. It applies to windows opened from then on.
-- {{setting:Data > Reattach databases from the last session}} attaches again what was attached to a window when it comes back. Databases on a server are attached again only when you allow it.
-- {{setting:Data > Keep scratch databases on disk between launches}}: off, a new database that is not a file yet is in memory, which is fast, and its tables are gone when the app ends. On, it is a file of the app's, and its tables come back. It applies to windows opened from then on.
 
 ## What the Mac has more {#mac}
 
