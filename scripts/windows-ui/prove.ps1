@@ -171,6 +171,8 @@ $scenes += @(
 $scenes += @{ steps = '46-ask-grid-grows.txt'; arguments = @(); environment = $played }
 # (The window's icons follow the system's two settings for light and dark, and a change of them.)
 $scenes += @{ steps = '47-icons.txt'; arguments = @() }
+# (The load bars: the real readings first, then made-up states that the scene names in a file, for the pictures.)
+$scenes += @{ steps = '50-load-bars.txt'; arguments = @(); environment = $played + @{ DUX_LOAD_SCENE = (Join-Path $data 'load-scene.txt') } }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)

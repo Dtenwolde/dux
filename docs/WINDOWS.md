@@ -462,6 +462,61 @@ named by what it shows ("3 geometries: 1 line, 2 points, from … to …, shown 
 where the view is as its help text; its ids are the one the host gives and, after it, `.ZoomOut`, `.ZoomIn`,
 `.ZoomToFit`, `.OpenInWindow` and `.Readout`.
 
+### The load bars
+
+At the right end of the SQL view's status line and under Ask's input: three thin bars that show the load of dux
+itself, as on the Mac (the settled design: `Sources/AppViews/LoadBarsView.swift` says what each mark is). A
+click, Enter or Space opens a flyout with the numbers and the last minute.
+
+What is measured (`Sources/SystemLoad/LoadSamplerWindows.swift`) is this window's process and every process
+it started, and theirs: the model's helper, DuckDB's client in the terminal with its console, a program of the
+system's. Nothing about the computer as a whole is read anywhere.
+
+- **Which processes.** The system's list of processes (a Toolhelp snapshot) names for each one who started it;
+  the list is walked from the window's own process downwards, six levels deep and 256 processes at most. That
+  finds a helper however it was started (`WindowlessProcess`, the pseudo-console, Foundation's `Process`), so the
+  places that start them need not say so, and a job that the model's helper is in for another reason is left
+  alone. A process's number is given out again after it ended: a helper is only taken when it began after the
+  process named as its parent. Every window is a process of its own, and a window opened from another one
+  (`newWindow`) is no helper of it: a process under the window with the program's own name is left out, with
+  everything under it. Each window shows its own load. Of the list only numbers and program names are read.
+- **Processor.** `GetProcessTimes`, kernel and user time, as a rate between two readings, per process and then
+  added (`RateTracker`: a helper that ended takes its counter with it and is not negative work). Held against
+  all logical processors (`GetActiveProcessorCount` for all groups).
+- **Memory.** `GetProcessMemoryInfo`, the private bytes (`PrivateUsage`: what a process has committed for
+  itself), added, against the computer's memory (`GlobalMemoryStatusEx`). A model that its helper maps from its
+  file is not private memory of the helper; what the helper allocates is.
+- **Disk.** `GetProcessIoCounters`, `ReadTransferCount` and `WriteTransferCount`. Windows counts every read and
+  write operation of a process there, whatever it is on: files above all, but also pipes (what a helper prints
+  to the window's process, the terminal's text) and devices. Those are small against the bar's full length
+  (100 MB/s) and are not taken out; the flyout's line and the bar's tip say "files and pipes". A mapped file's
+  pages are no read operations: a model as its helper loads it is not in the count. Socket operations are
+  counted by Windows as "other", which is not read.
+- **Network.** The app's own count (`TransferCounter`: the download of a model), as on the Mac. Windows has no
+  public way to ask for a process's network bytes either.
+- **Clock.** `QueryPerformanceCounter`.
+
+The arithmetic is the Mac's (`LoadModel`: smoothing, the last minute, when the bars make way for ticks, the
+memory warning) and so are the words (`LoadWords`; `LoadOutline` puts both into plain values). The core keeps no
+time: the window asks with `load` four times a second (`LoadMonitor` in `LoadBars.cs`) while the setting is on,
+the window is on screen and not minimized, and a set of bars is in sight or its flyout is open; when it stops it
+says `loadPause`, and the next reading starts afresh. With "Show the load of dux" off, nothing is read.
+
+The window draws (`Windows/DUX/LoadBars.cs`): the bars are a quiet button (`Sql.Load`, `Ask.Load`; its item
+status is `bars` or `ticks`, with ` warning`), which takes Tab but not the keyboard when it is clicked. Over each
+bar is a place with the bar's tip, whose name for a screen reader is the bar's name and value (`Sql.Load.cpu`,
+`.memory`, `.transfer`). The marks are scaled, not resized, and move with a transition of a quarter of a second;
+with the system's animation effects off there is no transition, no fade between ticks and bars, and the flyout
+comes without its animation. The colours are resources of the app per theme (`App.xaml`); in high contrast they
+are the system's (the text of a button, its grey, the highlight for the warning) on a button as the system
+draws one. The flyout (396 by 365) is inside the window, so a picture of the window has it: `Load.Title`, and
+for each of `cpu`, `memory`, `disk`, `network` the ids `Load.Row.`, `Load.Value.` (`Load.Warned.` while the
+warning is on), `Load.Note.` and `Load.History.` (an image by its name; the second line of a transfer is dashed).
+
+For pictures and for the scene, `DUX_LOAD_SCENE` names a file: while it holds `idle`, `busy`, `memory` or
+`download`, the readings are that state of a made-up computer (`LoadExample`, ten cores and 16 GB) and nothing
+of this one is read; with anything else in it, the real readings.
+
 ## Building
 
 On Windows 11 with Visual Studio's C++ tools, Swift and .NET's SDK 8 (the head of the script says how to get
@@ -580,6 +635,9 @@ powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 test
 
 runs the tests of everything the core is made of, and of the core itself (`Tests/DuxCoreTests`: commands in,
 state and events out, against the real engine, without a window). `TEST_FILTER=DuxCoreTests` runs only those.
+`Tests/DuxCoreTests/LoadCoreTests.swift` has the load bars' sampler against the system as it is (the process
+itself first, a program it started with it, processor time in seconds) and the reading the window gets, from
+made-up samples: no test of them sleeps or holds anything against the clock on the wall.
 Set `TEST_TEMP` to a folder outside your home folder (the head of the script says why).
 
 ## The workflow
@@ -726,7 +784,8 @@ About and the list of models; 28 a name dragged out of the sidebar; 29 a copy th
 Execution side, the earlier results, geometries and their maps); 37 statements typed faster than anybody types; 38
 the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
 answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
-light and dark; 5 is
+light and dark; 50 the load bars in the status line and under Ask's input, their flyout, and the setting that
+switches them off; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

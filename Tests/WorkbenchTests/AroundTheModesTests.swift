@@ -28,7 +28,8 @@ private let windowsSources: String = {
 /// about the pages naming only what is given, not about the numbers.
 private let figureNames = ["app", "version", "issues", "model.name", "model.download", "model.memory", "model.source", "model.licence", "model.minimum", "model.folder",
                            "ask.seconds", "ask.statement-seconds", "chart.rows", "archive.files", "archive.size", "preview.rows", "preview.time", "text.default", "text.smallest", "text.largest",
-                           "folder.support", "folder.caches", "closed.count", "duckdb.version", "model.larger", "model.small.name", "model.small.download"]
+                           "folder.support", "folder.caches", "closed.count", "duckdb.version", "model.larger", "model.small.name", "model.small.download",
+                           "load.disk-rate", "load.network-rate", "load.minute", "load.per-second", "load.warning"]
 
 private let windowsPages: [HelpTopic: HelpDocument] = {
     var values = Dictionary(uniqueKeysWithValues: figureNames.map { ($0, "x") })
@@ -78,7 +79,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
     @Test func theWindowForWindowsHasTheLinesThatMeanSomethingThere() {
         let outline = SettingsOutline(store: MemoryDefaults(), platform: windows)
         func titles(_ pane: SettingsPane) -> [String] { outline.rows(for: pane).map(\.title) }
-        #expect(titles(.general) == ["Appearance", "Text size", "Open new windows in", "Confirm before closing a running session"])
+        #expect(titles(.general) == ["Appearance", "Text size", "Open new windows in", "Confirm before closing a running session", "Show the load of dux"])
         #expect(titles(.ask) == ["Models", "Hide the query log in Ask", "Unpacked files"])
         #expect(titles(.editor) == ["Format SQL", "Keywords:", "Format pasted statements", "Close brackets and quotes automatically"])
         #expect(titles(.data) == ["Show the Column Explorer beside results", "Keep previous results up to", "Install core extensions automatically when a query needs them"])
@@ -96,7 +97,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(later.rows(for: .general).last?.key == SettingsOutline.updatesKey && later.rows(for: .general).last?.control == .place)
         // Windows and tabs that are kept between launches bring what is set about them, in the Mac's places.
         let kept = SettingsOutline(store: MemoryDefaults(), platform: .windows([.session]))
-        #expect(kept.rows(for: .general).map(\.title) == ["Appearance", "Text size", "When dux opens", "Open new windows in", "Confirm before closing a running session"])
+        #expect(kept.rows(for: .general).map(\.title) == ["Appearance", "Text size", "When dux opens", "Open new windows in", "Confirm before closing a running session", "Show the load of dux"])
         #expect(kept.rows(for: .data).map(\.title) == ["Reattach databases from the last session", "Keep scratch databases on disk between launches", "Show the Column Explorer beside results",
                                                        "Keep previous results up to", "Install core extensions automatically when a query needs them"])
         #expect(kept.set(WorkbenchSettings.Key.restoreWindows, to: "false") && !kept.workbench.restoreWindows)

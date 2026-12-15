@@ -72,6 +72,8 @@
 #                                    until a program of that name runs (the model's helper), and fails when a window of
 #                                    it, or a console, has come onto the desktop since the scene began
 #   height <id> <least> <most>       fails unless the element is so many pixels high (a line of text that took a second line)
+#   status <id> <seconds> <regex>    until what the element says of its state beside its name matches (UI Automation's item
+#                                    status: the load bars say `bars` or `ticks`, and ` warning`); fails after the seconds
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
 #                                    into it with real key strokes and Enter chooses it
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
@@ -100,7 +102,9 @@
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
 # Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
-# Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon. (`ids <prefix>` prints the ones on screen.)
+# Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon; Sql.Load and Ask.Load (the load bars) with .cpu, .memory
+# and .transfer, and in their flyout Load.Title and Load.Row.<cpu|memory|disk|network>, Load.Value., Load.Warned.,
+# Load.Note. and Load.History. of the same four. (`ids <prefix>` prints the ones on screen.)
 # App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its dux menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
 # Update.Text, Update.Notes, Update.Status, Update.Problem, and its buttons PrimaryButton, SecondaryButton, CloseButton.
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
@@ -798,6 +802,17 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $h = [int](Element $id).Current.BoundingRectangle.Height
         if ($h -lt [int]$least -or $h -gt [int]$most) { throw "$id is $h pixels high, not $least to $most" }
         Write-Output "ok: $id is $h pixels high"
+      }
+      'status' {
+        $id, $seconds, $pattern = $rest -split ' ', 3
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = (Element $id).Current.ItemStatus } catch { $seen = '' }
+          if ($seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { throw "after $seconds s the status of $id does not match '$pattern'; it is: $seen" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: the status of $id matches '$pattern'"
       }
       'is' {
         # A switch, a ticked command of a menu, or one choice of several: whether it is on.
