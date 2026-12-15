@@ -182,6 +182,17 @@ internal sealed class AskPane : UserControl
         foreach (var data in turnViews.Values.SelectMany(t => t.Data)) if (data.Target == id) data.ShowChart(e);
     }
 
+    /// <summary>The map of a result: its panel is there (or the sentence that says why it is not), or its switch brought none.</summary>
+    public void Map(JsonElement e)
+    {
+        var id = "ask:" + e.Text("id");
+        foreach (var data in turnViews.Values.SelectMany(t => t.Data))
+        {
+            if (data.Target != id) continue;
+            if (e.Text("event") == "askMap") data.MapSwitchSaid(e.Text("problem")); else data.MapTold(e);
+        }
+    }
+
     /// <summary>The window's conversations, the one in front ticked; choosing one brings it in front, and each can be closed.</summary>
     private void ShowConversations()
     {
@@ -409,7 +420,7 @@ internal sealed class AskPane : UserControl
         var text = new StackPanel { Spacing = 4 };
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         title.Children.Add(new TextBlock { Text = row.Text("name"), Style = Ui.Style("BodyStrongTextBlockStyle") });
-        if (row.Flag("recommended")) title.Children.Add(Ui.Caption("Recommended", Ui.Brush("AccentTextFillColorPrimaryBrush")));
+        if (row.Flag("recommended")) title.Children.Add(Ui.Caption("Recommended for this computer", Ui.Brush("AccentTextFillColorPrimaryBrush")));
         text.Children.Add(title);
         foreach (var line in new[] { row.Text("summary"), row.Text("facts"), row.Text("origin") })
             if (line.Length > 0) text.Children.Add(Ui.Caption(line));

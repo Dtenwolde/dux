@@ -104,15 +104,17 @@ public enum AskOutline {
             caption = block.columnNames.first ?? ""
         case .summary:
             caption = rows + " · " + block.columnNames.prefix(6).joined(separator: ", ") + (block.columnNames.count > 6 ? ", …" : "")
-        case .table, .chart:
-            // A chart that was asked for stands for its rows: they are behind the "Chart" switch.
-            showsGrid = slot != nil && !(block.style == .chart && block.chart?.isShown == true)
+        case .table, .chart, .map:
+            // A chart or a map that was asked for stands for its rows: they are behind the "Chart" or the "Map" switch.
+            showsGrid = slot != nil && !(block.style == .chart && block.chart?.isShown == true) && !(block.style == .map && block.map?.isShown == true)
             if slot == nil { caption = "\(rows) · the rows are no longer kept" }
         }
         out["caption"] = caption
         let charted = block.style == .table || block.style == .chart
         let showsChart = charted && block.chart?.isShown == true && slot != nil
-        if let slot, showsGrid || showsChart {
+        let mapped = block.style == .table || block.style == .map
+        let showsMap = mapped && block.map?.isShown == true && slot != nil
+        if let slot, showsGrid || showsChart || showsMap {
             var result = describe(slot)
             result["target"] = "ask:" + block.id
             out["result"] = result
@@ -120,6 +122,12 @@ public enum AskOutline {
         out["grid"] = showsGrid
         out["chart"] = showsChart
         out["chartOffered"] = charted && slot != nil && (block.chart != nil || slot.map(AskCharts.mayHaveChart) == true)
+        // The result on the map of the world: `AskMaps.scene` of the result (with `map`, the columns it is drawn from) is what to draw.
+        out["map"] = showsMap
+        out["mapOffered"] = mapped && slot != nil && (block.map != nil || slot.map(AskMaps.mayHaveMap) == true)
+        if showsMap, let map = block.map {
+            out["mapColumns"] = AskMaps.Request(geometry: map.geometry, longitude: map.longitude, latitude: map.latitude, label: map.label, size: map.size).arguments
+        }
         out["columnsOffered"] = slot != nil && block.style != .value
         out["rerunOffered"] = !(slot != nil || block.style == .value && block.valueText != nil)
         // The statement: in sight over a table (it folds away), unless the open query log ends with it already; as the person left it.
@@ -155,7 +163,7 @@ public enum AskOutline {
         if !turn.steps.isEmpty || working {
             out["trace"] = ["title": working ? "Working…" : (summary.isEmpty ? "Query log" : summary), "expanded": expanded, "working": working]
         }
-        if turn.pipeline == true, turn.isRunning, turn.dataBlocks.isEmpty, let sql = turn.steps.last?.sql { out["pending"] = sql }
+        if let sql = turn.pendingStatement { out["pending"] = sql }
         let attemptsShown = turn.attemptsShown == true
         out["steps"] = expanded ? turn.listedSteps(withFailedAttempts: attemptsShown).map { step($0, in: turn) } : []
         if expanded, let note = turn.failedAttemptsNote { out["attempts"] = ["title": attemptsShown ? "Hide the attempts that failed" : note, "shown": attemptsShown] }

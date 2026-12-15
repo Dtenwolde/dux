@@ -27,6 +27,9 @@ final class AskActions {
     var slot: (String) -> ResultSlot? = { _ in nil }
     /// The "Chart" switch of a result was used: what it shows now is kept with the result (AskChartView.swift).
     var setChart: (AskChart?, String) -> Void = { _, _ in }
+    /// The "Map" switch of a result was used (shown, the result): the answer is the sentence that says why there is no
+    /// map, when there is none (AskMapView.swift).
+    var showMap: (Bool, String) async -> String? = { _, _ in nil }
     var syntax: SQLSyntax?
     /// The setting "Hide the query log in Ask".
     var hidesLog: () -> Bool = { false }
@@ -50,6 +53,8 @@ final class AskDataView: NSView, NSPopoverDelegate, ColumnExplorerDelegate {
     private lazy var rerunButton = AskTheme.smallButton("Run Again", symbol: "arrow.clockwise", target: self, action: #selector(rerun(_:)))
     private lazy var chartButton = AskTheme.smallButton("Chart", symbol: "chart.xyaxis.line", target: self, action: #selector(toggleChart(_:)))
     private let chartBox = AskChartBox()
+    private lazy var mapButton = AskTheme.smallButton("Map", symbol: "map", target: self, action: #selector(toggleMap(_:)))
+    private let mapBox = AskMapBox()
     private var showsSQL = false
     private var shownSlot: ResultSlot?
     private var popover: NSPopover?
@@ -70,15 +75,16 @@ final class AskDataView: NSView, NSPopoverDelegate, ColumnExplorerDelegate {
         let open = AskTheme.smallButton("Open in SQL Editor", symbol: "square.and.pencil", target: self, action: #selector(openInEditor(_:)))
         // The statement first, in sight (it folds away), then what DuckDB returned for it.
         showsSQL = block.style == .table
-        let tools = AskTheme.stack([caption, chartButton, statsButton, rerunButton], vertical: false, spacing: 8, alignment: .centerY)
+        let tools = AskTheme.stack([caption, chartButton, mapButton, statsButton, rerunButton], vertical: false, spacing: 8, alignment: .centerY)
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         sqlRow.addArrangedSubview(AskTheme.stack([sqlButton, spacer, copy, open], vertical: false, spacing: 8, alignment: .centerY))
         sqlRow.addArrangedSubview(sqlBox)
         for view in sqlRow.arrangedSubviews { view.widthAnchor.constraint(equalTo: sqlRow.widthAnchor).isActive = true }
-        for view in [valueLabel, sqlRow, chartBox, card, tools] as [NSView] { stack.addArrangedSubview(view) }
+        for view in [valueLabel, sqlRow, chartBox, mapBox, card, tools] as [NSView] { stack.addArrangedSubview(view) }
         card.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         chartBox.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        mapBox.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         sqlRow.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         update(block)
     }
@@ -98,11 +104,11 @@ final class AskDataView: NSView, NSPopoverDelegate, ColumnExplorerDelegate {
             valueLabel.isHidden = true
             card.isHidden = true
             caption.stringValue = rows + " · " + block.columnNames.prefix(6).joined(separator: ", ") + (block.columnNames.count > 6 ? ", …" : "")
-        case .table, .chart:
+        case .table, .chart, .map:
             valueLabel.isHidden = true
-            // A chart that was asked for stands for its rows: they are behind the "Chart" switch.
-            card.isHidden = slot == nil || (block.style == .chart && block.chart?.isShown == true)
-            caption.stringValue = slot == nil ? "\(rows) · the rows are no longer kept" : rows
+            // A chart or a map that was asked for stands for its rows: they are behind the "Chart" or the "Map" switch.
+            card.isHidden = slot == nil || (block.style == .chart && block.chart?.isShown == true) || (block.style == .map && block.map?.isShown == true)
+            caption.stringValue = slot == nil ? "\(rows) · the rows are no longer kept" : rows + (mapProblem.map { " · " + $0 } ?? "")
             if let slot, slot !== shownSlot { showGrid(slot) }
         }
         shownSlot = slot
@@ -124,6 +130,14 @@ final class AskDataView: NSView, NSPopoverDelegate, ColumnExplorerDelegate {
         chartButton.isHidden = !charted || slot == nil || (block.chart == nil && !(slot.map(AskCharts.mayHaveChart) ?? false))
         chartButton.state = showsChart ? .on : .off
         chartButton.contentTintColor = showsChart ? .controlAccentColor : nil
+        // The result on the map when its switch is on: above its table, or in its place when the map was asked for.
+        let mapped = block.style == .table || block.style == .map
+        let showsMap = mapped && block.map?.isShown == true && slot != nil
+        mapBox.isHidden = !showsMap
+        if showsMap, let slot, let map = block.map { mapBox.show(slot, map: map, isCut: !block.isComplete) }
+        mapButton.isHidden = !mapped || slot == nil || (block.map == nil && !(slot.map(AskMaps.mayHaveMap) ?? false))
+        mapButton.state = showsMap ? .on : .off
+        mapButton.contentTintColor = showsMap ? .controlAccentColor : nil
         statsButton.isHidden = slot == nil || block.style == .value
         rerunButton.isHidden = slot != nil || block.style == .value && block.valueText != nil
         sqlBox.show(block.sql, isSQL: true)
@@ -220,9 +234,27 @@ final class AskDataView: NSView, NSPopoverDelegate, ColumnExplorerDelegate {
         }
     }
 
+    /// The "Map" switch: the first time, the map is drawn from the result's GEOMETRY column or its longitude and latitude;
+    /// after that it is shown or hidden. What keeps it from being drawn is said beside the rows' count.
+    @objc private func toggleMap(_ sender: Any?) { setMapShown(!(block.map?.isShown ?? false)) }
+
+    func setMapShown(_ shown: Bool) {
+        let id = block.id
+        Task { [weak self] in
+            let problem = await self?.actions.showMap(shown, id)
+            guard let self else { return }
+            self.mapProblem = problem
+            self.update(self.block)
+        }
+    }
+    /// Why the switch drew no map, when it did not.
+    private var mapProblem: String?
+
+    var mapBoxForShots: AskMapBox { mapBox }
+    var captionForShots: String { caption.stringValue }
     var chartBoxForShots: AskChartBox { chartBox }
     /// For pictures and their checks: the buttons under the result that are in sight, and whether its Column Explorer is up.
-    var buttonsForShots: [String] { [chartButton, statsButton, rerunButton].filter { !$0.isHidden }.map(\.title) }
+    var buttonsForShots: [String] { [chartButton, mapButton, statsButton, rerunButton].filter { !$0.isHidden }.map(\.title) }
     var explorerForShots: ColumnExplorerViewController? { popover?.isShown == true ? popover?.contentViewController as? ColumnExplorerViewController : nil }
     /// "Columns" is scrolled to (a popover opens on a button that is in sight) and pressed.
     func showStatisticsForShots() {
@@ -489,7 +521,7 @@ final class AskTurnView: NSView {
         // The trace: one line when closed, its steps when open; not there when nothing was done.
         let summary = new.traceSummary
         let working = new.isRunning && summary.isEmpty && new.pipeline != true
-        if new.pipeline == true, new.isRunning, new.dataBlocks.isEmpty, let sql = new.steps.last?.sql {
+        if let sql = new.pendingStatement {
             pending.show(sql, isSQL: true)
             pending.isHidden = false
         } else {

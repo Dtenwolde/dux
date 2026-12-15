@@ -240,9 +240,10 @@ enum WindowsHelp {
 
     static func figures(home: String, environment: [String: String], duckdb: String) -> [String: String] {
         let entries = LlamaCatalogue.models.map(\.entry)
+        // The model a computer with the least memory that is offered one gets, with what this build's helper computes on.
         let memory = UInt64(ModelChoice.minimumTier.rawValue) << 30
-        let model = ModelChoice.recommended(among: entries, physicalMemory: memory)
-        let small = entries.first { ModelChoice.isBelowMinimum($0) }
+        let hardware = ModelHardware(physicalMemory: memory, cores: ModelChoice.measuredCores, compute: LlamaRuntime.compute(environment: environment))
+        let model = ModelChoice.recommended(among: entries, on: hardware)
         let archive = AskArchive.Limits()
         let support = LlamaRuntime.supportDirectory(home: home, environment: environment)
         let load = LoadTuning()
@@ -260,6 +261,7 @@ enum WindowsHelp {
             "ask.seconds": String(Int(LlamaAssistant.defaultAgentSeconds)),
             "ask.statement-seconds": String(Int(AskPolicy.timeBudget)),
             "chart.rows": Words.count(AskCharts.maxRows),
+            "map.rows": Words.count(AskMaps.maxRows),
             "closed.count": String(SessionSnapshot.closedWindowLimit),
             "archive.files": Words.count(archive.files),
             "archive.size": ByteText.size(archive.bytes),
@@ -278,18 +280,9 @@ enum WindowsHelp {
             "folder.caches": shown(support.appendingPathComponent("Cache", isDirectory: true), environment: environment),
             "duckdb.version": duckdb.hasPrefix("v") ? String(duckdb.dropFirst()) : duckdb,
         ]
-        var larger: [String] = []
-        var offeredBefore = model?.id
-        for tier in MemoryTier.allCases where tier > ModelChoice.minimumTier {
-            guard let offered = ModelChoice.recommended(among: entries, physicalMemory: UInt64(tier.rawValue) << 30), offered.id != offeredBefore else { continue }
-            offeredBefore = offered.id
-            larger.append("\(offered.name) from \(tier.title) (a download of \(ByteText.size(offered.downloadBytes)), about \(ByteText.size(offered.memoryBytes)) of memory)")
-        }
+        // The models larger than that one, by name: the list has them where they can run.
+        let larger = entries.filter { !$0.isImported && $0.memoryBytes > (model?.memoryBytes ?? 0) }.sorted { $0.memoryBytes < $1.memoryBytes }.map(\.name)
         if !larger.isEmpty { values["model.larger"] = larger.count > 2 ? larger.dropLast().joined(separator: ", ") + " and " + larger[larger.count - 1] : larger.joined(separator: " and ") }
-        if let small {
-            values["model.small.name"] = small.name
-            values["model.small.download"] = ByteText.size(small.downloadBytes)
-        }
         return values
     }
 }
@@ -298,6 +291,8 @@ enum WindowsHelp {
 /// app's own, fetched from the address the file gives (a server on this computer). The file is JSON:
 /// `{"address": "http://127.0.0.1:8123/", "memoryGB": 16, "models": [{"id", "name", "publisher", "licence", "summary",
 /// "bytes", "memoryBytes", "tier", "file", "sha256"}]}`. The library, its downloads and their checks are the real ones.
+/// The computer of such a list is one whose graphics processor takes whole models, whatever this one is, so that a
+/// scene shows the same on every machine; `"compute": "processor"` makes it one that computes on the processor.
 enum ScriptedModels {
     static func library(directory: URL, environment: [String: String]) -> LlamaModelLibrary? {
         guard let path = environment["DUX_MODEL_CATALOGUE"], !path.isEmpty, let data = FileManager.default.contents(atPath: path),
@@ -318,7 +313,8 @@ enum ScriptedModels {
         settings.retryDelay = 0
         settings.progressInterval = 0.1
         let memory = (object["memoryGB"] as? NSNumber).map { UInt64($0.intValue) << 30 } ?? ProcessInfo.processInfo.physicalMemory
-        return LlamaModelLibrary(directory: directory, physicalMemory: memory, catalogue: models, downloadSettings: settings)
+        let compute = object["compute"] as? String == "processor" ? ModelCompute.processor : ModelCompute.sharedGraphics
+        return LlamaModelLibrary(directory: directory, physicalMemory: memory, compute: compute, catalogue: models, downloadSettings: settings)
     }
 }
 #endif

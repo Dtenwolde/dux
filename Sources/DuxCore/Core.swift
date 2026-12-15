@@ -45,6 +45,9 @@ final class Core {
     private var closing = false
     /// (For the files beside this one: AskCore.swift, SidebarCore.swift.)
     let chips = AskChipDetails()
+    /// The panels of the maps of an answer's results, by the result's id, and the number of the last one (AskCore.swift).
+    var askMapPanels: [String: AskMapPanel] = [:]
+    var askMapNumber = 0
     var sample: AskSample?
     var scripted: ScriptedAsk?
     var sidebar = SidebarCore()
@@ -204,6 +207,10 @@ final class Core {
         self.setup = setup
         setup.onChange = { [weak self] in self?.modelsChanged() }
         setup.start()
+        // Where the model computes, behind "In use" in the list, as the helper says it.
+        runtime.assistant.helper.onAcceleration { [weak setup] found in
+            Task { @MainActor in setup?.runs(on: found?.words) }
+        }
     }
 
     /// The model that answers is the chosen one that is ready; with none, Ask shows the models that can be downloaded.
@@ -244,7 +251,7 @@ final class Core {
             case .ready: kind = "ready"
             case .failed: kind = "failed"
             }
-            return ["id": row.id, "name": row.entry.name, "summary": Core.here(row.entry.summary), "facts": row.facts, "origin": row.origin ?? "",
+            return ["id": row.id, "name": row.entry.name, "summary": Core.here(row.summary), "facts": row.facts, "origin": row.origin ?? "",
                     "status": Core.here(row.status), "state": kind, "fraction": row.state.fraction ?? 0, "recommended": row.isRecommended, "fits": row.fits]
         }
     }

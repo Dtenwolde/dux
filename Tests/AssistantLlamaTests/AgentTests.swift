@@ -38,6 +38,40 @@ private func ask(_ question: String = "How many ducks?", history: [ConversationT
         await rig.close()
     }
 
+    @Test func whatTheModelWritesIsPassedOnWhileItWrites() async throws {
+        let sql = "SELECT count(*) AS n FROM ducks WHERE name = 'Do\"nald'\nORDER BY ALL"
+        let rig = try Rig(answers: [call(sql, say: "Let me count."), "There are 42 ducks, all told."])
+        let events = await rig.events(ask(), tools: ScriptedTools(), meanwhile: true).filter { !$0.isStatus }
+        // The words before the call are seen as they come, then the tool, then the statement as far as it is written.
+        let call = try #require(events.firstIndex { if case .toolCall = $0 { return true } else { return false } })
+        let before = events[..<call]
+        #expect(before.first == .answering("Let me count."))
+        let drafts = before.compactMap { event -> String? in if case .drafting(ToolName.runQuery, let sql) = event { return sql } else { return nil } }
+        #expect(drafts.first == "" && drafts.last == sql && drafts.count > 4, "\(drafts)")
+        #expect(zip(drafts, drafts.dropFirst()).allSatisfy { $1.hasPrefix($0) && $1 != $0 }, "\(drafts)")
+        // (What they came to follows, as before: the thought and the call.)
+        #expect(before.last == .thinking("Let me count.") && events[call] == .toolCall(ToolCall(id: "c1", name: ToolName.runQuery, arguments: ["sql": sql])))
+        // The answer is seen as it is written, whole each time, and then given.
+        let after = events[(call + 2)...].dropLast()
+        let words = after.dropLast().compactMap { event -> String? in if case .answering(let words) = event { return words } else { return nil } }
+        #expect(words.count == after.count - 1 && words.count > 1 && words.last == "There are 42 ducks, all told." && after.last == .text("There are 42 ducks, all told."), "\(after)")
+        #expect(zip(words, words.dropFirst()).allSatisfy { $1.hasPrefix($0) }, "\(words)")
+        await rig.close()
+    }
+
+    @Test func theStatementOfACallIsReadBeforeTheCallIsWhole() {
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "") == nil)
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"sq") == nil)
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"sql\" :") == nil)
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"sql\": \"") == "")
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"sql\":\"SELECT count(*)\\nFROM \\\"my ta") == "SELECT count(*)\nFROM \"my ta")
+        // An escape that is not whole yet waits; what follows the statement is not part of it.
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"sql\":\"SELECT 'a\\") == "SELECT 'a")
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"sql\":\"SELECT '\\u00e9\\u00") == "SELECT 'é")
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"sql\":\"SELECT 1\",\"reason\":\"becau") == "SELECT 1")
+        #expect(LlamaAgentPrompt.statementSoFar(inArguments: "{\"name\":\"orders\"}") == nil)
+    }
+
     @Test func anErrorIsAResultTheModelRepairsFrom() async throws {
         let rig = try Rig(answers: [call("SELECT nope FROM ducks"), call("SELECT id FROM ducks"), "Done."])
         let refusal = ToolResult(text: "Binder Error: Referenced column \"nope\" not found\n\nLINE 1: SELECT nope FROM ducks\n               ^", isError: true)
@@ -176,6 +210,28 @@ private func ask(_ question: String = "How many ducks?", history: [ConversationT
         // The app's name in the first line is DuckDB, six letters.)
         let withoutCharts = method.components(separatedBy: "\n").filter { !$0.hasPrefix("Charts: ") }.joined(separator: "\n")
         #expect(withoutCharts.utf8.count == 7059 && withoutCharts != method)
+    }
+
+    /// The map tool is among the tools offered, and the paragraph about it is in the system prompt only with it.
+    /// What the prompt grew by is small beside the room there is: the method, the paragraph and the cheat-sheet
+    /// together stay under a quarter of the smallest context a model of the app has.
+    @Test func theParagraphAboutMapsGoesWithTheMapTool() throws {
+        let offered = LlamaAssistant.offered([ToolSpec(name: ToolName.listTables, summary: ""), ToolSpec(name: ToolName.runQuery, summary: ""), ToolSpec(name: ToolName.map, summary: "")])
+        #expect(offered.map(\.name) == [ToolName.runQuery, ToolName.map])
+        let maps = LlamaAgentPrompt.maps
+        #expect(maps.hasPrefix("Maps: when the question is about where things are") && maps.contains("call map instead of run_query") && maps.contains("SELECT name, lon, lat FROM stores"))
+        #expect(!maps.contains("\n") && maps.utf8.count <= 600, "\(maps.utf8.count)")
+        #expect(!LlamaAgentPrompt.method.contains("Maps: "))
+        let without = LlamaAgentPrompt.system(cheatSheet: "CHEAT", context: "CONTEXT"), with = LlamaAgentPrompt.system(cheatSheet: "CHEAT", context: "CONTEXT", maps: true)
+        #expect(!without.contains("Maps: ") && with.contains(LlamaAgentPrompt.method + "\n" + maps) && with.utf8.count == without.utf8.count + maps.utf8.count + 1)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sheet = try String(contentsOf: root.appendingPathComponent("Resources/Assistant/duckdb-cheatsheet.md"), encoding: .utf8)
+        #expect(sheet.contains("## Geometry (places, routes, areas)") && sheet.utf8.count <= 8_400, "\(sheet.utf8.count)")
+        let system = LlamaAgentPrompt.system(cheatSheet: sheet, context: "", maps: true)
+        let tokens = LlamaAgentPrompt.estimatedTokens([LlamaMessage("system", system)])
+        let smallest = try #require(LlamaCatalogue.models.map(\.entry.contextTokens).min())
+        print("system prompt: method \(LlamaAgentPrompt.method.utf8.count) bytes, maps \(maps.utf8.count), cheat-sheet \(sheet.utf8.count), about \(tokens) tokens of \(smallest)")
+        #expect(tokens <= smallest / 4 + smallest / 16, "\(tokens) of \(smallest)")
     }
 
     @Test func theStepsAreCappedAndTheAnswerSaysSo() async throws {

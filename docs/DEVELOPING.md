@@ -1235,7 +1235,9 @@ own). The calls into Windows itself (`import WinSDK`) are only compiled on Windo
   `WorkbenchSettings`).
 - *A plan's depth*: at most 120 levels of a statement's plan are shown, 400 on a Mac
   (`OperatorTree.deepest`): a thread has 1 MB of stack there.
-- *A GPU for the helper* (`LLAMA_GPU=vulkan` or `cuda`) is written and has not been run.
+- *A GPU for the helper*: `LLAMA_GPU=vulkan` (x64) builds a second helper for graphics cards
+  (docs/WINDOWS.md); it has run on a machine without a card, where it computes on the
+  processor. `LLAMA_GPU=cuda` is written and has not been run.
 
 **The build** (`scripts/build-windows.ps1`, Windows PowerShell 5.1; the head of the script
 has the steps, the environment variables and what must be on the machine):
@@ -1253,7 +1255,7 @@ else is for the account: Swift installs into `%LocalAppData%\Programs\Swift`, an
 stays under `build\`. Git is needed for the documentation pack (`docs`), which is cut from
 the documentation's sources at the commit pinned in `scripts/build-docs-pack.sh` and comes
 out as the Mac's does. The helper is built for the processor only unless `LLAMA_GPU` says
-otherwise.
+otherwise (`vulkan`: a second helper for graphics cards beside it).
 
 `build\windows\duckdb-ask\` then holds `duckdb-ask.exe`, `duckdb.dll`, `llama-server.exe`,
 `extensions\`, `Assistant\` and the libraries the programs need that are not Windows' own:
@@ -1504,8 +1506,20 @@ an argument: `--args -Appearance dark -TerminalFontSize 13 -ConfirmBeforeClosing
 What a Mac of another memory size is offered: `DuckDB --render-shots <dir> --ask --home <dir>
 --only tiers` draws the start page of Ask and the list of models as Macs with 16, 32, 48 and
 64 GB see them (`tiers-<size>gb-start-…png`, `tiers-<size>gb-models-…png`, light and dark),
+and as a computer with 64 GB whose helper computes on the processor sees them (`tiers-64gb-processor-…`),
 with the real catalogue and no model downloaded, and fails when a size is offered another
 model than `ModelChoice.recommended` says.
+
+Which model is offered is decided in one function of values, `ModelChoice.recommended(among:on:)`
+(`Sources/Assistant/Contract/Models.swift`), over a `ModelHardware`: the memory, the processor's
+cores, and what the helper computes on (`ModelCompute`: the processor, or a graphics processor with
+its name, its own memory where it has some, and how much of a model it is given). Memory is the
+upper bound; within it the offer goes by speed: the most capable model that runs whole on the
+graphics processor, and where none does (the builds for Windows and Linux compute on the processor),
+the smallest model. `ModelChoice.slowness(of:among:on:)` says which models the list marks as slow.
+`LlamaRuntime.compute` fills in `ModelCompute` from what the build and the system know; what a
+running helper reports about itself fits the same value. The table of computers the decision is
+tested for is `theOfferGoesByHowFastAModelWillAnswer` in `Tests/AssistantLlamaTests/LibraryTests.swift`.
 
 The pictures of the README (`docs/images/*.png`) are drawn the same way: `scripts/readme-pictures.sh`
 builds the app, runs `DuckDB --render-shots <dir> --readme` (`Sources/DuckDB/Window/ReadmeShots.swift`:

@@ -1,7 +1,9 @@
 // The core of dux for Windows without its window: the commands the window sends, and the events and the state it
 // gets back, against the real engine. One core for all of them, as a process has one; so they run one after another.
 #if os(Windows)
+import Assistant
 import Foundation
+import Geometry
 import Testing
 @testable import DuxCore
 import Workbench
@@ -448,6 +450,128 @@ struct CoreTests {
         #expect(core.call(["cmd": "runPending"])["count"] as? Int == 1)
         try await Fixture.wait("the statement above") { (Fixture.sql(core)["running"] as? Bool) == false && (view()["marks"] as? [Int]) == [0, 1, 0] }
         try await Fixture.wait("the preview of the query") { (Fixture.sql(core)["result"] as? [String: Any])?["rowCount"] as? Int == 1 && Fixture.sql(core)["pendingRun"] == nil }
+    }
+
+    /// An answer with a map: the model's `map` tool draws the rows, the state says that the map stands for them,
+    /// and the window gets a panel of the map's side for it (the same that shows a grid's geometries) with the
+    /// shapes' names; the same shapes go into a window of their own. With the switch off the rows are there and
+    /// the panel is given back; a result with nothing to place is its rows.
+    @Test func theMapOfAnAnswerIsAPanelOfTheMapsSide() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        #expect(core.model.conversations.allSatisfy { $0.drawsMaps })
+        let conversation = core.model.newConversation()
+        defer { _ = core.model.closeConversation(at: core.model.selectedConversation) }
+        conversation.assistant = MockAssistant(library: MockModelLibrary(ready: ["slide-rule-12b"]), fallback: MockScript([
+            .call(ToolName.map, ["sql": "SELECT * FROM (VALUES ('Amsterdam', 4.90, 52.37, 192), ('Milan', 9.19, 45.46, 187)) t(name, lon, lat, passengers)", "size": "passengers"]),
+            .call(ToolName.map, ["sql": "SELECT 'DE' AS country, 3 AS customers"]),
+            .say("{{result:$1}}\n\n{{result:$2}}"),
+        ]))
+        conversation.knowledge = InMemoryKnowledgeSource()
+        conversation.usesToolSession = true
+        conversation.model = { MockModelLibrary.catalogue[1] }
+        conversation.ask("Where are the stations, and who buys?")
+        await conversation.waitUntilIdle()
+        func blocks() -> [[String: Any]] {
+            let turns = (core.state()["ask"] as? [String: Any])?["turns"] as? [[String: Any]] ?? []
+            return (turns.last?["blocks"] as? [[String: Any]] ?? []).filter { $0["kind"] as? String == "data" }
+        }
+        try await Fixture.wait("the map of the answer") { blocks().first?["map"] as? Bool == true }
+        let first = try #require(blocks().first), second = try #require(blocks().last)
+        let id = try #require(first["id"] as? String), other = try #require(second["id"] as? String)
+        #expect(first["grid"] as? Bool == false && first["mapOffered"] as? Bool == true)
+        #expect(first["mapColumns"] as? [String: String] == ["lon": "lon", "lat": "lat", "label": "name", "size": "passengers"])
+        // What cannot be placed is its rows, without a switch.
+        #expect(second["map"] as? Bool == false && second["grid"] as? Bool == true && second["mapOffered"] as? Bool == false)
+        #expect(core.call(["cmd": "askMapPanel", "id": other])["none"] as? Bool == true)
+        // The panel: announced when the rows are read, and the same one when it is asked for again.
+        events.removeAll()
+        let asked = core.call(["cmd": "askMapPanel", "id": id])
+        let panel = try #require(asked["panel"] as? String)
+        #expect(asked["reading"] as? Bool == true)
+        try await Fixture.wait("the panel") { events.contains { $0["event"] as? String == "askMapPanel" } }
+        let made = try #require(events.first { $0["event"] as? String == "askMapPanel" })
+        #expect(made["id"] as? String == id && made["panel"] as? String == panel && made["problem"] == nil)
+        #expect(made["summary"] as? String == "2 points at lon, lat, named by name, sized by passengers" && made["title"] as? String == "Map: 2 points at lon, lat, named by name, sized by passengers")
+        #expect((made["notes"] as? [String])?.isEmpty == true)
+        let again = core.call(["cmd": "askMapPanel", "id": id])
+        #expect(again["panel"] as? String == panel && again["known"] as? Bool == true)
+        // It is a panel like a grid's: the shapes with their names and sizes, a picture, the name under the pointer.
+        let session = try #require(core.maps.session(id: panel))
+        #expect(session.items.map(\.label) == ["Amsterdam", "Milan"] && session.items.allSatisfy { $0.colorIndex == 0 } && session.placement.isWorld)
+        #expect(session.items[0].radius == AskMaps.radii.upperBound && (session.items[1].radius ?? 0) < AskMaps.radii.upperBound)
+        events.removeAll()
+        #expect(core.call(["cmd": "mapView", "id": panel, "width": 600, "height": 320, "scale": 1, "dark": false, "op": "show"])["seq"] as? Int == 1)
+        try await Fixture.wait("the picture") { events.contains { $0["event"] as? String == "map" && $0["id"] as? String == panel } }
+        let picture = try #require(events.first { $0["event"] as? String == "map" })
+        #expect(FileManager.default.fileExists(atPath: picture["file"] as? String ?? "") && picture["title"] as? String == made["title"] as? String)
+        let anchor = try #require(core.maps.session(id: panel)?.labelAnchor(of: 0))
+        #expect((core.call(["cmd": "mapReadout", "id": panel, "x": anchor.x, "y": anchor.y])["text"] as? String ?? "").hasPrefix("Amsterdam  ·  52.37"))
+        // In a window of its own: the same shapes, as another panel that the window closes.
+        events.removeAll()
+        _ = core.call(["cmd": "askMapWindow", "id": id])
+        try await Fixture.wait("the window's panel") { events.contains { $0["event"] as? String == "mapWindow" } }
+        let window = try #require(events.first { $0["event"] as? String == "mapWindow" })
+        let large = try #require(window["id"] as? String)
+        #expect(large != panel && window["title"] as? String == made["title"] as? String && core.maps.session(id: large)?.items.count == 2)
+        #expect(core.call(["cmd": "mapClose", "id": large])["done"] as? Bool == true)
+        // The switch off: the rows, and the panel is given back with the next state.
+        _ = core.call(["cmd": "askMap", "id": id, "on": false])
+        try await Fixture.wait("the rows alone") { blocks().first?["map"] as? Bool == false }
+        #expect(blocks().first?["grid"] as? Bool == true && blocks().first?["mapOffered"] as? Bool == true)
+        #expect(core.maps.session(id: panel) == nil && core.call(["cmd": "mapView", "id": panel, "op": "show"])["gone"] as? Bool == true)
+        #expect(core.call(["cmd": "askMapPanel", "id": id])["none"] as? Bool == true)
+        // On again: a new panel.
+        _ = core.call(["cmd": "askMap", "id": id, "on": true])
+        try await Fixture.wait("the map again") { blocks().first?["map"] as? Bool == true }
+        let next = try #require(core.call(["cmd": "askMapPanel", "id": id])["panel"] as? String)
+        #expect(next != panel)
+    }
+
+    /// The "Map" switch of a result of an answer: the state says that the map is shown and what it is drawn from, the
+    /// scene comes in words for the view that has it, and a result without positions says why in one sentence.
+    @Test func theMapSwitchOfAnAnswersResult() async throws {
+        let core = try Fixture.started()
+        let conversation = core.model.ask
+        conversation.assistant = MockAssistant(library: MockModelLibrary(ready: ["slide-rule-12b"]), fallback: MockScript([
+            .call(ToolName.runQuery, ["sql": "SELECT * FROM (VALUES ('Amsterdam', 4.90, 52.37), ('Milan', 9.19, 45.46)) t(name, lon, lat)"]),
+            .call(ToolName.runQuery, ["sql": "SELECT 'DE' AS country, 3 AS customers"]),
+            .say("{{result:$1}}\n\n{{result:$2}}"),
+        ]))
+        conversation.knowledge = InMemoryKnowledgeSource()
+        conversation.usesToolSession = true
+        conversation.model = { MockModelLibrary.catalogue[1] }
+        conversation.ask("Where are the stations, and who buys?")
+        await conversation.waitUntilIdle()
+        func blocks() -> [[String: Any]] {
+            let turns = (core.state()["ask"] as? [String: Any])?["turns"] as? [[String: Any]] ?? []
+            return (turns.last?["blocks"] as? [[String: Any]] ?? []).filter { $0["kind"] as? String == "data" }
+        }
+        let first = try #require(blocks().first), second = try #require(blocks().last)
+        let id = try #require(first["id"] as? String), other = try #require(second["id"] as? String)
+        #expect(first["mapOffered"] as? Bool == true && first["map"] as? Bool == false && second["mapOffered"] as? Bool == false)
+        // On: the map is decided on from the columns' names and kept with the result.
+        events.removeAll()
+        _ = core.call(["cmd": "askMap", "id": id, "on": true])
+        try await Fixture.wait("the map of the result") { blocks().first?["map"] as? Bool == true }
+        #expect(blocks().first?["mapColumns"] as? [String: String] == ["lon": "lon", "lat": "lat", "label": "name"] && blocks().first?["grid"] as? Bool == true)
+        #expect(!events.contains { $0["event"] as? String == "askMap" })
+        _ = core.call(["cmd": "askMapScene", "id": id])
+        try await Fixture.wait("the scene") { events.contains { $0["event"] as? String == "askMapScene" } }
+        let scene = try #require(events.first { $0["event"] as? String == "askMapScene" })
+        #expect(scene["id"] as? String == id && scene["summary"] as? String == "2 points at lon, lat, named by name" && scene["title"] as? String == "Map: 2 points at lon, lat, named by name")
+        #expect(scene["shapes"] as? Int == 2 && scene["labels"] as? Int == 2 && scene["world"] as? Bool == true && (scene["notes"] as? [String])?.isEmpty == true && scene["problem"] == nil)
+        // Off: the switch stays, the map goes.
+        _ = core.call(["cmd": "askMap", "id": id, "on": false])
+        try await Fixture.wait("the rows alone") { blocks().first?["map"] as? Bool == false }
+        #expect(blocks().first?["mapOffered"] as? Bool == true)
+        // A result without positions: one sentence, and no map.
+        events.removeAll()
+        _ = core.call(["cmd": "askMap", "id": other, "on": true])
+        try await Fixture.wait("the sentence") { events.contains { $0["event"] as? String == "askMap" } }
+        let problem = try #require(events.first { $0["event"] as? String == "askMap" })
+        #expect(problem["id"] as? String == other && problem["problem"] as? String == "No map was drawn: the result has no GEOMETRY column and no longitude and latitude columns.")
+        #expect(blocks().last?["map"] as? Bool == false)
     }
 
     /// What is typed is written to the window's folder of the session soon after, so that a process that is ended
