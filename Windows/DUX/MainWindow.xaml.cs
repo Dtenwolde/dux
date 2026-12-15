@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBarArea);
         Title = "DUX";
         SqlGridHost.Content = sqlGrid;
+        AddExecution();
         EditorHost.Content = editor;
         SplitterHost.Content = splitter;
         splitter.Moved += by => { editorHeight = Math.Max(60, EditorRow.ActualHeight + by); FitEditor(); };
@@ -210,6 +211,7 @@ public sealed partial class MainWindow : Window
         SqlMessage.Visibility = SqlMessage.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         sqlKey = result?.Text("key") ?? "";
         if (chart) RequestChart("sql", sqlKey, SqlResultArea, ref sqlChartFor); else sqlChartFor = "";
+        RenderExecution(sql);
     }
 
     private string sqlChartNote = "";

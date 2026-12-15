@@ -345,6 +345,18 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 30; [Drive]::Stroke(0x56); Start-Sleep -Milliseconds 30; [Drive]::Hold(0x11, $false)
         Start-Sleep -Milliseconds 400
       }
+      'clipboard' {
+        # What is on the clipboard as text: clipboard <seconds> <pattern>
+        $seconds, $pattern = $rest -split ' ', 2
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = [System.Windows.Forms.Clipboard]::GetText() } catch { $seen = '' }
+          if ($seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { $head = if ($seen.Length -gt 200) { $seen.Substring(0, 200) } else { $seen }; throw "after $seconds s the clipboard does not match '$pattern'; it has: $head" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: the clipboard matches '$pattern'"
+      }
       'select' {
         $id, $from, $length = $rest -split ' '
         $pattern = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)

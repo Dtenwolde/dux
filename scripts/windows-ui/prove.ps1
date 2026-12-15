@@ -124,6 +124,11 @@ $scenes += @(
 $scenes += @(
   @{ steps = '30-grid-nested.txt'; clean = $true; arguments = @(); environment = $around }
 )
+# The Execution side of a result: the operators of the statement as boxes in a tree, where the time went, the
+# size of the tree, the copy as text, and what stands there without a trace.
+$scenes += @(
+  @{ steps = '34-execution.txt'; clean = $true; arguments = @(); environment = $around }
+)
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })

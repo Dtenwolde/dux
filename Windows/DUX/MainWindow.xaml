@@ -144,7 +144,15 @@
         </Grid>
         <!-- Between the editor and its result: a bar that is dragged (Splitter.cs); where it was left is kept. -->
         <ContentControl x:Name="SplitterHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
-        <Grid x:Name="SqlResultArea" Grid.Row="3" SizeChanged="OnSqlResultResized">
+        <!-- The head of the result: what it is, and the switch between its rows and how the statement ran (MainWindow.Execution.cs). -->
+        <Grid x:Name="SqlResultHead" Grid.Row="3" Height="44" VerticalAlignment="Top" Padding="16,0,6,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+          <TextBlock x:Name="SqlPaneTitle" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="Sql.PaneTitle" />
+          <SelectorBar x:Name="SqlShow" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,-2,0,-2" SelectionChanged="OnSqlShowSelected" AutomationProperties.AutomationId="Sql.Show" AutomationProperties.Name="Results or execution">
+            <SelectorBarItem x:Name="SqlShowResults" Text="Results" AutomationProperties.AutomationId="Sql.Show.Results" />
+            <SelectorBarItem x:Name="SqlShowExecution" Text="Execution" AutomationProperties.AutomationId="Sql.Show.Execution" ToolTipService.ToolTip="How the statement ran: its operators, their rows and times" />
+          </SelectorBar>
+        </Grid>
+        <Grid x:Name="SqlResultArea" Grid.Row="3" Margin="0,44,0,0" SizeChanged="OnSqlResultResized">
           <ContentControl x:Name="SqlGridHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
           <Image x:Name="SqlChart" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" AutomationProperties.AutomationId="Sql.Chart" />
           <TextBlock x:Name="SqlMessage" Margin="16,12,16,0" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
