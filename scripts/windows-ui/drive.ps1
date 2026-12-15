@@ -39,7 +39,6 @@
 #   dragat <id> <dx> <dy>            presses the left button on the element's middle, moves by so many pixels, lets go
 #   dragedge <id> <dx>               the same from just right of the element's right edge (a divider there)
 #   dbledge <id>                     two real clicks just right of the element's right edge (a divider there)
-#   clipboard <regex>                fails unless the text on the clipboard matches
 #   dialog <seconds>                 a dialog of the system's has to come within the seconds; a click on its Cancel closes it
 #   wheel <id> <notches> [Ctrl]      turns the mouse's wheel over the element: so many notches up, or down when negative;
 #                                    with Ctrl held when that is said
@@ -351,6 +350,18 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 30; [Drive]::Stroke(0x56); Start-Sleep -Milliseconds 30; [Drive]::Hold(0x11, $false)
         Start-Sleep -Milliseconds 400
       }
+      'clipboard' {
+        # What is on the clipboard as text: clipboard <seconds> <pattern>
+        $seconds, $pattern = $rest -split ' ', 2
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = [System.Windows.Forms.Clipboard]::GetText() } catch { $seen = '' }
+          if ($seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { $head = if ($seen.Length -gt 200) { $seen.Substring(0, 200) } else { $seen }; throw "after $seconds s the clipboard does not match '$pattern'; it has: $head" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: the clipboard matches '$pattern'"
+      }
       'select' {
         $id, $from, $length = $rest -split ' '
         $pattern = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
@@ -410,11 +421,6 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $x, $y = Reach $rest 1 3
         [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y)
         Start-Sleep -Milliseconds 600
-      }
-      'clipboard' {
-        $has = [System.Windows.Forms.Clipboard]::GetText()
-        if ($has -notmatch $rest) { throw "the clipboard does not match '$rest'; it holds: $($has.Substring(0, [Math]::Min(400, $has.Length)))" }
-        Write-Output "ok: the clipboard matches $rest"
       }
       'dialog' {
         # A dialog of the system's (a file chooser) is a window of its own: it has to come, and goes again.

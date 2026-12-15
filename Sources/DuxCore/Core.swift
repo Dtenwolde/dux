@@ -54,6 +54,8 @@ final class Core {
     /// The result grids (GridCore.swift).
     lazy var grids = GridCore(core: self)
     lazy var maps = MapPanels(scratch: scratch, environment: environment) { [weak self] event in self?.emit(event) }
+    /// The Execution side of a result (TraceCore.swift).
+    lazy var traces = TraceCore(core: self)
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -219,6 +221,7 @@ final class Core {
         guard let tab = model.selectedTab else { return ["body": "empty", "status": ""] }
         let pane = tab.paneState()
         var state: [String: Any] = ["running": pane.isRunning]
+        state["execution"] = traces.brief(tab, pane)
         var status = pane.status
         if let banner = pane.banner, !banner.isEmpty { status += status.isEmpty ? banner : "  ·  " + banner }
         if case .failed(let why) = model.phase { status = why }
@@ -351,7 +354,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]

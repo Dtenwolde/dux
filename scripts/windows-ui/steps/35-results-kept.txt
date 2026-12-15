@@ -52,7 +52,7 @@ click Sql.Results.Menu.togglePin
 wait Sql.Results.Card.1 5 , pinned
 rclickat Sql.Results.Card.1
 click Sql.Results.Menu.copySQL
-clipboard ^SELECT\s+i \* 2 AS twice
+clipboard 5 ^SELECT\s+i \* 2 AS twice
 # (Into the editor where the cursor is: at the end of its text, on a line of its own.)
 clickat Sql.Editor
 key Ctrl+End

@@ -17,9 +17,9 @@ wait Sql.Grid.State 5 selection=r2c2:r3c3 focus=r3c3
 wait Sql.Grid.Selection 5 ^2 × 2 cells
 shot grid-selection-light
 key Ctrl+c
-clipboard ^name 2\t3\.0\r?\nname 3\t4\.5\s*$
+clipboard 5 ^name 2\t3\.0\r?\nname 3\t4\.5\s*$
 key Ctrl+Shift+c
-clipboard ^name\tamount\r?\nname 2\t3\.0\r?\n
+clipboard 5 ^name\tamount\r?\nname 2\t3\.0\r?\n
 # The menu of the selection, opened with the other button: the Mac's commands.
 rclickat Sql.Grid.Cell.2.2
 some Sql.Grid.Menu.copyHeader
@@ -29,7 +29,7 @@ some Sql.Grid.Menu.inspect
 enabled Sql.Grid.Menu.copyInList no
 screenshot grid-menu-light
 click Sql.Grid.Menu.copyCsv
-clipboard ^name,amount\r?\nname 2,3\.0\r?\nname 3,4\.5
+clipboard 5 ^name,amount\r?\nname 2,3\.0\r?\nname 3,4\.5
 # A click with Shift held extends from where the selection began.
 clickat Sql.Grid.Cell.0.0
 wait Sql.Grid.State 5 selection=r1c1:r1c1
@@ -44,7 +44,7 @@ key Ctrl+a
 wait Sql.Grid.State 5 selection=r1c1:r2000c5
 wait Sql.Grid.Selection 5 ^2,000 × 5 cells
 key Ctrl+c
-clipboard ^1\tname 1\t1\.5\tx1\tlong text
+clipboard 5 ^1\tname 1\t1\.5\tx1\tlong text
 # One column selected: a list for IN (…).
 clickat Sql.Grid.Cell.0.0
 key Shift+Down
@@ -52,7 +52,7 @@ key Shift+Down
 rclickat Sql.Grid.Cell.1.0
 enabled Sql.Grid.Menu.copyInList yes
 click Sql.Grid.Menu.copyInList
-clipboard ^\(1, 2, 3\)$
+clipboard 5 ^\(1, 2, 3\)$
 # A header sorts: ascending, descending, and as it came. The grid is at its top after each.
 clickat Sql.Grid.Header.2
 wait Sql.Grid.State 10 sort=3a
@@ -79,6 +79,6 @@ wait Sql.Grid.Inspector.Detail 5 VARCHAR · row 1
 wait Sql.Grid.Inspector.Text 5 long text long text .* 1$
 shot grid-inspector-light
 click Sql.Grid.Inspector.CopyValue
-clipboard ^long text long text .*long text 1$
+clipboard 5 ^long text long text .*long text 1$
 key Escape
 gone Sql.Grid.Inspector.Title

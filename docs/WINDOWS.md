@@ -82,6 +82,19 @@ waits), `AskStart` (the start page), `SidebarOutline` (the tree of databases, it
 and `SidebarCore.swift` put them into the state and take the commands; the views are `AskPane.cs`,
 `TurnView.cs`, `SidebarPane.cs` and `SummaryPane.cs`.
 
+The editor's result has two sides, as on the Mac: a switch at its head ("Results | Execution", kept with the tab)
+shows its rows, or how the statement that is shown was run. The Execution side (`Windows/DUX/ExecutionView.cs`)
+draws what `Sources/DuxCore/TraceCore.swift` describes (the command `execution`) from `Workbench`'s
+`ProfileGraph`, with the measures of a box in the window's fonts: the figures of the statement, its operators as
+boxes in a tree with the lines between them, each box in the colour of its share of the time, and beside the
+tree the list of where the time went. A click (or Enter) on a box opens what DuckDB says about the operator, one
+on a run of cheap operators shows each of them, one on a row of the list brings its box into sight; what is open
+and what is marked is the core's (`Workbench.ProfileTreeState`, which the Mac's view draws by too). "Fit" and
+"100%" set the size of the tree (Ctrl and the wheel go further), "Copy as Text" puts the operators with their
+numbers on the clipboard. A statement without a trace (one that failed, a tab in which nothing was run) has a
+sentence there instead. There is no live preview on Windows yet, so the trace is always that of a run; the
+progress of a running statement per pipeline is not shown on either platform.
+
 To add a feature:
 
 1. If its logic is in the Mac app's AppKit code, move the part that has nothing to do with the screen into

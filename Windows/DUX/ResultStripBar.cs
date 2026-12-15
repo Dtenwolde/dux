@@ -37,7 +37,6 @@ internal sealed class ResultStripBar : Grid
         VerticalAlignment = VerticalAlignment.Top;
         Visibility = Visibility.Collapsed;
         Padding = new Thickness(8, 0, 4, 0);
-        BorderThickness = new Thickness(0, 0, 0, 1);
         // (Not transparent to the pointer: the place beside the cards has the menu that clears.)
         Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -66,7 +65,6 @@ internal sealed class ResultStripBar : Grid
         var now = state.GetRawText() + "|" + said;
         if (now == shownAs) return;
         shownAs = now;
-        BorderBrush = Ui.Brush("DividerStrokeColorDefaultBrush");
 
         // (The card that has the keyboard has it again after the cards were made anew.)
         var focused = XamlRoot != null && (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) as FrameworkElement) is { } has && cards.Children.Contains(has) ? AutomationProperties.GetAutomationId(has) : null;

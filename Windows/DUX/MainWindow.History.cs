@@ -9,7 +9,7 @@ public sealed partial class MainWindow
 {
     private readonly ResultStripBar resultStrip = new();
 
-    /// <summary>The strip stands at the head of the result's place, which begins under it while it is there.</summary>
+    /// <summary>The strip stands in the head of the result, beside the switch between the rows and the execution.</summary>
     private void PlaceResultStrip()
     {
         ResultStripHost.Content = resultStrip;
@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     private void RenderResultStrip()
     {
         resultStrip.Refresh();
-        var top = resultStrip.Visibility == Visibility.Visible ? ResultStripBar.BarHeight : 0;
-        if (SqlResultArea.Margin.Top != top) SqlResultArea.Margin = new Thickness(0, top, 0, 0);
+        // (While there are cards they stand where the result's title is.)
+        SqlPaneTitle.Visibility = resultStrip.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
 }

@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
         Title = "DUX";
         SqlGridHost.Content = sqlGrid;
         PlaceResultStrip();
+        AddExecution();
         EditorHost.Content = editor;
         SplitterHost.Content = splitter;
         splitter.Moved += by => { editorHeight = Math.Max(60, EditorRow.ActualHeight + by); FitEditor(); };
@@ -212,6 +213,7 @@ public sealed partial class MainWindow : Window
         sqlKey = result?.Text("key") ?? "";
         RenderResultStrip();
         if (chart) RequestChart("sql", sqlKey, SqlResultArea, ref sqlChartFor); else sqlChartFor = "";
+        RenderExecution(sql);
     }
 
     private string sqlChartNote = "";
