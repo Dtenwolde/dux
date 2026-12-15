@@ -41,7 +41,7 @@ APP_VERSION="${ENV_APP_VERSION:-${APP_VERSION:-}}"
 export CODESIGN_IDENTITY="$ENV_IDENTITY"
 APP="${DUCKDB_APP_OUT:-$ROOT/build/DUX.app}"
 # (The executable inside, Contents/MacOS/DuckDB, and the bundle identifier kept the name the
-# app had up to 0.1.13: Sources/LauncherCore/AppIdentity.swift.)
+# app had up to 0.1.13: Sources/AppBasics/AppIdentity.swift.)
 [ "$(basename "$APP")" = "DUX.app" ] || fail "the bundle must be named DUX.app"
 
 echo "==> the DuckDB CLI"

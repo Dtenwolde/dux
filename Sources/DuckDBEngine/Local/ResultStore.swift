@@ -133,7 +133,7 @@ extension LocalEngine {
             DispatchQueue.global(qos: .utility).async {
                 var total = 0
                 for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] {
-                    total += ((try? FileManager.default.attributesOfItem(atPath: directory.appendingPathComponent(name).path))?[.size] as? Int) ?? 0
+                    total += FileFacts.size(directory.appendingPathComponent(name).path) ?? 0
                 }
                 continuation.resume(returning: total)
             }
@@ -153,16 +153,16 @@ extension LocalEngine {
                     if let owner = ResultStoreFiles.ephemeralOwner(name) {
                         // What a process left behind that did not close its instances: gone when the process is.
                         // (This process's own are in use, or about to be.)
-                        remove = owner != ProcessInfo.processInfo.processIdentifier && kill(owner, 0) != 0 && errno == ESRCH
+                        remove = owner != ProcessInfo.processInfo.processIdentifier && processIsGone(owner)
                     } else if name.hasPrefix("store-") {
                         if let days = unusedForDays {
                             let sidecar = ResultStoreFiles.readSidecar(of: store)
-                            let last = sidecar?.lastOpened ?? ((try? FileManager.default.attributesOfItem(atPath: store.path))?[.modificationDate] as? Date) ?? now
+                            let last = sidecar?.lastOpened ?? FileFacts.modified(store.path) ?? now
                             if now.timeIntervalSince(last) > Double(days) * 86_400 { remove = true }
                             // Its database was deleted. (Not when the folder it was in is not there either: a volume
                             // that is not mounted now. Such a store goes when it has not been used for that long.)
-                            if let path = sidecar?.databasePath, !FileManager.default.fileExists(atPath: path),
-                               FileManager.default.fileExists(atPath: (path as NSString).deletingLastPathComponent) { remove = true }
+                            if let path = sidecar?.databasePath, !FileFacts.exists(path),
+                               FileFacts.exists((path as NSString).deletingLastPathComponent) { remove = true }
                         } else {
                             remove = true
                         }
@@ -174,7 +174,7 @@ extension LocalEngine {
                 let temporary = configuration.temporaryRoot
                 for name in (try? FileManager.default.contentsOfDirectory(atPath: temporary.path)) ?? [] where name.hasPrefix("tmp-") {
                     guard let owner = name.dropFirst("tmp-".count).split(separator: "-").first.flatMap({ Int32($0) }) else { continue }
-                    if owner != ProcessInfo.processInfo.processIdentifier, kill(owner, 0) != 0, errno == ESRCH {
+                    if owner != ProcessInfo.processInfo.processIdentifier, processIsGone(owner) {
                         try? FileManager.default.removeItem(at: temporary.appendingPathComponent(name))
                     }
                 }
