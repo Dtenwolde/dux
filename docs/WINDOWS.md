@@ -399,7 +399,7 @@ where the view is as its help text; its ids are the one the host gives and, afte
 
 ## Building
 
-On Windows 10 or 11 with Visual Studio's C++ tools, Swift and .NET's SDK 8 (the head of the script says how to get
+On Windows 11 with Visual Studio's C++ tools, Swift and .NET's SDK 8 (the head of the script says how to get
 each):
 
 ```
@@ -544,8 +544,31 @@ the app's folder and the installer are built, unsigned. What is not tested there
 `scripts/windows-ui` needs a desktop session and somebody who looks at the pictures. The installer is built,
 not installed.
 
-`llama-server` is built with `LLAMA_PORTABLE=1` there: for every processor of the architecture, not for the
-runner's. On x64 that means a processor with AVX2.
+`llama-server` is built for a fixed set of processor instructions, the same on every machine that builds:
+
+| | Compiler | Instructions | What the build checks |
+| --- | --- | --- | --- |
+| x64 | Visual Studio's | AVX2, FMA, F16C, BMI2 (`GGML_NATIVE=OFF`), no AVX-512 | `system_info` of the built helper says `AVX2 = 1`, `FMA = 1`, `F16C = 1` and no `AVX512` |
+| ARM64 | clang of the Swift toolchain, with Ninja | NEON and the dot product (`-march=armv8.2-a+dotprod`), no i8mm, no SVE | clang defines `__ARM_NEON` and `__ARM_FEATURE_DOTPROD`; on an ARM64 machine `system_info` says `NEON = 1` and `DOTPROD = 1` |
+
+Visual Studio's compiler does not define `__ARM_NEON` for ARM64, and llama.cpp then compiles its plain C
+loops: a helper built that way is many times slower. That is why ARM64 is built with clang. llama.cpp
+chooses these instructions when it is compiled, not when it runs, so the level is the lowest that every
+supported machine has: Windows 11 runs on no x64 processor without AVX2 and on no ARM64 processor without
+the dot product. The app looks before it starts the helper and says so in Ask on a processor that lacks them.
+`LLAMA_NATIVE=1` (x64) builds for the processor of the machine that builds instead; such a helper is for
+that machine only.
+
+`build-windows.ps1 test-helper`, the first part of `test`, starts the built helper the way the app does, with
+a small model that `scripts/build-inputs.lock` pins (19 MB): it fails when `system_info` lacks an instruction
+set of the table, when the helper is not ready within two minutes, when it has a window, or when it writes
+nothing. The processor, the threads, the load time and the tokens per second go to the run's summary page.
+On a machine that builds for the other architecture the helper cannot be run, and the step says so.
+
+The app starts the helper with `-lv 4` and keeps what it says in `%LOCALAPPDATA%\DuckDB\Cache\Assistant\llama-server.log`
+(the start before in `llama-server.previous.log`), with a first line of the app's about the program, the model
+and the machine, and a last one about how it ended. A helper that ends while it starts is reported in Ask
+with its exit code and its last lines.
 
 A signed run has four jobs after the tests. `plan` says what the run makes and, for a tag, stops unless the
 tag is `v` + `APP_VERSION` of `release/release.env`, `Windows/DUX/DUX.csproj` has the same `<Version>`, the

@@ -342,6 +342,73 @@ import Testing
         await rig.close()
     }
 
+    // A model that takes longer to load than a helper may be silent: it says that it is loading, and is waited for.
+    @Test func aLoadThatTakesLongIsWaitedForWhileTheHelperSaysItIsLoading() async throws {
+        // (The limit of silence is three seconds here, and the load takes six.)
+        let rig = try Rig(mode: "slow", startTimeout: 3, loadSeconds: 6)
+        let events = await rig.events(request())
+        #expect(events.last == .statement("SELECT 42 AS answer"), "\(events) \(rig.helper.logTail)")
+        #expect((await rig.helper.lastLoadSeconds ?? 0) >= 5.9)
+        // What is said meanwhile: the name at first, then the size of the file and the time so far.
+        #expect(events.first == .status("Loading Test Model…"))
+        #expect(events.contains(.status("Loading Test Model · 1 KB · 3 s")), "\(events)")
+        // The log: what the app noted, and what the helper wrote.
+        let log = try String(contentsOf: try #require(rig.helper.logFile), encoding: .utf8)
+        #expect(log.contains("[app]") && log.contains("starting the model's helper") && log.contains("model.gguf") && log.contains("listening on") && log.contains("ready after"), "\(log)")
+        await rig.close()
+    }
+
+    @Test func aHelperThatGivesNoSignOfItselfIsGivenUp() async throws {
+        let rig = try Rig(mode: "stall", startTimeout: 1)
+        let began = Date()
+        let events = await rig.events(request())
+        guard case .failed(.runtime(let text)) = events.last else { Issue.record("\(events)"); return }
+        #expect(text.hasPrefix("The model's helper started but gave no sign of itself for 1 seconds.") && text.contains("llama-server.log"), "\(text)")
+        #expect(Date().timeIntervalSince(began) < 15)
+        #expect(await rig.helper.isRunning == false)
+        let log = try String(contentsOf: try #require(rig.helper.logFile), encoding: .utf8)
+        #expect(log.contains("given up after"), "\(log)")
+        await rig.close()
+    }
+
+    @Test func aHelperThatDiesWhileItLoadsIsSaidWithHowItEnded() async throws {
+        let rig = try Rig(mode: "dies", startTimeout: 10)
+        let events = await rig.events(request())
+        guard case .failed(.runtime(let text)) = events.last else { Issue.record("\(events)"); return }
+        #expect(text == "The model's helper stopped while it was starting (status 3): llama_model_load: something went wrong half way", "\(text)")
+        let log = try String(contentsOf: try #require(rig.helper.logFile), encoding: .utf8)
+        #expect(log.contains("ended while starting") && log.contains("something went wrong half way"), "\(log)")
+        await rig.close()
+    }
+
+    @Test func aLoadThatNeverEndsIsGivenUpAtTheCeiling() async throws {
+        let rig = try Rig(mode: "slow", startTimeout: 10, loadCeiling: 2, loadSeconds: 600)
+        let events = await rig.events(request())
+        guard case .failed(.runtime(let text)) = events.last else { Issue.record("\(events)"); return }
+        #expect(text.hasPrefix("The model took too long to load"), "\(text)")
+        #expect(await rig.helper.isRunning == false)
+        await rig.close()
+    }
+
+    @Test func whatIsSaidWhileTheModelReadsALongPrompt() async throws {
+        let rig = try Rig(mode: "reads")
+        let events = await rig.events(request())
+        #expect(events.contains(.status("Reading the question · 50 %")) && events.contains(.status("Reading the question · 100 %")), "\(events)")
+        #expect(events.last == .statement("SELECT 42 AS answer"))
+        #expect(LlamaReading.words(done: 10, of: 2_000, seconds: 1) == nil && LlamaReading.words(done: 0, of: 0, seconds: 9) == nil)
+        #expect(LlamaLoading.words(model: "Q", bytes: 5_680_522_464, seconds: 75).hasPrefix("Loading Q · ") && LlamaLoading.words(model: "Q", bytes: 5_680_522_464, seconds: 75).hasSuffix(" · 1 min 15 s"))
+        await rig.close()
+    }
+
+    #if os(Windows)
+    @Test func howAHelperEndedIsSaidWithItsNumber() {
+        #expect(LlamaHelper.ending(Int32(bitPattern: 0xC000_001D)).contains("0xC000001D") && LlamaHelper.ending(Int32(bitPattern: 0xC000_001D)).contains("processor"))
+        #expect(LlamaHelper.ending(Int32(bitPattern: 0xC000_0135)).contains("0xC0000135") && LlamaHelper.ending(Int32(bitPattern: 0xC000_0135)).contains("missing"))
+        #expect(LlamaHelper.ending(1) == " (status 1)")
+        #expect(LlamaHelper.missingInstructions() == nil)
+    }
+    #endif
+
     @Test func aRequestWithoutTheKeyIsRefused() async throws {
         let rig = try Rig()
         _ = await rig.events(request())

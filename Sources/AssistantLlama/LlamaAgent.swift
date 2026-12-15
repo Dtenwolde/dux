@@ -289,16 +289,31 @@ extension LlamaAssistant {
         for attempt in 0..<2 {
             let endpoint: LlamaEndpoint
             do {
-                endpoint = try await helper.ready(model: model.file, context: model.contextTokens, holding: true) { yield(.status("Loading \(model.name)…")) }
+                let words = LlamaLoading.words(for: model.file, name: model.name)
+                let loading = LlamaFlag()
+                endpoint = try await helper.ready(model: model.file, context: model.contextTokens, holding: true) { seconds in
+                    loading.set()
+                    if let text = words(seconds) { yield(.status(text)) }
+                }
+                // (What was said while the model was loaded is over.)
+                if loading.isSet { yield(.status("Thinking…")) }
             } catch {
                 throw AgentFailure.ended(Task.isCancelled ? .cancelled : .failed((error as? AssistantError) ?? .runtime(error.localizedDescription)))
             }
             if Task.isCancelled { throw AgentFailure.ended(.cancelled) }
             var out = Generation()
             var pieces: [Int: LlamaToolCall] = [:]
+            // (What was said while the model read the prompt is over when it writes.)
+            var reading = false
             do {
                 for try await piece in LlamaClient.chat(chat, at: endpoint) {
+                    if case .reading(let done, let total, let seconds) = piece {
+                        if let words = LlamaReading.words(done: done, of: total, seconds: seconds) { yield(.status(words)); reading = true }
+                        continue
+                    }
+                    if reading { yield(.status("Thinking…")); reading = false }
                     switch piece {
+                    case .reading: break
                     case .reasoning(let text): yield(.thinking(text))
                     case .content(let text): out.text += text
                     case .toolCall(let index, let id, let name, let arguments):

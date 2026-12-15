@@ -10,6 +10,8 @@ On a computer with less than {{model.minimum}} of memory no model is recommended
 
 - An answer takes very long: the helper of this version computes on the processor, not on a graphics card, and an answer can take minutes. A smaller model answers faster and less well.
 - The model does not fit into memory: it needs its memory beside everything else that is open, {{model.name}} about {{model.memory}}. Close other programs, or choose a smaller model.
+- The model does not load: the message in Ask says how the helper ended. What the helper said while it started is in `{{folder.caches}}\Assistant\llama-server.log`, and the start before is kept beside it as `llama-server.previous.log`. The file holds no questions and no answers.
+- "This computer's processor lacks…": on x64 the helper needs a processor with AVX2, which every processor that Windows 11 supports has.
 - A download stopped: {{ui:Resume}} goes on from what has arrived. If the file was damaged on the way it is removed, and {{ui:Try Again}} starts anew.
 
 ## A database does not open {#database}
