@@ -14,9 +14,9 @@ import Testing
 
     /// What installed copies hang on is what it was when the app was called DuckDB, and no rename may touch it:
     /// the identifier, the marks of the block in a startup file (a block written by 0.1.13 must be found by
-    /// every later version), TERM_PROGRAM, the name the bundle had.
+    /// every later version), TERM_PROGRAM, the names the bundle had (the former name in capitals among them).
     @Test func whatStateHangsOnKeptTheEarlierName() {
-        #expect(AppIdentity.bundleIdentifier == "org.duckdb.DuckDB" && AppIdentity.formerBundleName == "DuckDB.app" && AppIdentity.termProgram == "DuckDB")
+        #expect(AppIdentity.bundleIdentifier == "org.duckdb.DuckDB" && AppIdentity.formerBundleNames == ["DUX.app", "DuckDB.app"] && AppIdentity.termProgram == "DuckDB")
         #expect(ShellPath.blockBegin == "# >>> DuckDB.app >>>" && ShellPath.blockEnd == "# <<< DuckDB.app <<<")
     }
 

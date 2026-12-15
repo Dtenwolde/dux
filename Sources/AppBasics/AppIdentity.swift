@@ -1,11 +1,12 @@
 // What the app is called: dux, short for "DuckDB User eXperience", in everything a person sees
-// (the bundle dux.app, menus, alerts, settings, the disk image and the download files).
+// (the bundle dux.app, menus, alerts, settings, the disk image and the download files). From
+// 0.1.14 to 0.3.0 it was written in capitals, which is the former name of its bundle and of its files.
 //
 // What state hangs on kept the name the app had before, DuckDB, and must keep it: the bundle
 // identifier org.duckdb.DuckDB (preferences, the Keychain, the update feed's key), the folders
 // under Application Support, Caches and Logs, the executable Contents/MacOS/DuckDB, the marks
 // of the app's lines in a shell's startup file and TERM_PROGRAM. A copy that was installed as
-// DuckDB.app and updated itself is the same app with the same state.
+// DuckDB.app (or under the former name DUX.app) and updated itself is the same app with the same state.
 //
 // "DuckDB" without ".app" is the database: the engine and the command line client inside.
 import Foundation
@@ -17,10 +18,11 @@ public enum AppIdentity {
     public static let longName = "DuckDB User eXperience"
     /// The bundle's file name.
     public static let bundleName = "dux.app"
-    /// The bundle's file name up to version 0.1.13. A copy installed under it keeps that file
-    /// name through an update (Sparkle puts the new bundle where the old one was) until the
-    /// app renames itself (`InstallLocation.renameTarget`).
-    public static let formerBundleName = "DuckDB.app"
+    /// The bundle's file names of earlier versions, the latest first: the former name `DUX.app` (0.1.14 to 0.3.0)
+    /// and `DuckDB.app` (up to 0.1.13). A copy installed under one of them keeps that file name
+    /// through an update (Sparkle puts the new bundle where the old one was) until the app
+    /// renames itself (`InstallLocation.renameTarget`).
+    public static let formerBundleNames = ["DUX.app", "DuckDB.app"]
     /// The bundle identifier. It did not change with the name: everything the system keeps
     /// for the app is kept under it.
     public static let bundleIdentifier = "org.duckdb.DuckDB"

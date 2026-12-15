@@ -611,7 +611,7 @@ private func situation(_ bundle: String = "/Applications/DuckDB.app", translocat
         #expect(InstallLocation.moveAlertText(fromDiskImage: true, destinationDirectory: "/Applications", existingVersion: "", homeDirectory: "/Users/someone")
                 .hasSuffix("\n\nThe dux that is already there will be replaced."))
         // What is there is the app under the name it had up to 0.1.13.
-        #expect(InstallLocation.moveAlertText(fromDiskImage: true, destinationDirectory: "/Applications", existingVersion: "0.1.13", formerName: true, homeDirectory: "/Users/someone")
+        #expect(InstallLocation.moveAlertText(fromDiskImage: true, destinationDirectory: "/Applications", existingVersion: "0.1.13", formerName: "DuckDB.app", homeDirectory: "/Users/someone")
                 .hasSuffix("\n\nDuckDB.app, which is dux under its earlier name and is already there, (version 0.1.13) will be replaced."))
     }
 }
