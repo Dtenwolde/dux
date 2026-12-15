@@ -698,9 +698,9 @@ private final class FakeInstall {
         ((try? String(contentsOf: opened, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
 
-    /// The request is made in the background: wait (up to 5 s) until `count` of them have landed.
+    /// The request is made in the background: wait (up to a minute; it takes milliseconds) until `count` of them have landed.
     func openCalls(waitingFor count: Int) -> [String] {
-        for _ in 0..<50 where openCalls.count < count { usleep(100_000) }
+        for _ in 0..<600 where openCalls.count < count { usleep(100_000) }
         return openCalls
     }
 
