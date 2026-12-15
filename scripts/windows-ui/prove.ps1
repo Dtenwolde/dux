@@ -234,7 +234,7 @@ foreach ($scene in $scenes) {
   }
   # The model's helper is the app's child and goes with it, however the app goes. The scene with the model ends
   # the app outright, as a crash would: what then ends the helper is the system (a job the helper is in).
-  $helpers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($started.Id) AND Name='llama-server.exe'" | ForEach-Object { $_.ProcessId })
+  $helpers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($started.Id) AND Name LIKE 'llama-server%'" | ForEach-Object { $_.ProcessId })
   if ($scene.crash -and -not $started.HasExited) {
     if ($helpers.Count -eq 0) { $failed += "$($scene.steps): no helper of the model was running at its end" }
     Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue
