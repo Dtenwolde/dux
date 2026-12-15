@@ -5,6 +5,9 @@
 #   slow-*     in small pieces with a pause between them, so that a download can be watched, paused and cancelled
 #   breaks-*   the first half and then nothing more (the connection is closed), when the file is asked for whole;
 #              asked for from a byte on, the rest is served
+#   steady-*   in several hundred very small pieces, a few milliseconds apart: a bar that follows it moves a little
+#              at a time, many times a second
+#   falters-*  as steady-*, and as breaks-*: the first half and then nothing more, the rest when asked for from a byte on
 #   others     at once
 #
 #   powershell -ExecutionPolicy Bypass -File model-server.ps1 -Folder <folder> [-Port 8123] [-Log <file>]
@@ -43,12 +46,13 @@ while ($true) {
     $common = @('Content-Type: application/octet-stream', 'Accept-Ranges: bytes', 'ETag: "proof-1"')
     if ($ranged) { Head $stream '206 Partial Content' ($common + @("Content-Range: bytes $from-$($total - 1)/$total", "Content-Length: $($total - $from)")) }
     else { Head $stream '200 OK' ($common + "Content-Length: $total") }
-    $end = if ($name -like 'breaks-*' -and -not $ranged) { [long]($total / 2) } else { $total }
-    $piece = if ($name -like 'slow-*') { 32768 } else { 1048576 }
+    $end = if (($name -like 'breaks-*' -or $name -like 'falters-*') -and -not $ranged) { [long]($total / 2) } else { $total }
+    $small = $name -like 'steady-*' -or $name -like 'falters-*'
+    $piece = if ($name -like 'slow-*') { 32768 } elseif ($small) { 4096 } else { 1048576 }
     for ($at = $from; $at -lt $end; $at += $piece) {
       $count = [int][Math]::Min($piece, $end - $at)
       $stream.Write($bytes, [int]$at, $count); $stream.Flush()
-      if ($name -like 'slow-*') { Start-Sleep -Milliseconds 150 }
+      if ($name -like 'slow-*') { Start-Sleep -Milliseconds 150 } elseif ($small) { Start-Sleep -Milliseconds 15 }
     }
     if ($end -lt $total) { Note "broke $name off at $end" }
   } catch {
