@@ -7,8 +7,6 @@ absent Sql.Results.Latest
 set Sql.Editor SELECT i AS id, 'duck ' || i AS name FROM range(1, 4) t(i);
 click Sql.Run
 wait Sql.Status 30 ^Run · 3 rows
-sleep 1000
-ids Sql.Results
 wait Sql.Results.Latest 5 ^Latest result, shown$
 count Sql.Results.Card. 1
 set Sql.Editor SELECT i * 2 AS twice FROM range(10) t(i);
@@ -30,14 +28,14 @@ theme dark
 shot results-kept-dark
 theme light
 # The keys: a newer one, the latest, an older one.
-key Ctrl+Alt+Right
+key Alt+Right
 wait Sql.Grid.State 5 rows=10
 wait Sql.Results.Card.1 5 , shown$
-key Ctrl+Alt+Up
+key Alt+Home
 wait Sql.Results.Latest 5 , shown$
-key Ctrl+Alt+Left
+key Alt+Left
 wait Sql.Results.Card.0 5 , shown$
-key Ctrl+Alt+Left
+key Alt+Left
 wait Sql.Grid.State 5 rows=10
 # Escape in the grid: the selection goes first, then the earlier result.
 clickat Sql.Grid.Cell.0.0

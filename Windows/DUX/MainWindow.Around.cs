@@ -102,6 +102,7 @@ public sealed partial class MainWindow
         if (name.Length == 1 && char.IsLetterOrDigit(name[0])) key = (VirtualKey)char.ToUpperInvariant(name[0]);
         else if (name == ",") key = (VirtualKey)188;
         else if (name == "Tab") key = VirtualKey.Tab;
+        else if (name is "Left" or "Right" or "Home") key = name == "Left" ? VirtualKey.Left : name == "Right" ? VirtualKey.Right : VirtualKey.Home;
         else if (name.Length >= 2 && name[0] == 'F' && int.TryParse(name[1..], out var number) && number >= 1 && number <= 12) key = VirtualKey.F1 + (number - 1);
         else return null;
         return new KeyboardAccelerator { Key = key, Modifiers = modifiers };

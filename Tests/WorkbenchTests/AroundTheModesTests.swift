@@ -80,7 +80,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(titles(.general) == ["Appearance", "Text size", "Open new windows in", "Confirm before closing a running session"])
         #expect(titles(.ask) == ["Models", "Hide the query log in Ask", "Unpacked files"])
         #expect(titles(.editor) == ["Format SQL", "Keywords:", "Format pasted statements", "Close brackets and quotes automatically"])
-        #expect(titles(.data) == ["Install core extensions automatically when a query needs them"])
+        #expect(titles(.data) == ["Keep previous results up to", "Install core extensions automatically when a query needs them"])
         // What it leaves out, each with why.
         let out = outline.leftOut()
         #expect(out.map(\.row.title).contains("Font") && out.map(\.row.title).contains("Keep results between launches") && out.map(\.row.title).contains("Preview queries while typing"))

@@ -2,7 +2,6 @@
 // it needs of the editor and the grid.
 using System;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 
 namespace Dux;
 
@@ -13,9 +12,7 @@ public sealed partial class MainWindow
     /// <summary>The strip stands at the head of the result's place, which begins under it while it is there.</summary>
     private void PlaceResultStrip()
     {
-        if (SqlResultArea.Parent is not Grid around) return;
-        Grid.SetRow(resultStrip, Grid.GetRow(SqlResultArea));
-        around.Children.Add(resultStrip);
+        ResultStripHost.Content = resultStrip;
         resultStrip.Selection = () => (editor.Box.SelectionStart, editor.Box.SelectionLength);
         resultStrip.Insert = text =>
         {

@@ -69,7 +69,7 @@ key does. The window asks for the rows in sight (`gridRows`), tells what was pre
   describes them): "Latest" first, then the newest the strip has room for, and the list of all at its end.
   A click shows that result again, Escape in the grid goes back to the latest; a card's menu runs its
   statement again, copies its SQL, inserts it into the editor, pins or removes it. Query > Show Older Result,
-  Show Newer Result and Show Latest Result are Ctrl+Alt+Left, Ctrl+Alt+Right and Ctrl+Alt+Up. Settings >
+  Show Newer Result and Show Latest Result are Alt+Left, Alt+Right and Alt+Home. Settings >
   "Keep previous results up to" is the memory they may use. They are kept while the window is open.
 
 With `DUX_GRID_TIMING` set to a file's name the grid writes a line for each layout and for each frame that

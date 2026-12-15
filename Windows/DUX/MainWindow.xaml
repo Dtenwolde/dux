@@ -144,6 +144,8 @@
         </Grid>
         <!-- Between the editor and its result: a bar that is dragged (Splitter.cs); where it was left is kept. -->
         <ContentControl x:Name="SplitterHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False" />
+        <!-- The earlier results of the tab, as cards over the result (ResultStripBar.cs); the result begins under them. -->
+        <ContentControl x:Name="ResultStripHost" Grid.Row="3" VerticalAlignment="Top" HorizontalContentAlignment="Stretch" IsTabStop="False" />
         <Grid x:Name="SqlResultArea" Grid.Row="3" SizeChanged="OnSqlResultResized">
           <ContentControl x:Name="SqlGridHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
           <Image x:Name="SqlChart" Stretch="None" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" AutomationProperties.AutomationId="Sql.Chart" />
