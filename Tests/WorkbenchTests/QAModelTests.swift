@@ -239,9 +239,14 @@ func qaRun(_ model: DatabaseWindowModel, _ sql: String, tab: QueryTabModel? = ni
         let tab = try #require(model.selectedTab)
         tab.text = "SELECT count(*) FROM range(100000000000)"
         tab.run(model.engine.syntax.statements(in: tab.text))
-        try await Task.sleep(nanoseconds: 50_000_000)
-        tab.cancelRun()
-        await tab.waitForRun()
+        // Cancelled until it has ended: an interrupt that comes before the engine has begun the statement finds
+        // nothing to interrupt, and the count would then run for minutes (after a fixed 50 ms it had not begun, on a busy machine).
+        let run = Task { await tab.waitForRun() }
+        for _ in 0..<Int(TestTiming.patience * 50) where tab.isRunning {
+            tab.cancelRun()
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        await run.value
         #expect(!tab.isRunning)
         if case .interrupted = try #require(tab.runs.first).outcome {} else { Issue.record("not interrupted: \(String(describing: tab.runs.first?.outcome))") }
         await qaRun(model, "CREATE TABLE t(i INT); INSERT INTO t VALUES (1); SELECT nope FROM t; INSERT INTO t VALUES (2);")
@@ -532,7 +537,7 @@ private final class SlowToOpenEngine: Engine, @unchecked Sendable {
         let slow = SlowToOpenEngine(scratch.engine)
         let model = DatabaseWindowModel(engine: slow, location: .file(file), options: scratch.options, store: scratch.tabStore)
         let opening = Task { try? await model.open() }
-        for _ in 0..<2_000 where !slow.entered { try await Task.sleep(nanoseconds: 2_000_000) }
+        for _ in 0..<Int(TestTiming.patience * 500) where !slow.entered { try await Task.sleep(nanoseconds: 2_000_000) }
         #expect(slow.entered && model.phase == .opening)
         var handedOver = false
         let handOver = Task { await model.suspend(); handedOver = true }
@@ -552,7 +557,7 @@ private final class SlowToOpenEngine: Engine, @unchecked Sendable {
 
 @MainActor
 func waitUntilLoaded(_ cache: ResultPageCache, row: Int) async throws {
-    for _ in 0..<4_000 {
+    for _ in 0..<Int(TestTiming.patience * 200) {
         if cache.isLoaded(row: row) { return }
         try await Task.sleep(nanoseconds: 5_000_000)
     }

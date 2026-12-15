@@ -116,11 +116,11 @@ private func tool(_ path: String, _ arguments: [String], in directory: URL) -> I
         let slow = try endless()
         var began = Date()
         #expect(throws: AskArchive.Failure.failed("it takes too long to look through")) { try AskArchive.list(tar, seconds: 0.3, tool: slow) }
-        #expect(Date().timeIntervalSince(began) < 10)
+        #expect(Date().timeIntervalSince(began) < TestTiming.patience)     // (the tool would go on for ten minutes)
         // Stopped by the person: at once, and nothing is left of an unpacking that was stopped.
         began = Date()
         #expect(throws: AskArchive.Failure.stopped) { try AskArchive.unpack(tar, root: root, limits: .init(), isCancelled: { true }, tool: slow) }
-        #expect(Date().timeIntervalSince(began) < 10)
+        #expect(Date().timeIntervalSince(began) < TestTiming.patience)     // (the tool would go on for ten minutes)
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).isEmpty)
     }
 
@@ -129,13 +129,13 @@ private func tool(_ path: String, _ arguments: [String], in directory: URL) -> I
         #expect(tool("/usr/bin/tar", ["-czf", tar, "."], in: directory.appendingPathComponent("in")) == 0)
         let slow = try endless(), running = AskArchive.Running()
         let listing = Task.detached { () -> Bool in (try? AskArchive.list(tar, tool: slow, running: running)) == nil }
-        let deadline = Date().addingTimeInterval(10)
+        let deadline = Date().addingTimeInterval(TestTiming.patience)
         while running.count == 0, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
         #expect(running.count == 1)
         let began = Date()
         running.endAll()
         #expect(await listing.value)
-        #expect(Date().timeIntervalSince(began) < 10 && running.count == 0)
+        #expect(Date().timeIntervalSince(began) < TestTiming.patience && running.count == 0)
     }
 
     @Test func anOrdinaryZipAndTarAreUnpackedOncePlainAndWithoutLinks() throws {
