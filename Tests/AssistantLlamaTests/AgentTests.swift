@@ -212,15 +212,15 @@ private func ask(_ question: String = "How many ducks?", history: [ConversationT
         #expect(withoutCharts.utf8.count == 7059 && withoutCharts != method)
     }
 
-    /// A conversation begins with two sections of the cheat-sheet (what DuckDB 2.0 changed, how files are read)
-    /// under the sheet's introduction: the rest is reference that the model looks up. The fixed pipeline, which
-    /// has nothing to look up with, keeps the whole sheet; a text that is not this sheet is taken as it is.
-    @Test func aConversationBeginsWithTwoSectionsOfTheCheatSheet() throws {
+    /// A conversation begins with five sections of the cheat-sheet under the sheet's introduction; the four that
+    /// are reference (text, joins, geometry, output) the model looks up. The fixed pipeline, which has nothing to
+    /// look up with, keeps the whole sheet; a text that is not this sheet is taken as it is.
+    @Test func aConversationBeginsWithTheSectionsOfTheCheatSheetItNeeds() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let whole = try String(contentsOf: root.appendingPathComponent("Resources/Assistant/duckdb-cheatsheet.md"), encoding: .utf8)
         let sheet = LlamaAgentPrompt.sheet(whole)
         let headings = sheet.components(separatedBy: "\n").filter { $0.hasPrefix("#") }
-        #expect(headings == ["# DuckDB 2.0 SQL cheat-sheet", "## Changed in 2.0 (old habits that now fail)", "## Files are tables"], "\(headings)")
+        #expect(headings == ["# DuckDB 2.0 SQL cheat-sheet", "## Changed in 2.0 (old habits that now fail)", "## Friendly SQL", "## Dates and times", "## Lists, structs, maps", "## Files are tables"], "\(headings)")
         #expect(sheet.hasPrefix("# DuckDB 2.0 SQL cheat-sheet\n\nYou write SQL for DuckDB 2.0.") && sheet.contains("\n\n## Changed in 2.0 (old habits that now fail)\n- Lambdas are Python-style")
             && sheet.contains("for a full match. `regexp_full_match` matches the whole string.\n- `//` (integer division)") && sheet.hasSuffix("Sorting or averaging the text is wrong."))
         // Every line of it is a line of the sheet, in the sheet's order; nothing is reworded.
@@ -229,15 +229,15 @@ private func ask(_ question: String = "How many ducks?", history: [ConversationT
             let at = try #require(rest.firstIndex(of: line), "\(line)")
             rest = rest[(at + 1)...]
         }
-        #expect(sheet.utf8.count * 2 < whole.utf8.count, "\(sheet.utf8.count) of \(whole.utf8.count)")
+        #expect(sheet.utf8.count * 5 < whole.utf8.count * 4 && sheet.contains("`j->'$.a'` gives JSON.\n\n## Files are tables\n"), "\(sheet.utf8.count) of \(whole.utf8.count)")
         #expect(LlamaAgentPrompt.sheet(sheet) == sheet)
         // What a conversation is sent, and what the fixed pipeline is sent.
         let system = LlamaAgentPrompt.system(cheatSheet: whole, context: "CONTEXT")
         #expect(system == LlamaAgentPrompt.method + "\n\n" + sheet + "\n\n## What there is\nCONTEXT")
-        #expect(!system.contains("## Friendly SQL") && !system.contains("## Geometry"))
-        #expect(LlamaPrompt.system(cheatSheet: whole, brief: "").contains("## Friendly SQL") && LlamaPrompt.system(cheatSheet: whole, brief: "").hasSuffix("read-only (SELECT, FROM, WITH, PIVOT, UNPIVOT)."))
+        #expect(!system.contains("## Text and regular expressions") && !system.contains("## Joins and reshaping") && !system.contains("## Geometry") && !system.contains("## Output"))
+        #expect(LlamaPrompt.system(cheatSheet: whole, brief: "").contains("## Joins and reshaping") && LlamaPrompt.system(cheatSheet: whole, brief: "").hasSuffix("read-only (SELECT, FROM, WITH, PIVOT, UNPIVOT)."))
         // Another text: whole, without its outer white space, as it always was.
-        #expect(LlamaAgentPrompt.sheet("  CHEAT\n") == "CHEAT" && LlamaAgentPrompt.sheet("# Notes\n\n## Dates\n- one\n\n## Lists\n- two\n") == "# Notes\n\n## Dates\n- one\n\n## Lists\n- two")
+        #expect(LlamaAgentPrompt.sheet("  CHEAT\n") == "CHEAT" && LlamaAgentPrompt.sheet("# Notes\n\n## Words\n- one\n\n## Numbers\n- two\n") == "# Notes\n\n## Words\n- one\n\n## Numbers\n- two")
         #expect(LlamaAgentPrompt.system(cheatSheet: "", context: "") == LlamaAgentPrompt.method && LlamaAgentPrompt.system(cheatSheet: nil, context: "") == LlamaAgentPrompt.method)
     }
 
