@@ -403,8 +403,9 @@ public final class AskTools: ToolExecutor, @unchecked Sendable {
             return knowledge != nil || (spec.name != ToolName.searchDocumentation && spec.name != ToolName.readDocumentation)
         }
     }
-    /// Whether the model is given the `map` tool: where the window shows a map in an answer (`AskMaps.modelMayDraw`).
-    public var drawsMaps = AskMaps.modelMayDraw
+    /// Whether the model is given the `map` tool. The program that shows the answers says so
+    /// (`AskConversationModel.drawsMaps`): one whose window does not draw a map block says no.
+    public var drawsMaps = true
 
     private let instance: Instance?
     let session: Session?

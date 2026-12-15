@@ -83,6 +83,10 @@ public final class AskConversationModel {
     /// The optional tool session instead of the fixed pipeline (question, statement, result).
     /// Off: it is not what the app does, and is kept for a runtime that proves it useful.
     public var usesToolSession = false
+    /// Whether an answer may have a map: the model is given the `map` tool, and `{{result:r3|map}}` is a map.
+    /// The program that shows the conversation says no while its window does not draw one: its answers would
+    /// have a result nobody can see. (The "Map" switch of a result, `showMap`, is that program's to offer.)
+    public var drawsMaps = true
     /// How many earlier turns go into a prompt, at most.
     public var historyLimit = 40
     /// The most statements the model may run for one question before it must answer.
@@ -335,6 +339,7 @@ public final class AskConversationModel {
         let tools = AskTools(instance: instance, session: session, syntax: syntax, policy: AskPolicy.policy(from: basePolicy), knowledge: knowledge,
                              subjects: subjects, firstResult: nextResult)
         tools.homeDirectory = homeInEffect
+        tools.drawsMaps = drawsMaps
         tools.viewFiles = viewFiles
         tools.onViewsMade = { [weak self] in Task { @MainActor in self?.onCatalogMayHaveChanged?() } }
         self.tools = tools
@@ -1052,7 +1057,7 @@ public final class AskConversationModel {
                 }
                 // {{result:r3|map}} of a result that `map` did not draw: from its columns, when they say where the rows are; else it is its table.
                 if block.style == .map, block.map == nil {
-                    let planned = tools.drawsMaps ? try? await AskMaps.plan(for: slot.base) : nil
+                    let planned = self.drawsMaps ? try? await AskMaps.plan(for: slot.base) : nil
                     let drawable = planned != nil ? (try? await AskMaps.scene(of: slot.base, map: planned!, isCut: !block.isComplete)) != nil : false
                     self.updateBlock(block.id, in: id) { block in
                         if let planned, drawable { block.map = planned } else { block.style = .table }
