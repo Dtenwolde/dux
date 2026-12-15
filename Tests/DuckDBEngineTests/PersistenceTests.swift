@@ -76,7 +76,7 @@ extension Scratch {
         let twice = try await instance.persistedResults()
         twice[0].handle.dispose()
         var left = 1
-        for _ in 0..<100 where left != 0 {
+        for _ in 0..<Int(TestTiming.patience * 50) where left != 0 {
             try await Task.sleep(nanoseconds: 20_000_000)
             left = try await instance.persistedResults().count
         }

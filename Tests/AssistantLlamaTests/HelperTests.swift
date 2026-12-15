@@ -186,7 +186,7 @@ import Testing
         #expect(await waitUntil { rig.requests.count == 1 })
         began.change { $0 = Date() }
         task.cancel()
-        #expect(await waitUntil(3) { rig.notes.contains { $0["disconnected"] as? Bool == true } })
+        #expect(await waitUntil { rig.notes.contains { $0["disconnected"] as? Bool == true } })
         #expect(Date().timeIntervalSince(began.value ?? Date()) < 2)
         let events = await task.value
         #expect(!events.contains { if case .statement = $0 { return true } else { return false } })
@@ -236,8 +236,8 @@ import Testing
         let took = Date().timeIntervalSince(began)
         // (Nothing is waited for: two signals and a pipe closed. Half a second is for a machine that is busy; the wait it replaces was a second, two while the app runs.)
         #expect(took < 0.5, "leaving took \(took) s")
-        #expect(await waitUntil(3) { !isAlive(pid) || Self.isZombie(pid) }, "the helper is still there")
-        #expect(await waitUntil(3) { watchers().isEmpty }, "the watcher is still there: \(watchers())")
+        #expect(await waitUntil { !isAlive(pid) || Self.isZombie(pid) }, "the helper is still there")
+        #expect(await waitUntil { watchers().isEmpty }, "the watcher is still there: \(watchers())")
         // (Its number is not handed out again while this process has not taken note of its end, which stopping does.)
         await rig.close()
     }
@@ -253,11 +253,11 @@ import Testing
         let watchers = { Self.children(of: getpid()).filter { $0.command.contains("kill \"$0\"") && $0.command.hasSuffix(" \(pid)") } }
         let stopping = Task.detached { await rig.helper.stop() }
         // (The stop has taken the watcher and is in its wait.)
-        #expect(await waitUntil(1.5) { watchers().isEmpty })
+        #expect(await waitUntil { watchers().isEmpty })
         #expect(isAlive(pid) && !Self.isZombie(pid))
         let began = Date()
         rig.helper.endForExit()
-        #expect(await waitUntil(1) { !isAlive(pid) || Self.isZombie(pid) }, "the helper is still there")
+        #expect(await waitUntil { !isAlive(pid) || Self.isZombie(pid) }, "the helper is still there")
         // (Before the helper was kept in reach of the exit, it lived until the stop's own two seconds were over.)
         #expect(Date().timeIntervalSince(began) < 1)
         await stopping.value

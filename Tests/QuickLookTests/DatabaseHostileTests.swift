@@ -221,7 +221,8 @@ import Testing
         let result = files.read(file, limits: limits)
         let took = Date().timeIntervalSince(started)
         #expect(result == .failure(.timedOut(seconds: 0.1)), "\(result)")
-        #expect(took < min(0.4, needed / 2), "ended after \(took) s; the whole schema takes \(needed) s")
+        // (Measured against the whole reading on this machine at this moment, not against a fixed 0.4 s.)
+        #expect(took < needed / 2, "ended after \(took) s; the whole schema takes \(needed) s")
     }
 
     /// A schema made to take memory: SQLite keeps all of a file's schema in memory and has no limit for it, so the

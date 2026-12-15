@@ -483,8 +483,10 @@ func substring(_ text: String, _ range: UTF16Range?) -> String? {
         #expect(try await scalar(session, "SELECT count(*) FROM '\(folder.path)/*.csv'") == "1")
         for statement in ["SELECT * FROM read_csv('\(pipe)')", "CREATE TABLE fed AS FROM '\(pipe)'"] {
             async let running = session.run(statement, onProgress: nil)
-            try await Task.sleep(nanoseconds: 500_000_000)
+            // (Until the session has taken the statement up, not after a fixed half second.)
+            for _ in 0..<Int(TestTiming.patience * 100) where !session.isBusy { try await Task.sleep(nanoseconds: 10_000_000) }
             #expect(session.isBusy, "\(statement)")
+            try await Task.sleep(nanoseconds: 500_000_000)
             let asked = Date()
             session.interrupt()
             let rescue = Task { try await Task.sleep(nanoseconds: 8_000_000_000); while !Task.isCancelled { poke(); try await Task.sleep(nanoseconds: 50_000_000) } }
@@ -569,7 +571,7 @@ func substring(_ text: String, _ range: UTF16Range?) -> String? {
         let slow = "SELECT max(md5(i::VARCHAR)) FROM range(2000000000) t(i)"
         async let running = session.run(slow, onProgress: { seen.add($0) })
         var waited = 0.0
-        while seen.all.count < 3, waited < 20 {
+        while seen.all.count < 3, waited < TestTiming.patience {
             try await Task.sleep(nanoseconds: 50_000_000)
             waited += 0.05
         }
@@ -619,7 +621,7 @@ func substring(_ text: String, _ range: UTF16Range?) -> String? {
         /// happens behind the scenes, so the wanted number is waited for.
         func stored(_ wanted: Int) async throws -> Int {
             var count = -1
-            for _ in 0..<100 where count != wanted {
+            for _ in 0..<Int(TestTiming.patience * 50) where count != wanted {
                 if count != -1 { try await Task.sleep(nanoseconds: 20_000_000) }
                 count = try await storeTables(instance)
             }
@@ -747,7 +749,7 @@ func substring(_ text: String, _ range: UTF16Range?) -> String? {
         let begun = Begun()
         async let running = session.run("SELECT max(md5(i::VARCHAR)) FROM range(2000000000) r(i)", onProgress: { _ in begun.add() })
         var waited = 0.0
-        while begun.count < 2, waited < 30 {
+        while begun.count < 2, waited < TestTiming.patience {
             try await Task.sleep(nanoseconds: 50_000_000)
             waited += 0.05
         }
