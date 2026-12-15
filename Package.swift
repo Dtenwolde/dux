@@ -2,7 +2,7 @@
 import PackageDescription
 import Foundation
 
-// DUX.app: a small AppKit app whose windows are terminals (SwiftTerm) running the DuckDB
+// dux.app: a small AppKit app whose windows are terminals (SwiftTerm) running the DuckDB
 // command line client, plus the updater (Sparkle). The client itself is not built here;
 // scripts/fetch-duckdb.sh downloads the official binary and scripts/build-app.sh puts it into
 // the bundle. The same script fetches the engine the app links for its own (non-terminal)
@@ -60,7 +60,7 @@ if !engineMissing.isEmpty {
     // (Shown when SwiftPM evaluates this file, which it does not do on every build. What always
     // shows is where the build stops: "'run-scripts-fetch-duckdb-first.h' file not found", the
     // first include of Sources/CDuckDB/include/shim.h.)
-    FileHandle.standardError.write(Data("DUX.app: the DuckDB engine is missing (\(engineMissing.joined(separator: ", ")) not in build/engine). Run \(engineScript) first.\n".utf8))
+    FileHandle.standardError.write(Data("dux.app: the DuckDB engine is missing (\(engineMissing.joined(separator: ", ")) not in build/engine). Run \(engineScript) first.\n".utf8))
 }
 let engineInclude = ["-I", engineDir + "/include"]
 #if os(macOS)
@@ -73,7 +73,7 @@ let engineInclude = ["-I", engineDir + "/include"]
 // build/engine/lib (the rpath below, which scripts/build-app.sh takes out of what goes into
 // the bundle).
 if engineMissing.isEmpty, !FileManager.default.fileExists(atPath: engineDir + "/lib/libduckdb-app.dylib") {
-    FileHandle.standardError.write(Data("DUX.app: build/engine/lib/libduckdb-app.dylib is missing. Run scripts/build-duckdb-dylib.sh first.\n".utf8))
+    FileHandle.standardError.write(Data("dux.app: build/engine/lib/libduckdb-app.dylib is missing. Run scripts/build-duckdb-dylib.sh first.\n".utf8))
 }
 let engineLink: [LinkerSetting] = [
     .unsafeFlags(["-L" + engineDir + "/lib", "-Xlinker", "-rpath", "-Xlinker", engineDir + "/lib"]),
@@ -298,7 +298,7 @@ let appTargets: [Target] = [
                 path: "Tests/LauncherCoreTests", swiftSettings: testSettings),
 ]
 #elseif os(Windows)
-// DUX for Windows: the window is a WinUI 3 program (Windows/DUX, C#), and everything behind it is this package,
+// dux for Windows: the window is a WinUI 3 program (Windows/DUX, C#), and everything behind it is this package,
 // as a library with a C interface (DuxCore.dll): the engine, the same models as the Mac app's (Workbench), the
 // assistant, the charts (drawn with GDI+), the terminal (the system's pseudo-console). No web view.
 // One package of the Mac app's is used here as well, at the same version: the terminal emulation (without its views).

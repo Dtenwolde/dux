@@ -200,7 +200,7 @@ internal sealed class AskPane : UserControl
         var ready = ask.Flag("ready");
         input.IsEnabled = ready;
         send.IsEnabled = ready;
-        ToolTipService.SetToolTip(send, running ? "Send when DUX is ready (Enter)" : "Ask (Enter)");
+        ToolTipService.SetToolTip(send, running ? "Send when dux is ready (Enter)" : "Ask (Enter)");
         ring.IsActive = running;
         progress.Text = ask.Text("progress");
         progressRow.Visibility = running ? Visibility.Visible : Visibility.Collapsed;

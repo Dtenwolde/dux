@@ -190,7 +190,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
 
     @Test func theMenuForWindowsHasTheMacsMenusInTheirOrder() throws {
         let menus = AppCommands.menu([])
-        #expect(menus.map { $0["title"] as? String } == ["DUX", "File", "Edit", "Query", "View", "DuckDB", "Help"])
+        #expect(menus.map { $0["title"] as? String } == ["dux", "File", "Edit", "Query", "View", "DuckDB", "Help"])
         let file = try #require(menus[1]["items"] as? [[String: Any]])
         #expect(file.map { $0["title"] as? String } == ["New Window", "New Tab", "New Terminal Window", "Open…", "Open Recent", "New Database File…", "Save Database As…", "Save Database…", "Attach Database…",
                                                           "Reopen Closed Query Tab", "Reopen Closed Window", "Reopen Windows from Last Session", "Close Tab", "Close Window"])
@@ -368,7 +368,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         let about = AboutOutline.windows(version: "1.2.3", build: nil, duckdb: "v2.0.1", features: [], licenses: root.appendingPathComponent("no-such-folder"))
         #expect(about["name"] as? String == AppIdentity.name && (about["version"] as? String)?.contains("1.2.3") == true)
         #expect((about["credits"] as? String)?.contains("With DuckDB 2.0.1 inside.") == true && (about["credits"] as? String)?.contains("Sparkle") == false)
-        #expect((about["line"] as? String)?.contains("DUX") == true && (about["line"] as? String)?.contains(".app") == false)
+        #expect((about["line"] as? String)?.contains("dux") == true && (about["line"] as? String)?.contains(".app") == false)
         // Every part that others made is named; a licence that is not beside the program is not offered.
         let parts = about["parts"] as? [[String: Any]] ?? []
         #expect(parts.map { $0["name"] as? String } == ["DuckDB", "llama.cpp", "SwiftTerm", "Vega", "Vega-Lite", "D3", "DuckDB documentation", "Palmer penguins", "Natural Earth"])
