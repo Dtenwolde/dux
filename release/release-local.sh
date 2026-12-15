@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and releases DUX.app on this Mac, into dist/. Nothing is uploaded or published:
+# Builds and releases dux.app on this Mac, into dist/. Nothing is uploaded or published:
 # the files in dist/ are what a release consists of, and putting them online is a separate,
 # manual step (docs/DEVELOPING.md, "Releasing").
 #
@@ -33,10 +33,10 @@
 #     RELEASE_NOTARY_ENV). The file is read as data, not executed. Values are never printed.
 #
 # Output, in dist/ (gitignored):
-#   DUX-<version>.dmg             (<version>: the app's, 0.1.0) signed, notarized, stapled disk image: what people download
-#   DUX.dmg                       the same disk image, byte for byte, under a name that does not change: what
-#                                 .../releases/latest/download/DUX.dmg serves (the README's download button)
-#   DUX-<version>-macos.zip       the app, signed, notarized, stapled: what Sparkle downloads
+#   dux-<version>.dmg             (<version>: the app's, 0.1.0) signed, notarized, stapled disk image: what people download
+#   dux.dmg                       the same disk image, byte for byte, under a name that does not change: what
+#                                 .../releases/latest/download/dux.dmg serves (the README's download button)
+#   dux-<version>-macos.zip       the app, signed, notarized, stapled: what Sparkle downloads
 #   appcast-macos.xml             the feed (named as the last part of PUBLIC_FEED_URL), with the
 #                                 archive's EdDSA signature
 #   manifest-macos.json           the archive's facts and which DuckDB is inside, from where
@@ -179,7 +179,7 @@ fi
 
 # ---- 4. build, stamp, check
 step "building the app"
-APP="$ROOT/build/DUX.app"
+APP="$ROOT/build/dux.app"
 # (The build has no use for a key: what the environment holds of them stays out of it.)
 env -u SPARKLE_ED_PRIVATE_KEY -u NOTARY_KEY_PATH -u NOTARY_KEY_ID -u NOTARY_ISSUER_ID \
     -u NOTARY_APPLE_ID -u NOTARY_APPLE_PASSWORD -u NOTARY_APPLE_TEAM_ID \
@@ -193,10 +193,10 @@ release/preflight.sh "$APP" "$VERSION" "$APP_BUILD" "$DUCKDB_INSIDE"
 if [ "$DRY_RUN" = "0" ]; then release/check-bundle-parts.sh "$APP"; fi
 
 DIST="$ROOT/dist"
-ZIP="$DIST/DUX-$VERSION-macos.zip"
-DMG="$DIST/DUX-$VERSION.dmg"
+ZIP="$DIST/dux-$VERSION-macos.zip"
+DMG="$DIST/dux-$VERSION.dmg"
 # The same image under the name that is the same in every release. Not in the feed: Sparkle downloads the zip.
-DMG_FIXED="$DIST/DUX.dmg"
+DMG_FIXED="$DIST/dux.dmg"
 # And under the fixed name of the time the app was called DuckDB: the old stable link must keep serving the newest image.
 MANIFEST="$DIST/manifest-macos.json"
 FEED="$DIST/$FEED_NAME"
@@ -205,7 +205,7 @@ NOTES="$DIST/.notes.txt"
 export NOTARY_LOG="$DIST/.notary.log"
 mkdir -p "$DIST"
 # Earlier output of this script goes; anything else in dist/ (the local update test) stays.
-rm -f "$DIST"/DUX-*.dmg "$DIST"/DuckDB-*.dmg "$DMG_FIXED" "$DIST"/DuckDB.dmg "$DIST"/DUX-*-macos.zip "$DIST"/DuckDB-*-macos.zip "$DIST"/appcast*.xml "$MANIFEST" "$SUMMARY" "$NOTES" "$NOTARY_LOG"
+rm -f "$DIST"/dux-*.dmg "$DIST"/DuckDB-*.dmg "$DMG_FIXED" "$DIST"/DuckDB.dmg "$DIST"/dux-*-macos.zip "$DIST"/DuckDB-*-macos.zip "$DIST"/appcast*.xml "$MANIFEST" "$SUMMARY" "$NOTES" "$NOTARY_LOG"
 TAG="$("$VENV/bin/python" -I -c 'import sys; print(sys.argv[1].replace("{version}", sys.argv[2]).replace("{build}", sys.argv[3]))' "$TAG_TEMPLATE" "$VERSION" "$APP_BUILD")"
 
 # ---- 5. Developer ID signature, notarization, stapling, the update archive
@@ -223,7 +223,7 @@ step "signing the update archive (EdDSA) and writing the manifest"
 if [ -f "release/notes/$VERSION.md" ]; then
   cp "release/notes/$VERSION.md" "$NOTES"
 else
-  printf 'DUX %s, with DuckDB %s inside.\n\nRelease notes of DuckDB: https://github.com/duckdb/duckdb/releases/tag/v%s\n' "$VERSION" "$DUCKDB_INSIDE" "$DUCKDB_INSIDE" > "$NOTES"
+  printf 'dux %s, with DuckDB %s inside.\n\nRelease notes of DuckDB: https://github.com/duckdb/duckdb/releases/tag/v%s\n' "$VERSION" "$DUCKDB_INSIDE" "$DUCKDB_INSIDE" > "$NOTES"
 fi
 EXPECTED_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY" release/make-manifest.sh "$APP" "$ZIP" "$MANIFEST" "$NOTES"
 rm -f "$NOTES"
@@ -291,10 +291,10 @@ rm -f "$NOTARY_LOG"
 if [ "$DRY_RUN" = "1" ]; then
   step "dry run complete: nothing was notarized. Do NOT distribute these files."
 else
-  step "DUX.app $VERSION (build $APP_BUILD, DuckDB $DUCKDB_INSIDE inside) is ready in dist/. Nothing was uploaded."
+  step "dux.app $VERSION (build $APP_BUILD, DuckDB $DUCKDB_INSIDE inside) is ready in dist/. Nothing was uploaded."
 fi
 echo "disk image:      $DMG"
-echo "  the same as:   $DMG_FIXED   (for .../releases/latest/download/DUX.dmg)"
+echo "  the same as:   $DMG_FIXED   (for .../releases/latest/download/dux.dmg)"
 echo "update archive:  $ZIP"
 echo "feed:            $FEED   (to be served at $PUBLIC_FEED_URL)"
 echo "manifest:        $MANIFEST"

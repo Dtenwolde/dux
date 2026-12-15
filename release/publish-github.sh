@@ -60,7 +60,7 @@ if commit and s.get("commit") != commit: stop("the files were built from %s, the
 version = s.get("version", "")
 if tag != "v" + version: stop("version %s does not belong to tag %s" % (version, tag))
 feed = s.get("feedUrl", "").rsplit("/", 1)[-1]
-wanted = ["DUX-%s-macos.zip" % version, "DUX-%s.dmg" % version, "DUX.dmg", feed]
+wanted = ["dux-%s-macos.zip" % version, "dux-%s.dmg" % version, "dux.dmg", feed]
 have = {f["name"]: f for f in s.get("files", [])}
 for kind in ("app", "dmg"):
     if (s.get("notarization", {}).get(kind) or {}).get("status") != "Accepted":
@@ -99,7 +99,7 @@ STATE="$(release_state)"
 if [ -z "$STATE" ]; then
   # --verify-tag: never make the tag here; a release belongs to a tag that was pushed.
   if gh release create "$RELEASE_TAG" --repo "$GH_REPO" --verify-tag --latest=false \
-       --title "DUX $VERSION" --notes-file "$NOTES"; then
+       --title "dux $VERSION" --notes-file "$NOTES"; then
     echo "made the release"
   else
     echo "making the release failed; looking whether it is there now (made by another job)"
