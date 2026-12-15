@@ -210,3 +210,32 @@ import DuckDBEngineMock
         await instance.close()
     }
 }
+
+@Suite struct AnInstanceLetGoOfWhileTheEngineLooksAtIt {
+    /// The engine looks through its open instances with its lock held (which of them has a file). An instance that
+    /// its owner lets go of in that moment is taken down by whoever looked, and an instance that goes takes the
+    /// same lock: it has to go after the lock is free again, or the thread waits for itself for ever.
+    @Test(.timeLimit(.minutes(1))) func itGoesWhenTheLookIsOverAndNothingWaitsForItself() async throws {
+        let scratch = try Scratch()
+        final class Owner: @unchecked Sendable { var instance: Instance?; var looks = 0 }
+        let owner = Owner()
+        let file = scratch.directory.appendingPathComponent("open.duckdb")
+        owner.instance = try await scratch.engine.open(.file(file), options: scratch.options())
+        weak var gone: AnyObject? = owner.instance as AnyObject?
+        // (Another file that is there: the engine then asks every open instance whether it has that file under another name.)
+        let other = scratch.directory.appendingPathComponent("other.duckdb")
+        try Data("not a database".utf8).write(to: other)
+        scratch.engine.whileLooking = {
+            owner.looks += 1
+            owner.instance = nil
+        }
+        #expect(scratch.engine.openInstance(at: other) == nil)
+        scratch.engine.whileLooking = nil
+        #expect(owner.looks == 1)
+        #expect(gone == nil)
+        // The engine is as it was: the file can be opened again.
+        let again = try await scratch.engine.open(.file(file), options: scratch.options())
+        #expect(scratch.engine.openInstance(at: file) != nil)
+        await again.close()
+    }
+}
