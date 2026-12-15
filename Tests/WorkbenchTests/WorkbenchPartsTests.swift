@@ -252,7 +252,7 @@ import DuckDBEngineMock
             #expect(CellText.oneLine(huge).count == 301)
             #expect(CellText.length(huge, upTo: 80) == 80)
         }
-        #expect(Date().timeIntervalSince(began) < 1, "a thousand cells of 64 MB took \(Date().timeIntervalSince(began)) s")
+        #expect(Date().timeIntervalSince(began) < TestTiming.bound(1), "a thousand cells of 64 MB took \(Date().timeIntervalSince(began)) s")
         // One endless character (a letter with a million accents) is cut inside it, not walked.
         let accents = "e" + String(repeating: "\u{301}", count: 1_000_000)
         #expect(CellText.oneLine(accents).unicodeScalars.count <= 300 * 8 + 1)
@@ -528,7 +528,7 @@ import DuckDBEngineMock
         #expect(schema.children[4_999].children.count == 20)
         #expect(CatalogTree.roots(of: snapshot, filter: "table_4999").first?.children.map(\.name) == ["table_4999"])
         // 100,000 columns were never made into nodes: far below a second even on a busy machine.
-        #expect(Date().timeIntervalSince(began) < 5)
+        #expect(Date().timeIntervalSince(began) < TestTiming.bound(5))
     }
 
     @Test func extensionsAreListedInstalledLoadedUpdatedAndFiltered() async throws {
@@ -1436,7 +1436,7 @@ import DuckDBEngineMock
         for statement in [statements[0], statements[2_999], statements[5_999]] {
             for _ in 0..<2_000 { _ = QueryTabModel.titleComment(before: statement, in: tab.text as NSString) }
         }
-        #expect(Date().timeIntervalSince(began) < 5)
+        #expect(Date().timeIntervalSince(began) < TestTiming.bound(5))
         #expect(QueryTabModel.titleComment(before: statements[5_999], in: tab.text) == "-- title: Step 5999\n")
         #expect(QueryTabModel.titleComment(before: statements[0], in: tab.text) == "-- title: Step 0\n")
         await model.close()

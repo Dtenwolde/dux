@@ -238,7 +238,7 @@ private func ask(_ question: String = "How many ducks?", history: [ConversationT
         let task = Task { await rig.events(ask(), tools: tools) }
         #expect(await waitUntil { rig.requests.count == 1 })
         task.cancel()
-        #expect(await waitUntil(3) { rig.notes.contains { $0["disconnected"] as? Bool == true } })
+        #expect(await waitUntil { rig.notes.contains { $0["disconnected"] as? Bool == true } })
         let events = await task.value
         #expect(events.compactMap(\.said).isEmpty && tools.calls.isEmpty)
         await rig.close()
