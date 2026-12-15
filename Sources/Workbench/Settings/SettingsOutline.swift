@@ -162,6 +162,9 @@ public struct SettingsOutline {
                 Row(key: WorkbenchSettings.Key.defaultMode, label: "New windows:", title: "Open new windows in",
                     control: .choice(WindowMode.allCases.map { Choice(title: $0.title, value: $0.rawValue) }), value: workbench.defaultMode.rawValue),
                 Row(key: AppSettings.Key.confirmClose, label: "Closing:", title: "Confirm before closing a running session", control: .toggle, value: Self.flag(app.confirmClose)),
+                Row(key: AppSettings.Key.showsLoad, label: "Status line:", title: "Show the load of dux", control: .toggle, value: Self.flag(app.showsLoad),
+                    tip: "Three thin bars at the end of the status line: processor, memory, and disk and network transfer of dux itself.",
+                    availability: .macOnly("The load bars in the status line are not built on Windows yet.")),
                 Row(key: Self.updatesKey, label: "Updates:", title: "Check for updates automatically", control: .place, value: "", availability: .windowsWith(.updates)),
             ]
         case .ask:
@@ -264,6 +267,7 @@ public struct SettingsOutline {
         case AppSettings.Key.appearance: app.appearance = AppSettings.Appearance(stored: value)
         case AppSettings.Key.fontSize: app.fontSize = Double(value) ?? AppSettings.defaultFontSize
         case AppSettings.Key.confirmClose: app.confirmClose = on
+        case AppSettings.Key.showsLoad: app.showsLoad = on
         case WorkbenchSettings.Key.restoreWindows: workbench.restoreWindows = on
         case WorkbenchSettings.Key.defaultMode: workbench.defaultMode = WindowMode(rawValue: value) ?? .editor
         case AskSettings.Key.hidesQueryLog: ask.hidesQueryLog = on

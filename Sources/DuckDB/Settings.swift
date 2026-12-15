@@ -178,6 +178,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let fontSizeField = NSTextField(labelWithString: "")
     private let fontSizeStepper = NSStepper()
     private let confirmClose = NSButton(checkboxWithTitle: "Confirm before closing a running session", target: nil, action: nil)
+    private let showsLoad = NSButton(checkboxWithTitle: "Show the load of dux", target: nil, action: nil)
     private let automaticChecks = NSButton(checkboxWithTitle: "Check for updates automatically", target: nil, action: nil)
     private let checkNowButton = NSButton(title: "Check Now", target: nil, action: nil)
     private let pathStatus = NSTextField(wrappingLabelWithString: "Looking…")
@@ -349,6 +350,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         confirmClose.target = self
         confirmClose.action = #selector(confirmCloseToggled(_:))
         SettingsRow.mark(confirmClose, AppSettings.Key.confirmClose)
+        showsLoad.target = self
+        showsLoad.action = #selector(showsLoadToggled(_:))
+        showsLoad.toolTip = "Three thin bars at the end of the status line: processor, memory, and disk and network transfer of dux itself. Click them for the numbers."
+        SettingsRow.mark(showsLoad, AppSettings.Key.showsLoad)
         automaticChecks.target = self
         automaticChecks.action = #selector(automaticChecksToggled(_:))
         SettingsRow.mark(automaticChecks, "SUEnableAutomaticChecks")
@@ -374,6 +379,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         return [SettingsRow("Appearance:", appearance), SettingsRow("Font:", fontFamily, startsGroup: false), SettingsRow("Text size:", size, startsGroup: false)]
             + workbenchRows.rows(for: .general)
             + [SettingsRow("Closing:", confirmClose),
+               SettingsRow("Status line:", showsLoad),
                SettingsRow("Updates:", updates), SettingsRow(versions),
                SettingsRow("Command line:", pathStatus), SettingsRow(pathButton), SettingsRow(pathNote)]
     }
@@ -479,6 +485,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         fontSizeStepper.doubleValue = settings.fontSize
         fontSizeField.stringValue = "\(Int(settings.fontSize)) pt"
         confirmClose.state = settings.confirmClose ? .on : .off
+        showsLoad.state = settings.showsLoad ? .on : .off
         if let updater = updater() {
             automaticChecks.isEnabled = true
             automaticChecks.state = updater.automaticallyChecksForUpdates ? .on : .off
@@ -513,6 +520,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     @objc private func confirmCloseToggled(_ sender: Any?) {
         settings.confirmClose = confirmClose.state == .on
+    }
+
+    @objc private func showsLoadToggled(_ sender: Any?) {
+        settings.showsLoad = showsLoad.state == .on
     }
 
     /// Sparkle's own setting (SUEnableAutomaticChecks in the preferences), not one of the app's.
