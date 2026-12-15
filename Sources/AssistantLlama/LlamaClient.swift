@@ -83,6 +83,8 @@ public struct LlamaChat: Sendable, Equatable {
             "stream": true,
             "stream_options": ["include_usage": true],
             "cache_prompt": true,
+            // (How far the helper is with reading the prompt, before the first word: on a processor a long one takes a while.)
+            "return_progress": true,
             // Thinking off, where the model's template has the switch (measured that way).
             "chat_template_kwargs": ["enable_thinking": false, "reasoning_effort": "low"],
         ]
@@ -128,7 +130,27 @@ public enum LlamaPiece: Sendable, Equatable {
     /// A piece of a tool call: `index` says which call of the answer; the id and the name
     /// come once, the arguments' JSON text in pieces.
     case toolCall(index: Int, id: String?, name: String?, arguments: String)
+    /// Before the first word: the helper is reading the prompt. So many of its tokens are read, of so many that
+    /// it has to read (what it still had from the request before is in neither), in so many seconds.
+    case reading(done: Int, of: Int, seconds: Double)
     case done(LlamaUsage)
+}
+
+/// What Ask says while the model reads a long prompt: "Reading the question · 45 %". Nothing in the first two
+/// seconds (a prompt the helper mostly has already is read by then), and nothing when there is nothing to read.
+public enum LlamaReading {
+    public static func words(done: Int, of total: Int, seconds: Double) -> String? {
+        guard total > 0, seconds >= 2 else { return nil }
+        return "Reading the question · \(min(100, max(0, done * 100 / total))) %"
+    }
+}
+
+/// Something that happened, or did not, said from another thread.
+final class LlamaFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    func set() { lock.withLock { value = true } }
+    var isSet: Bool { lock.withLock { value } }
 }
 
 public enum LlamaClientError: Error, Sendable, Equatable {
@@ -217,6 +239,11 @@ public enum LlamaClient {
                         if let counts = event["usage"] as? [String: Any] {
                             usage.promptTokens = (counts["prompt_tokens"] as? NSNumber)?.intValue ?? usage.promptTokens
                             usage.answerTokens = (counts["completion_tokens"] as? NSNumber)?.intValue ?? usage.answerTokens
+                        }
+                        if let progress = event["prompt_progress"] as? [String: Any] {
+                            let total = (progress["total"] as? NSNumber)?.intValue ?? 0, cached = (progress["cache"] as? NSNumber)?.intValue ?? 0
+                            let processed = (progress["processed"] as? NSNumber)?.intValue ?? 0
+                            continuation.yield(.reading(done: max(0, processed - cached), of: max(0, total - cached), seconds: ((progress["time_ms"] as? NSNumber)?.doubleValue ?? 0) / 1000))
                         }
                         for choice in event["choices"] as? [[String: Any]] ?? [] {
                             if let reason = choice["finish_reason"] as? String { usage.finishReason = reason }
