@@ -87,18 +87,7 @@ internal sealed class WindowIcon
         if (picture == (variant, pixels)) return;
         try
         {
-            var file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", IconChoice.FileName(variant)));
-            if (IconChoice.Picture(file, pixels) is not { } found) throw new InvalidDataException();
-            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-            using (var writer = new Windows.Storage.Streams.DataWriter(stream))
-            {
-                writer.WriteBytes(file.AsSpan(found.Offset, found.Length).ToArray());
-                writer.StoreAsync().AsTask().GetAwaiter().GetResult();
-                writer.DetachStream();
-            }
-            stream.Seek(0);
-            var image = new BitmapImage();
-            image.SetSource(stream);
+            var image = PictureOf(variant, pixels) ?? throw new InvalidDataException();
             title.Source = image;
             title.Visibility = Visibility.Visible;
             picture = (variant, pixels);
@@ -110,6 +99,28 @@ internal sealed class WindowIcon
             picture = null;
         }
     }
+
+    /// <summary>The icon file's own picture of a size (or the next larger one it has), for a place in a window that
+    /// shows the icon; null when the file has none.</summary>
+    public static BitmapImage? PictureOf(IconVariant variant, int pixels)
+    {
+        var file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", IconChoice.FileName(variant)));
+        if (IconChoice.Picture(file, pixels) is not { } found) return null;
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        using (var writer = new Windows.Storage.Streams.DataWriter(stream))
+        {
+            writer.WriteBytes(file.AsSpan(found.Offset, found.Length).ToArray());
+            writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+            writer.DetachStream();
+        }
+        stream.Seek(0);
+        var image = new BitmapImage();
+        image.SetSource(stream);
+        return image;
+    }
+
+    /// <summary>The icon for a surface of the window itself: by the window's appearance, as the title bar's.</summary>
+    public static IconVariant ForWindow(bool dark) => IconChoice.ForTitleBar(dark, HighContrast());
 
     /// <summary>"Windows mode": 1 light, 0 dark, null when the system has no such setting.</summary>
     private static int? WindowsModeIsLight()
