@@ -1,4 +1,4 @@
-// Makes the icon of DUX for Windows from DuckDB's official icon file, drawn as it is (not redrawn, not
+// Makes the icon of dux for Windows from DuckDB's official icon file, drawn as it is (not redrawn, not
 // recoloured, no effect on it): Windows/DUX/Assets/DUX.ico (16 to 256 pixels), DUX.png (64 pixels, for
 // the window's title bar) and Document.ico (a database file's icon in Explorer: a sheet with the icon on it). Run on a Mac, from the checkout:  swift scripts/make-windows-icon.swift
 // The icon is the yellow disc (ThirdParty/logo/DuckDB_icon-darkmode.svg; see the README beside it), on nothing.
@@ -20,7 +20,7 @@ func png(_ pixels: Int) -> Data {
     return bitmap.representation(using: .png, properties: [:])!
 }
 
-/// A database file as Explorer shows it when DUX opens it: a sheet of paper with its corner folded, as Windows
+/// A database file as Explorer shows it when dux opens it: a sheet of paper with its corner folded, as Windows
 /// draws documents, and the same icon on it, as it is.
 func document(_ pixels: Int) -> Data {
     let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4,

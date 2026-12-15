@@ -31,7 +31,7 @@ focused Setting.TerminalFontSize
 number Setting.TerminalFontSize 14
 key Up
 number Setting.TerminalFontSize 15
-# When DUX opens: the windows and tabs of last time, as it comes.
+# When dux opens: the windows and tabs of last time, as it comes.
 key Tab
 focused Setting.RestoreWindowsAtLaunch
 chosen Setting.RestoreWindowsAtLaunch ^Restore windows and tabs from last time$

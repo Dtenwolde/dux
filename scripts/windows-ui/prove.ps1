@@ -9,7 +9,7 @@
 #   -Shots   where the pictures go. Default: build\windows\shots
 #   -Ask     also asks a question (steps\5-ask.txt). It needs a model on this computer (the app's Ask mode offers
 #            the download) and takes minutes on a computer without a graphics card
-#   -Associations  also opens a database through what Windows has for it (steps\45-association.txt). It needs DUX
+#   -Associations  also opens a database through what Windows has for it (steps\45-association.txt). It needs dux
 #            installed from the installer, and -App naming the installed folder
 #   -Only    only these scenes, by the numbers their files begin with: -Only 7,9
 #   -Under   the folder in which the folder of data files is made (a window on a database file shows the file's

@@ -1,4 +1,4 @@
-// The session of an app whose windows are programs of their own (DUX for Windows): what the Mac app keeps in one
+// The session of an app whose windows are programs of their own (dux for Windows): what the Mac app keeps in one
 // file for all of its windows (SessionStore.swift) is kept here as one folder per window, each with a session
 // file of the same kind that holds that one window and its workspace. A window's program reads and writes its own
 // folder alone, so no two programs write one file; the session as the Mac knows it is all the folders together.
@@ -117,7 +117,7 @@ public struct WindowLaunch: Equatable, Sendable {
     ///     begin with `--` are not its business.
     ///   - entries: the windows that are kept, and which of them have a program now.
     ///   - front: the key of the window in front among those that have a program; `nil` when there is none.
-    ///   - restores: the setting "When DUX opens" says to bring the windows of last time back (and Shift is not held).
+    ///   - restores: the setting "When dux opens" says to bring the windows of last time back (and Shift is not held).
     public init(arguments: [String], entries: [WindowSessions.Entry], front: String?, restores: Bool, kind: (URL) -> OpenedItem = OpenedItem.kind(of:)) {
         var paths: [String] = []
         var asked: String?

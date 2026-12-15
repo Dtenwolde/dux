@@ -96,7 +96,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(later.rows(for: .general).last?.key == SettingsOutline.updatesKey && later.rows(for: .general).last?.control == .place)
         // Windows and tabs that are kept between launches bring what is set about them, in the Mac's places.
         let kept = SettingsOutline(store: MemoryDefaults(), platform: .windows([.session]))
-        #expect(kept.rows(for: .general).map(\.title) == ["Appearance", "Text size", "When DUX opens", "Open new windows in", "Confirm before closing a running session"])
+        #expect(kept.rows(for: .general).map(\.title) == ["Appearance", "Text size", "When dux opens", "Open new windows in", "Confirm before closing a running session"])
         #expect(kept.rows(for: .data).map(\.title) == ["Reattach databases from the last session", "Keep scratch databases on disk between launches", "Show the Column Explorer beside results",
                                                        "Keep previous results up to", "Install core extensions automatically when a query needs them"])
         #expect(kept.set(WorkbenchSettings.Key.restoreWindows, to: "false") && !kept.workbench.restoreWindows)
@@ -213,7 +213,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(later.map { $0["id"] as? String } == ["app.about", "app.updates", "app.settings"])
         // For the help: the paths with their keys.
         let help = AppCommands.windowsMenu([])
-        #expect(help.item("DUX > Settings…")?.keys == "Ctrl+," && help.item("Query > Run")?.keys == "Ctrl+Enter, F5" && help.item("View > Appearance > Dark") != nil)
+        #expect(help.item("dux > Settings…")?.keys == "Ctrl+," && help.item("Query > Run")?.keys == "Ctrl+Enter, F5" && help.item("View > Appearance > Dark") != nil)
         #expect(help.item("File > Save Database…")?.keys == "Ctrl+S" && AppCommands.macMenu.item("File > Save Database…")?.keys == "⌘S")
         #expect(help.item("File > Save Database As…")?.keys == "Ctrl+Shift+S" && help.item("File > Reopen Closed Window") != nil && help.item("Query > Keep Result")?.keys == "Ctrl+D")
     }

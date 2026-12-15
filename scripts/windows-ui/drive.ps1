@@ -291,7 +291,7 @@ public static class DriveDrag {
 '@
 [Drive]::SetProcessDPIAware() | Out-Null
 $process = Get-Process -Name DUX -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1
-if (-not $process) { Write-Output 'failed: DUX is not running'; exit 1 }
+if (-not $process) { Write-Output 'failed: dux is not running'; exit 1 }
 # (For `launch` and `shell`: the program, and what the scene's app has in its environment, which prove.ps1 names
 # in DUX_SCENE_ENVIRONMENT as NAME=VALUE with | between.)
 $program = $process.Path

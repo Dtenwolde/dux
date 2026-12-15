@@ -1,4 +1,4 @@
-// Files, windows and what is kept between launches, for the window of DUX for Windows. The rules are the shared
+// Files, windows and what is kept between launches, for the window of dux for Windows. The rules are the shared
 // code's: what a window is and which tabs it has (SessionStore, TabStore, DatabaseWindowModel), what a program
 // that was started becomes (WindowLaunch), the questions on closing (CloseDecision, CloseQuestion, FileWords),
 // what was opened recently (RecentList). Here is what Windows adds: every window is a program of its own, so each
