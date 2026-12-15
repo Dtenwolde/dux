@@ -452,6 +452,8 @@ public final class AskTools: ToolExecutor, @unchecked Sendable {
     public var adviceSeconds: TimeInterval = 2
     /// The most seconds the read of a table's first rows may take for the sample values of the schema (`schemaDigest`); a test sets it high.
     public var sampleSeconds: TimeInterval = 2
+    /// The sample values the conversation's earlier questions were told; `nil`: each digest reads its own.
+    public var sampleMemory: AskSampleMemory?
     /// The most rows and characters of a result that the model is shown.
     public var shownRows = 20, shownCharacters = 2_400
     /// A cell as the model reads it. A file's path is never cut (a model that sees half a

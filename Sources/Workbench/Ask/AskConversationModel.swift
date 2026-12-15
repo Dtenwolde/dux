@@ -331,11 +331,15 @@ public final class AskConversationModel {
         return makeTools(syntax: syntax)
     }
 
+    /// What the questions of this conversation were told as examples of the tables' values.
+    private let sampleMemory = AskSampleMemory()
+
     private func makeTools(syntax: SQLSyntax) -> AskTools {
         let tools = AskTools(instance: instance, session: session, syntax: syntax, policy: AskPolicy.policy(from: basePolicy), knowledge: knowledge,
                              subjects: subjects, firstResult: nextResult)
         tools.homeDirectory = homeInEffect
         tools.viewFiles = viewFiles
+        tools.sampleMemory = sampleMemory
         tools.onViewsMade = { [weak self] in Task { @MainActor in self?.onCatalogMayHaveChanged?() } }
         self.tools = tools
         return tools
@@ -575,6 +579,7 @@ public final class AskConversationModel {
         cancel()
         for turn in turns { release(turn) }
         turns = []
+        sampleMemory.forget()
         id = UUID()
         onChange?(.turns)
         onSave?()
