@@ -32,12 +32,13 @@ wait Sql.Explorer.Card.2.Low 10 ^2024-01-01$
 # A column with NULLs says their share.
 wait Sql.Explorer.Card.3.Nulls 5 ^25% NULL$
 wait Sql.Explorer.Card.3 5 25% NULL, 3,750 distinct values
-inside Sql.Explorer.Card.3
 shot explorer-light
 theme dark
 shot explorer-dark
 theme light
-# A click on a card selects its column in the grid, and the card is marked.
+# The cards further down are scrolled to. A click on a card selects its column in the grid, and the card is marked.
+wheel Sql.Explorer.Card.1 -6
+inside Sql.Explorer.Card.3
 clickat Sql.Explorer.Card.3
 wait Sql.Grid.State 10 selection=r1c4:r5000c4
 shot explorer-selected-light
@@ -67,7 +68,7 @@ key Ctrl+I
 wait Sql.Explorer.Card.0.Distinct 10 ^5K distinct$
 toggled Sql.ExplorerToggle on
 focused Sql.Editor
-wait Sql.Editor 5 t\(i\);$
+wait Sql.Editor 5 ^[^\t]*t\(i\);$
 # The menu has the command, under the name of what it does now.
 key F10
 wait Menu.View 5 ^View$
@@ -81,7 +82,7 @@ key Escape
 key Escape
 gone Menu.View
 # In a narrow window there is no room for it beside the result: it goes, and is back when the window is wide.
-size 700 800
+size 600 800
 gone Sql.Explorer.Card.0
 toggled Sql.ExplorerToggle on
 shot explorer-narrow
