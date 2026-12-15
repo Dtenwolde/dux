@@ -226,19 +226,39 @@ public struct LlamaRuntime {
     /// graphics cards finds out when it loads a model, so what it found the last time is expected again; before
     /// its first loading the sentence says both ways it can go.
     public static func expectation(home: String = NSHomeDirectory(), bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
-        #if os(Windows)
-        var graphics = GraphicsHelper.none
-        var remembered: LlamaAcceleration?
-        if let plain = helper(bundle: bundle, environment: environment), setting("GPU", environment)?.lowercased() != "off",
-           FileManager.default.isExecutableFile(atPath: plain.deletingLastPathComponent().appendingPathComponent(graphicsHelperName).path) {
-            graphics = graphicsHelper(beside: plain, environment: environment) == nil ? .cannotStart : .chosen
-            if graphics == .chosen { remembered = LlamaAcceleration.remembered(in: stateDirectory(home: home, environment: environment), helper: graphicsHelperName) }
-        }
-        #else
-        let graphics = GraphicsHelper.none
-        let remembered: LlamaAcceleration? = nil
-        #endif
+        let (graphics, remembered) = graphicsHelperState(home: home, bundle: bundle, environment: environment)
         return expectation(compute: compute(environment: environment), layers: gpuLayers(environment: environment), graphics: graphics, remembered: remembered)
+    }
+
+    /// The helper for graphics cards of this build on this computer, and what it said the last time it loaded a model.
+    private static func graphicsHelperState(home: String, bundle: Bundle, environment: [String: String]) -> (GraphicsHelper, LlamaAcceleration?) {
+        #if os(Windows)
+        guard let plain = helper(bundle: bundle, environment: environment), setting("GPU", environment)?.lowercased() != "off",
+              FileManager.default.isExecutableFile(atPath: plain.deletingLastPathComponent().appendingPathComponent(graphicsHelperName).path) else { return (.none, nil) }
+        guard graphicsHelper(beside: plain, environment: environment) != nil else { return (.cannotStart, nil) }
+        return (.chosen, LlamaAcceleration.remembered(in: stateDirectory(home: home, environment: environment), helper: graphicsHelperName))
+        #else
+        return (.none, nil)
+        #endif
+    }
+
+    /// What the models of this computer are computed on, for the advice about them (which one is recommended,
+    /// which will be slow). As `compute(environment:)` says it, except where the helper for graphics cards is
+    /// the one that will be started: there the answer is what that helper found the last time it loaded a
+    /// model, and before its first loading it is not known.
+    public static func compute(home: String, bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) -> ModelCompute {
+        let (graphics, remembered) = graphicsHelperState(home: home, bundle: bundle, environment: environment)
+        return compute(build: compute(environment: environment), layers: gpuLayers(environment: environment), graphics: graphics, remembered: remembered)
+    }
+
+    /// The same from its parts (as `expectation(compute:layers:graphics:remembered:)`).
+    public static func compute(build: ModelCompute, layers: Int = LlamaHelperConfiguration.allLayers, graphics: GraphicsHelper = .none, remembered: LlamaAcceleration? = nil) -> ModelCompute {
+        guard layers > 0 else { return .processor }
+        switch graphics {
+        case .none: return build
+        case .cannotStart: return .processor
+        case .chosen: return remembered?.compute ?? .undetermined
+        }
     }
 
     /// The helper for graphics cards that some builds have beside the plain one (`graphicsHelperName`).
@@ -259,8 +279,7 @@ public struct LlamaRuntime {
         case .none: return compute.expected
         case .cannotStart: return ModelCompute.processor.expected + ": no graphics card it can use was found"
         case .chosen:
-            if let remembered { return remembered.expected(counts: false) }
-            return "will run on a graphics card if one can be used, otherwise on the processor"
+            return remembered?.expected(counts: false) ?? ModelCompute.undetermined.expected
         }
     }
 
@@ -283,7 +302,7 @@ public struct LlamaRuntime {
         var files: [URL] = []
         if let path = setting("MODEL_PATH", environment) { files.append(URL(fileURLWithPath: path)) }
         return LlamaModelLibrary(directory: supportDirectory(home: home, environment: environment).appendingPathComponent("Models", isDirectory: true), readOnlyDirectories: folders, files: files,
-                                 compute: compute(environment: environment))
+                                 compute: compute(home: home, bundle: bundle, environment: environment))
     }
 
     /// Where the model computes on the processor (Windows, Linux without a graphics card) it is kept for half an
