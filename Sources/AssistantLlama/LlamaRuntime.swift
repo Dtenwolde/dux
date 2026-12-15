@@ -28,6 +28,9 @@
 // program: `extensions`, where the build puts DuckDB's httpfs and fts (on a Mac and on
 // Linux they are part of the program; DuckDB's library for Windows comes without them).
 import Assistant
+#if os(Windows)
+import WinSDK
+#endif
 import Foundation
 
 public struct LlamaRuntime {
@@ -88,6 +91,26 @@ public struct LlamaRuntime {
         if bundle.bundleURL.pathExtension == "app" { candidates.append(bundle.bundleURL.appendingPathComponent("Contents/Helpers/\(helperName)")) }
         else if let checkout { candidates.append(checkout.appendingPathComponent(builtHelper)) }
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+
+    /// The helper that also computes on a graphics card through Vulkan, when the app has one beside the plain
+    /// helper and this computer has Vulkan (its loader, `vulkan-1.dll`, comes with the graphics driver; the helper
+    /// cannot start without it). `DUCKDB_APP_GPU=off` keeps to the plain helper. Without a card it can use, that
+    /// helper computes on the processor as the plain one does.
+    public static let graphicsHelperName = "llama-server-vulkan.exe"
+    static func graphicsHelper(beside helper: URL, environment: [String: String]) -> URL? {
+        #if os(Windows)
+        if setting("GPU", environment)?.lowercased() == "off" { return nil }
+        let other = helper.deletingLastPathComponent().appendingPathComponent(graphicsHelperName)
+        guard FileManager.default.isExecutableFile(atPath: other.path) else { return nil }
+        // (0x800: LOAD_LIBRARY_SEARCH_SYSTEM32. Looked for where Windows keeps it, and nowhere else.)
+        let loader: HMODULE? = "vulkan-1.dll".withCString(encodedAs: UTF16.self) { LoadLibraryExW($0, nil, DWORD(0x800)) }
+        guard let loader else { return nil }
+        FreeLibrary(loader)
+        return other
+        #else
+        return nil
+        #endif
     }
 
     public static func cheatSheet(bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
@@ -186,14 +209,30 @@ public struct LlamaRuntime {
         return LlamaModelLibrary(directory: supportDirectory(home: home, environment: environment).appendingPathComponent("Models", isDirectory: true), readOnlyDirectories: folders, files: files)
     }
 
+    /// Where the model computes on the processor (Windows, Linux without a graphics card) it is kept for half an
+    /// hour after the last question when the memory has room: loading it again and reading the first prompt again
+    /// are minutes there. A Mac loads and reads in seconds, and gives the memory back after five minutes as before.
+    static var roomyIdleSeconds: Double? {
+        #if canImport(Darwin)
+        return nil
+        #else
+        return 1_800
+        #endif
+    }
+
     /// The runtime, when its helper is there; `nil` otherwise (a build without it).
     public static func make(home: String = NSHomeDirectory(), bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment,
                             idleSeconds: Double = 300) -> LlamaRuntime? {
         guard let executable = helper(bundle: bundle, environment: environment) else { return nil }
         let library = library(home: home, bundle: bundle, environment: environment)
-        let helper = LlamaHelper(configuration: LlamaHelperConfiguration(executable: executable, idleSeconds: idleSeconds,
-                                                                         stateDirectory: stateDirectory(home: home, environment: environment),
-                                                                         gpuLayers: gpuLayers(environment: environment)))
+        var configuration = LlamaHelperConfiguration(executable: executable, idleSeconds: idleSeconds,
+                                                     stateDirectory: stateDirectory(home: home, environment: environment),
+                                                     gpuLayers: gpuLayers(environment: environment), roomyIdleSeconds: roomyIdleSeconds)
+        if let other = graphicsHelper(beside: executable, environment: environment) {
+            configuration.plainExecutable = executable
+            configuration.executable = other
+        }
+        let helper = LlamaHelper(configuration: configuration)
         let assistant = LlamaAssistant(helper: helper, models: library, cheatSheet: cheatSheet(bundle: bundle, environment: environment))
         if let path = setting("LLAMA_TRACE", environment) { assistant.traceDirectory = URL(fileURLWithPath: path, isDirectory: true) }
         return LlamaRuntime(assistant: assistant, library: library)

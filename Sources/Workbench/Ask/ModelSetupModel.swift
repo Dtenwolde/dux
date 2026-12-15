@@ -51,6 +51,8 @@ public final class ModelSetupModel {
         public var isChosen: Bool
         /// While it downloads: the seconds it will still take at the pace of the last while; `nil`: not known yet.
         public var secondsLeft: Double?
+        /// Of the model in use, once it is loaded: where it computes ("runs on the processor (AVX2)").
+        public var runsOn: String?
         public var id: String { entry.id }
 
         /// "Downloaded from huggingface.co/…, then checked against its published checksum."
@@ -95,7 +97,7 @@ public final class ModelSetupModel {
                 return (paused ? "Paused at " : "") + "\(ByteText.size(received)) of \(ByteText.size(total))"
                     + (paused ? "" : " · " + (secondsLeft.map { DownloadPace.words(secondsLeft: $0) } ?? DownloadPace.estimating))
             case .verifying: return "Checking the download…"
-            case .ready: return isChosen ? "In use" : "Ready"
+            case .ready: return isChosen ? "In use" + (runsOn.map { ": " + $0 } ?? "") : "Ready"
             case .failed(let failure, let received): return failure.message + (received > 0 ? " \(ByteText.size(received)) are kept." : "")
             }
         }
@@ -189,8 +191,25 @@ public final class ModelSetupModel {
             // (Before the list is read the stored choice is left alone.)
             if isLoaded, chosen != settings.chosenModel { settings.chosenModel = chosen }
         }
-        for index in rows.indices { rows[index].isChosen = rows[index].id == chosen }
+        // (What was said of one model is not said of the next.)
+        if let running, running.model != chosen { self.running = nil }
+        for index in rows.indices {
+            rows[index].isChosen = rows[index].id == chosen
+            rows[index].runsOn = rows[index].isChosen ? running?.words : nil
+        }
     }
+
+    /// Where the model in use computes, in words, as its helper said when it had loaded it; `nil` when the
+    /// helper has stopped. Shown behind "In use".
+    public func runs(on words: String?) {
+        let chosen = rows.first { $0.isChosen }?.id
+        let next = words.flatMap { words in chosen.map { (model: $0, words: words) } }
+        guard next?.model != running?.model || next?.words != running?.words else { return }
+        running = next
+        for index in rows.indices { rows[index].runsOn = rows[index].isChosen ? next?.words : nil }
+        notify()
+    }
+    private var running: (model: String, words: String)?
 
     /// The model that answers: chosen and ready. `nil`: there is none, and the window is the SQL editor.
     public var activeModel: ModelEntry? { rows.first { $0.isChosen && $0.state.isReady }?.entry }

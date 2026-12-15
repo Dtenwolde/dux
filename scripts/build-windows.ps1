@@ -31,7 +31,7 @@
 #               A run of the program installs nothing
 #   llama       llama.cpp's llama-server.exe at the tag pinned in scripts/build-llama.sh, with
 #               the same switches off (no web UI, no HTTPS, no download of its own), for the
-#               processor only unless LLAMA_GPU says otherwise.
+#               processor only unless LLAMA_GPU says otherwise (vulkan: a second helper).
 #               Into build\llama\out\windows-<arm64|x86_64>
 #   build       `swift build -c release --product duckdb-ask`, then puts the program together
 #               in build\windows\duckdb-ask: duckdb-ask.exe, duckdb.dll, llama-server.exe,
@@ -84,8 +84,15 @@
 #   ARCH                arm64 or amd64. Default: what the installed Swift toolchain builds
 #                       for; without one, the machine's own.
 #   JOBS                parallel compile jobs. Default 4.
-#   LLAMA_GPU           off (default) | vulkan | cuda. vulkan needs the Vulkan SDK
-#                       (%VULKAN_SDK%), cuda the CUDA toolkit 12.x (nvcc).
+#   LLAMA_GPU           off (default) | vulkan | cuda.
+#                       vulkan (x64): a second helper beside the plain one, llama-server-vulkan.exe,
+#                       which the app starts where Windows has Vulkan (any current graphics driver
+#                       brings it) and which puts on the graphics card as many of the model's
+#                       layers as its memory holds. It is built with the Vulkan SDK: the one in
+#                       %VULKAN_SDK%, else the pinned one, which is downloaded and unpacked into
+#                       build\windows (no administrator, nothing installed; 1.7 GB). Nothing of the
+#                       SDK is in the app.
+#                       cuda: the one helper is built for CUDA, with the CUDA toolkit 12.x (nvcc).
 #   LLAMA_NATIVE        1 (x64 only): llama-server for this machine's own processor, with every
 #                       instruction it has. Such a helper stops at once on a processor that has
 #                       fewer: never for a build that is given to anybody else. Default: the
@@ -526,9 +533,40 @@ function Enter-VisualStudio([string]$VisualStudio, [string]$Arch) {
   }
 }
 
-# Ran on x64 (a little over three minutes with JOBS=8; the archive unpacks as it is), and for ARM64 on an x64 machine.
-# NOT RUN: LLAMA_GPU=vulkan and cuda. The switches are the Linux build's (scripts/build-linux.sh), which builds the
-# same tag.
+# The Vulkan SDK the helper for graphics cards is built with: its headers, the loader's import library
+# (vulkan-1.lib) and the shader compiler (glslc.exe), as llama.cpp's docs/build.md asks for. The version is the
+# one llama.cpp's own builds at this tag use. LunarG's installer, checked against the sum in
+# scripts\build-inputs.lock, unpacks into a folder without an administrator and without touching the system
+# (copy_only). For the build alone: the helper needs only vulkan-1.dll, which is Windows' and the driver's.
+$VulkanSdkVersion = '1.4.357.0'
+$VulkanSdkSha = '81f474711e9042f4cd22b31b2f7a8870db2e428b21586fb43dd80150be97310d'
+function VulkanSdkUrl { "https://sdk.lunarg.com/sdk/download/$VulkanSdkVersion/windows/vulkansdk-windows-X64-$VulkanSdkVersion.exe" }
+function SdkIsWhole([string]$Folder) {
+  -not (@('Bin\glslc.exe', 'Lib\vulkan-1.lib', 'Include\vulkan\vulkan.hpp') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Folder $_)) })
+}
+function Get-VulkanSdk {
+  if ($env:VULKAN_SDK) {
+    if (-not (SdkIsWhole $env:VULKAN_SDK)) { Fail "VULKAN_SDK is $($env:VULKAN_SDK), which has no Bin\glslc.exe, Lib\vulkan-1.lib and Include\vulkan\vulkan.hpp" }
+    return @{ folder = $env:VULKAN_SDK; what = "the Vulkan SDK in VULKAN_SDK ($($env:VULKAN_SDK))" }
+  }
+  $folder = Join-Path $W "vulkan-sdk\$VulkanSdkVersion"
+  if (-not (SdkIsWhole $folder)) {
+    $installer = Join-Path $Downloads "vulkansdk-windows-X64-$VulkanSdkVersion.exe"
+    Fetch (VulkanSdkUrl) $installer
+    Check $installer $VulkanSdkSha 'the Vulkan SDK'
+    if (Test-Path -LiteralPath $folder) { Remove-Item -Recurse -Force -LiteralPath $folder }
+    Say "build-windows: unpacking the Vulkan SDK $VulkanSdkVersion into $folder"
+    $unpack = Start-Process -FilePath $installer -ArgumentList @('--root', "`"$folder`"", '--accept-licenses', '--default-answer', '--confirm-command', 'install', 'copy_only=1') -Wait -PassThru -WindowStyle Hidden
+    if ($unpack.ExitCode -ne 0 -or -not (SdkIsWhole $folder)) { Fail "the Vulkan SDK's installer did not unpack it into $folder (status $($unpack.ExitCode))" }
+  }
+  @{ folder = $folder; what = "the Vulkan SDK $VulkanSdkVersion ($(VulkanSdkUrl), SHA-256 $VulkanSdkSha)" }
+}
+$LlamaGraphics = 'llama-server-vulkan.exe'
+
+# Ran on x64 (a little over three minutes with JOBS=8; the archive unpacks as it is), for ARM64 on an x64 machine,
+# and with LLAMA_GPU=vulkan on x64 (on a machine without a graphics card: the helper was built, started and
+# computed on the processor; that it computes on a card is for a machine that has one to show).
+# NOT RUN: LLAMA_GPU=cuda. Its switches are the Linux build's (scripts/build-linux.sh), which builds the same tag.
 function Step-Llama {
   $arch = Get-Arch
   $out = LlamaOut $arch
@@ -561,8 +599,9 @@ function Step-Llama {
   switch ($gpu) {
     'off' { $flags += @('-DGGML_VULKAN=OFF', '-DGGML_CUDA=OFF') }
     'vulkan' {
-      if (-not $env:VULKAN_SDK) { Fail "LLAMA_GPU=vulkan, and no Vulkan SDK was found (VULKAN_SDK is not set)" }
-      $flags += @('-DGGML_VULKAN=ON', '-DGGML_CUDA=OFF')
+      # (The plain helper as ever; the one for graphics cards is built after it, beside it.)
+      if ($arch -ne 'amd64') { Fail "LLAMA_GPU=vulkan is for x64: the helper for ARM64 is built for the processor" }
+      $flags += @('-DGGML_VULKAN=OFF', '-DGGML_CUDA=OFF')
     }
     'cuda' {
       if (-not ((Have 'nvcc') -or $env:CUDA_PATH)) { Fail "LLAMA_GPU=cuda, and no nvcc (the CUDA toolkit) was found" }
@@ -577,7 +616,7 @@ function Step-Llama {
     }
     default { Fail "LLAMA_GPU is off, vulkan or cuda" }
   }
-  $stamp = "$tag $sha $arch $($flags -join ' ')"
+  $stamp = "$tag $sha $arch $($flags -join ' ')$(if ($gpu -eq 'vulkan') { " and $LlamaGraphics with $(if ($env:VULKAN_SDK) { $env:VULKAN_SDK } else { "the Vulkan SDK $VulkanSdkVersion" })" })"
   $stampFile = Join-Path $out '.stamp'
   if ((Test-Path -LiteralPath (Join-Path $out 'llama-server.exe')) -and (Test-Path -LiteralPath $stampFile) -and ((Get-Content -Raw -LiteralPath $stampFile).Trim() -eq $stamp)) {
     Say "build-windows: llama-server $tag ($arch, GPU: $gpu) is already in $out"
@@ -658,9 +697,36 @@ function Step-Llama {
     Assert-LlamaLevel $arch $level
   }
   Say "build-windows: llama-server uses: $level"
+  # The helper for graphics cards: the same sources and switches with Vulkan on (docs/build.md of the tag:
+  # cmake -DGGML_VULKAN=ON, with the SDK's glslc, vulkan-1.lib and headers), in a build folder of its own.
+  $graphics = $null
+  if ($gpu -eq 'vulkan') {
+    $sdk = Get-VulkanSdk
+    Say "build-windows: $LlamaGraphics $tag ($arch), with $($sdk.what)"
+    $before = @{ sdk = $env:VULKAN_SDK; path = $env:PATH }
+    $env:VULKAN_SDK = $sdk.folder
+    $env:PATH = "$(Join-Path $sdk.folder 'Bin');$env:PATH"
+    $graphicsFlags = @($flags | Where-Object { $_ -ne '-DGGML_VULKAN=OFF' }) + '-DGGML_VULKAN=ON'
+    Run 'configuring llama.cpp with Vulkan' $cmake (@('-S', (Join-Path $L 'src'), '-B', (Join-Path $L 'build-vulkan')) + $with + @('-A', (CMakeArch $arch)) + $graphicsFlags)
+    Run "building $LlamaGraphics" $cmake @('--build', (Join-Path $L 'build-vulkan'), '--config', 'Release', '--target', 'llama-server', '-j', "$Jobs")
+    $env:VULKAN_SDK = $before.sdk; $env:PATH = $before.path
+    $graphics = Join-Path $L 'build-vulkan\bin\Release\llama-server.exe'
+    if (-not (Test-Path -LiteralPath $graphics)) { Fail "the build produced no $graphics" }
+    # It needs Windows' vulkan-1.dll to start at all, and nothing else that the plain helper does not need.
+    $needs = @(Get-Imports $graphics | Where-Object { $_ -match '^vulkan' })
+    if (-not ($needs -contains 'vulkan-1.dll')) { Fail "$LlamaGraphics does not use vulkan-1.dll: it was built without Vulkan ($($needs -join ', '))" }
+    # Asked like the plain one where it can start (a machine that has Vulkan): the same instructions of the processor.
+    $graphicsLevel = 'not asked: this machine has no vulkan-1.dll, without which it does not start'
+    if (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\vulkan-1.dll')) {
+      $graphicsLevel = LlamaSystemInfo $graphics
+      Assert-LlamaLevel $arch $graphicsLevel
+    }
+    Say "build-windows: $LlamaGraphics uses: $graphicsLevel"
+  }
   if (Test-Path -LiteralPath $out) { Remove-Item -Recurse -Force -LiteralPath $out }
   New-Item -ItemType Directory -Force -Path $out | Out-Null
   Copy-Item -LiteralPath $built -Destination (Join-Path $out 'llama-server.exe')
+  if ($graphics) { Copy-Item -LiteralPath $graphics -Destination (Join-Path $out $LlamaGraphics) }
   # (Libraries the build put beside the program, should there be any: it cannot start without them.)
   Get-ChildItem -LiteralPath (Split-Path -Parent $built) -Filter '*.dll' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $out }
   Copy-Item -LiteralPath (Join-Path $L 'src\LICENSE') -Destination (Join-Path $out 'LICENSE')
@@ -668,6 +734,7 @@ function Step-Llama {
     name = 'llama.cpp'; tag = $tag; archive = $url; archiveSHA256 = $sha
     architectures = (LlamaArch $arch); platform = 'windows'; gpu = $gpu
     generator = $(if ($generator) { $generator } else { 'the newest Visual Studio cmake found' }); flags = ($flags -join ' '); uses = $level
+    graphics = $(if ($graphics) { [ordered]@{ program = $LlamaGraphics; flags = ($graphicsFlags -join ' '); builtWith = $sdk.what; uses = $graphicsLevel } } else { $null })
   } | ConvertTo-Json) + "`n")
   WriteText $stampFile "$stamp`n"
   # The build tree is not kept: the helper is the result.
@@ -867,8 +934,6 @@ function Step-TestHelper {
   $model = Join-Path $Downloads 'stories15M-q4_0.gguf'
   Fetch $pin.Matches[0].Groups[2].Value $model
   Check $model $pin.Matches[0].Groups[1].Value "the small model of the helper's test"
-  $info = LlamaSystemInfo $helper
-  Assert-LlamaLevel $arch $info
   if (-not ('DuxBuild.Helper' -as [type])) {
     Add-Type -Namespace DuxBuild -Name Helper -MemberDefinition @'
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct STARTUPINFO { public int cb; public string r, desktop, title; public int x, y, xs, ys, xc, yc, fill, flags; public short show, r2; public IntPtr r3, hIn, hOut, hErr; }
@@ -903,40 +968,59 @@ function Step-TestHelper {
   }
 '@
   }
-  $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
-  $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
-  $key = [Guid]::NewGuid().ToString('N')
-  $env:LLAMA_API_KEY = $key
-  $began = Get-Date
-  $id = [DuxBuild.Helper]::Start($helper, "-m `"$model`" --host 127.0.0.1 --port $port -c 2048 -np 1 -ngl 99 --jinja --no-webui --cache-ram 0 --offline -lv 4", (Split-Path -Parent $helper))
-  $env:LLAMA_API_KEY = $null
-  try {
-    $head = @{ Authorization = "Bearer $key" }
-    $ready = $false
-    while (((Get-Date) - $began).TotalSeconds -lt 120) {
-      if (-not (Get-Process -Id $id -ErrorAction SilentlyContinue)) { break }
-      try { if ((Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/health" -Headers $head -TimeoutSec 2).StatusCode -eq 200) { $ready = $true; break } } catch { }
-      Start-Sleep -Milliseconds 50
+  # The plain helper, and the one for graphics cards when the build has it and this machine has Vulkan (without
+  # vulkan-1.dll it cannot start, and the app does not start it). That one is left to choose how many layers go to
+  # the card, as the app leaves it; on a machine without a card it must compute on the processor like the other.
+  $helpers = @($helper)
+  $other = Join-Path (LlamaOut $arch) $LlamaGraphics
+  if (Test-Path -LiteralPath $other) {
+    if (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\vulkan-1.dll')) { $helpers += $other }
+    else { Say "build-windows: $LlamaGraphics is not tested: this machine has no vulkan-1.dll, without which it does not start" }
+  }
+  foreach ($helper in $helpers) {
+    $graphics = $helper -eq $other
+    $layers = if ($graphics) { 'auto' } else { '99' }
+    [void][DuxBuild.Helper]::Said.Clear()
+    $info = LlamaSystemInfo $helper
+    Assert-LlamaLevel $arch $info
+    $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), 0
+    $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+    $key = [Guid]::NewGuid().ToString('N')
+    $env:LLAMA_API_KEY = $key
+    $began = Get-Date
+    $id = [DuxBuild.Helper]::Start($helper, "-m `"$model`" --host 127.0.0.1 --port $port -c 2048 -np 1 -ngl $layers --jinja --no-webui --cache-ram 0 --offline -lv 4", (Split-Path -Parent $helper))
+    $env:LLAMA_API_KEY = $null
+    try {
+      $head = @{ Authorization = "Bearer $key" }
+      $ready = $false
+      while (((Get-Date) - $began).TotalSeconds -lt 120) {
+        if (-not (Get-Process -Id $id -ErrorAction SilentlyContinue)) { break }
+        try { if ((Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/health" -Headers $head -TimeoutSec 2).StatusCode -eq 200) { $ready = $true; break } } catch { }
+        Start-Sleep -Milliseconds 50
+      }
+      $load = ((Get-Date) - $began).TotalSeconds
+      $last = { ((([DuxBuild.Helper]::Said.ToString() -split "`n") | Where-Object { $_.Trim() } | Select-Object -Last 5) -join ' / ') }
+      if (-not $ready) { Fail "the helper did not become ready within $([int]$load) s: $(& $last)" }
+      # (A window of its own, or of the program that holds its console: that one is there also for a console nobody sees.)
+      $windows = [DuxBuild.Helper]::Windows($id)
+      foreach ($console in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$id AND Name='conhost.exe'")) { $windows += [DuxBuild.Helper]::Windows([int]$console.ProcessId) }
+      if ($windows -gt 0) { Fail "the helper has a window on the desktop ($windows): it is started without one" }
+      $body = @{ prompt = 'Once upon a time, there was a little duck who'; n_predict = 200; temperature = 0; cache_prompt = $false } | ConvertTo-Json
+      $answer = Invoke-RestMethod -Uri "http://127.0.0.1:$port/completion" -Method Post -Body $body -ContentType 'application/json' -Headers $head -TimeoutSec 300
+      if (-not $answer.content -or [int]$answer.timings.predicted_n -lt 20) { Fail "the helper answered with $($answer.timings.predicted_n) tokens: $(& $last)" }
+      $threads = if ($info -match 'n_threads = (\d+)') { $Matches[1] } else { '?' }
+      $lines = @(
+        "$(Split-Path -Leaf $helper) for $arch, on $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()) ($([Environment]::ProcessorCount) processors):",
+        "  $info",
+        ("  threads {0}; the small model (15 M parameters, Q4_0) loaded in {1:N2} s; read {2} tokens at {3:N0} a second; wrote {4} tokens at {5:N0} a second; no window" -f $threads, $load, $answer.timings.prompt_n, $answer.timings.prompt_per_second, $answer.timings.predicted_n, $answer.timings.predicted_per_second))
+      # (Where it computed, as it says itself: the graphics card and how many layers went there, or nothing of the kind.)
+      $where = @(([DuxBuild.Helper]::Said.ToString() -split "`n") | Where-Object { $_ -match 'using device | layers to GPU|ggml_vulkan: No devices|no usable GPU' } | ForEach-Object { '  ' + ($_.Trim() -replace '^[\d.]+ \w \w+ +', '') })
+      if ($graphics) { $lines += $(if ($where.Count -gt 0) { $where } else { '  it named no graphics card: it computed on the processor' }) }
+      foreach ($line in $lines) { Say "build-windows: $line" }
+      if ($env:GITHUB_STEP_SUMMARY) { [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "### The model's helper`n`n``````text`n" + ($lines -join "`n") + "`n```````n`n") }
+    } finally {
+      Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
     }
-    $load = ((Get-Date) - $began).TotalSeconds
-    $last = { ((([DuxBuild.Helper]::Said.ToString() -split "`n") | Where-Object { $_.Trim() } | Select-Object -Last 5) -join ' / ') }
-    if (-not $ready) { Fail "the helper did not become ready within $([int]$load) s: $(& $last)" }
-    # (A window of its own, or of the program that holds its console: that one is there also for a console nobody sees.)
-    $windows = [DuxBuild.Helper]::Windows($id)
-    foreach ($console in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$id AND Name='conhost.exe'")) { $windows += [DuxBuild.Helper]::Windows([int]$console.ProcessId) }
-    if ($windows -gt 0) { Fail "the helper has a window on the desktop ($windows): it is started without one" }
-    $body = @{ prompt = 'Once upon a time, there was a little duck who'; n_predict = 200; temperature = 0; cache_prompt = $false } | ConvertTo-Json
-    $answer = Invoke-RestMethod -Uri "http://127.0.0.1:$port/completion" -Method Post -Body $body -ContentType 'application/json' -Headers $head -TimeoutSec 300
-    if (-not $answer.content -or [int]$answer.timings.predicted_n -lt 20) { Fail "the helper answered with $($answer.timings.predicted_n) tokens: $(& $last)" }
-    $threads = if ($info -match 'n_threads = (\d+)') { $Matches[1] } else { '?' }
-    $lines = @(
-      "llama-server for $arch, on $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()) ($([Environment]::ProcessorCount) processors):",
-      "  $info",
-      ("  threads {0}; the small model (15 M parameters, Q4_0) loaded in {1:N2} s; read {2} tokens at {3:N0} a second; wrote {4} tokens at {5:N0} a second; no window" -f $threads, $load, $answer.timings.prompt_n, $answer.timings.prompt_per_second, $answer.timings.predicted_n, $answer.timings.predicted_per_second))
-    foreach ($line in $lines) { Say "build-windows: $line" }
-    if ($env:GITHUB_STEP_SUMMARY) { [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "### The model's helper`n`n``````text`n" + ($lines -join "`n") + "`n```````n`n") }
-  } finally {
-    Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
   }
 }
 
