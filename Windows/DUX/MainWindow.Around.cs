@@ -83,8 +83,13 @@ public sealed partial class MainWindow
                 if ((int)accelerator.Key >= 186 || accelerator.Key == VirtualKey.Tab) { marks[(accelerator.Key, accelerator.Modifiers)] = id; continue; }
                 accelerator.Invoked += (_, args) =>
                 {
-                    // (Over a page, Alt+Left is the page's way back, not the result before this one.)
-                    if (page != null && id is "query.older" or "query.newer" or "query.latest") return;
+                    // (Over a page, Alt+Left is the page's way back, not the result before this one; of two that
+                    // listen for one key only the first is asked, so the way back is gone here.)
+                    if (page != null && id is "query.older" or "query.newer" or "query.latest")
+                    {
+                        if (id == "query.older") { ClosePage(); args.Handled = true; }
+                        return;
+                    }
                     Do(id);
                     args.Handled = true;
                 };
