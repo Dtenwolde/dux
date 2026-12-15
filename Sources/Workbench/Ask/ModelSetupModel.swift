@@ -51,7 +51,28 @@ public final class ModelSetupModel {
         public var isChosen: Bool
         /// While it downloads: the seconds it will still take at the pace of the last while; `nil`: not known yet.
         public var secondsLeft: Double?
+        /// Of the model in use, once it is loaded: where it computes ("runs on the processor (AVX2)").
+        public var runsOn: String?
+        /// It will answer slowly on this Mac, and why; `nil`: it will not, or nothing is known of it.
+        public var slow: ModelChoice.Slow?
         public var id: String { entry.id }
+
+        /// What is said of a model that will answer slowly here, in the place of its status until it is downloaded. (The same words on the Mac and on Windows: the help of both quotes them.)
+        public static let slowWords = "Will be slow on this computer"
+
+        /// The sentence about what the model is good at. The catalogue's is written for a computer on which the
+        /// whole model runs on a graphics processor; where this one does not, the sentence says what to expect here.
+        public var summary: String {
+            // (The small model where speed decides: it is the offer, or it is slow itself and still the quickest.)
+            if ModelChoice.isBelowMinimum(entry), isRecommended || slow != nil { return "The quickest model on this Mac. It gets queries wrong more often than the larger ones." }
+            switch slow {
+            case nil: return entry.summary
+            case .processor:
+                return "Answers better than a smaller model, but slowly: \(AppName.display) computes models on the processor of this Mac, not on a graphics processor."
+            case .partly:
+                return "Answers better than a smaller model, but slowly: it is larger than the memory of the graphics processor, so part of it is computed on the processor."
+            }
+        }
 
         /// "Downloaded from huggingface.co/…, then checked against its published checksum."
         /// For a model that is not here yet and says where it comes from.
@@ -90,12 +111,15 @@ public final class ModelSetupModel {
                 if kept > 0 { return "Needs more memory than this Mac has. \(ByteText.size(kept)) of its download are kept." }
             }
             switch state {
-            case .notDownloaded: return !fits ? "Needs more memory than this Mac has" : (ModelChoice.isBelowMinimum(entry) ? "Below the recommended minimum: expect wrong answers" : "")
+            case .notDownloaded:
+                if !fits { return "Needs more memory than this Mac has" }
+                if slow != nil { return Self.slowWords }
+                return ModelChoice.isBelowMinimum(entry) && !isRecommended ? "Below the recommended minimum: expect wrong answers" : ""
             case .downloading(let received, let total, let paused):
                 return (paused ? "Paused at " : "") + "\(ByteText.size(received)) of \(ByteText.size(total))"
                     + (paused ? "" : " · " + (secondsLeft.map { DownloadPace.words(secondsLeft: $0) } ?? DownloadPace.estimating))
             case .verifying: return "Checking the download…"
-            case .ready: return isChosen ? "In use" : "Ready"
+            case .ready: return isChosen ? "In use" + (runsOn.map { ": " + $0 } ?? "") : "Ready"
             case .failed(let failure, let received): return failure.message + (received > 0 ? " \(ByteText.size(received)) are kept." : "")
             }
         }
@@ -149,10 +173,12 @@ public final class ModelSetupModel {
         let entries = await library.entries()
         var states: [String: ModelState] = [:]
         for entry in entries { states[entry.id] = await library.state(of: entry.id) }
-        let recommended = ModelChoice.recommended(among: entries, physicalMemory: library.physicalMemory)?.id
+        let hardware = library.hardware
+        let recommended = ModelChoice.recommended(among: entries, on: hardware)?.id
         rows = entries.map { Row(entry: $0, state: states[$0.id] ?? .notDownloaded, isRecommended: $0.id == recommended,
-                                 fits: ModelChoice.fits($0, physicalMemory: library.physicalMemory), isChosen: false,
-                                 secondsLeft: secondsLeft($0.id, states[$0.id] ?? .notDownloaded)) }
+                                 fits: ModelChoice.fits($0, physicalMemory: hardware.physicalMemory), isChosen: false,
+                                 secondsLeft: secondsLeft($0.id, states[$0.id] ?? .notDownloaded),
+                                 slow: ModelChoice.slowness(of: $0, among: entries, on: hardware)) }
         isLoaded = true
         reviewChoice()
         notify()
@@ -189,8 +215,25 @@ public final class ModelSetupModel {
             // (Before the list is read the stored choice is left alone.)
             if isLoaded, chosen != settings.chosenModel { settings.chosenModel = chosen }
         }
-        for index in rows.indices { rows[index].isChosen = rows[index].id == chosen }
+        // (What was said of one model is not said of the next.)
+        if let running, running.model != chosen { self.running = nil }
+        for index in rows.indices {
+            rows[index].isChosen = rows[index].id == chosen
+            rows[index].runsOn = rows[index].isChosen ? running?.words : nil
+        }
     }
+
+    /// Where the model in use computes, in words, as its helper said when it had loaded it; `nil` when the
+    /// helper has stopped. Shown behind "In use".
+    public func runs(on words: String?) {
+        let chosen = rows.first { $0.isChosen }?.id
+        let next = words.flatMap { words in chosen.map { (model: $0, words: words) } }
+        guard next?.model != running?.model || next?.words != running?.words else { return }
+        running = next
+        for index in rows.indices { rows[index].runsOn = rows[index].isChosen ? next?.words : nil }
+        notify()
+    }
+    private var running: (model: String, words: String)?
 
     /// The model that answers: chosen and ready. `nil`: there is none, and the window is the SQL editor.
     public var activeModel: ModelEntry? { rows.first { $0.isChosen && $0.state.isReady }?.entry }

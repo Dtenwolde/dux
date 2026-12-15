@@ -211,6 +211,39 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         #expect(ask.turns[1].dataBlocks.map(\.id) == ["r3", "r4"])
     }
 
+    @Test func theStatementAndTheAnswerAreOnScreenWhileTheModelWritesThem() async throws {
+        let (_, window) = try await mockWindow()
+        let sql = "SELECT count(*) AS n FROM orders"
+        let script = MockScript([.muse("Let me count the orders."), .write(ToolName.runQuery, ["sql": sql]), .muse("There are"), .say("There are {{result:$last|value}} orders.")])
+        let (ask, _) = conversation(on: window, script)
+        var pending: [String?] = [nil], answers = [""], progress: [String] = []
+        let before = ask.onChange
+        ask.onChange = { change in
+            before?(change)
+            guard let turn = ask.turns.first else { return }
+            if pending.last != .some(turn.pendingStatement) { pending.append(turn.pendingStatement) }
+            if answers.last != turn.answer { answers.append(turn.answer) }
+            if let text = ask.progressText, progress.last != text { progress.append(text) }
+        }
+        ask.ask("How many orders are there?")
+        await ask.waitUntilIdle()
+        // The statement grows on screen while it is written, and is gone when the call is made: the step has it then.
+        let written = pending.compactMap { $0 }
+        #expect(written.count > 2 && written.last == sql && written.allSatisfy { sql.hasPrefix($0) && !$0.isEmpty }, "\(pending)")
+        #expect(pending.last == .some(nil))
+        #expect(progress.contains("Writing a query…") && progress.contains("Running a query…"))
+        // Words that were not the answer were on screen while they were written and gave way to the statement; the
+        // answer takes the place of what was seen of it.
+        let mused = try #require(answers.firstIndex(of: "Let me count the orders."))
+        let again = try #require(answers.firstIndex(of: "There are"))
+        #expect(answers[mused...again].contains(""), "\(answers)")
+        #expect(!answers[(again + 1)...].contains(""), "\(answers)")
+        let turn = try #require(ask.turns.first)
+        #expect(turn.state == .finished && turn.writing == nil && turn.pendingStatement == nil)
+        #expect(turn.steps.map(\.kind) == [.query] && turn.steps[0].sql == sql)
+        #expect(turn.answer == "There are {{result:r1|value}} orders." && turn.dataBlocks.count == 1, "\(turn.answer)")
+    }
+
     @Test func aStatementThatFailsIsRepairedAndTheTraceSaysSo() async throws {
         let (_, window) = try await mockWindow()
         // (The mock engine fails a statement that names "nope".)
@@ -479,8 +512,14 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         library.set(.ready, for: "abacus-4b")
         for _ in 0..<Int(TestTiming.patience * 200) where setup.rows[0].state != .ready { try await Task.sleep(nanoseconds: 5_000_000) }
         #expect(setup.activeModel?.id == "slide-rule-12b" && setup.rows[0].status == "Ready")
+        // Where the model in use computes is said behind it, once its helper has said so, and not of the next model.
+        setup.runs(on: "runs on the processor (AVX2)")
+        #expect(setup.rows[1].status == "In use: runs on the processor (AVX2)" && setup.rows[0].status == "Ready")
+        setup.runs(on: nil)
+        #expect(setup.rows[1].status == "In use")
+        setup.runs(on: "runs on the processor (AVX2)")
         setup.choose("abacus-4b")
-        #expect(setup.activeModel?.id == "abacus-4b")
+        #expect(setup.activeModel?.id == "abacus-4b" && setup.rows[0].status == "In use" && setup.rows[1].status == "Ready")
         setup.choose("difference-engine-32b")                              // not downloaded, and too large: not chosen
         #expect(setup.activeModel?.id == "abacus-4b")
         // A model that cannot be removed says why, and is still there; the next thing that works takes the words away.

@@ -56,6 +56,9 @@ func count(_ name: String) -> Int {
 // (A client that hung up must not end this process.)
 signal(SIGPIPE, SIG_IGN)
 #endif
+// (As the helper says which instructions of the processor it computes with.)
+// (With the line ends of Windows, which the real helper writes there.)
+FileHandle.standardOutput.write(Data("starting\r\nsystem_info: n_threads = 4 (n_threads_batch = 4) / 8 | CPU : SSE3 = 1 | AVX2 = 1 | AVX512 = 0 | NEON = 0 |\r\n".utf8))
 note(["start": arguments, "key_in_arguments": !key.isEmpty && arguments.joined(separator: " ").contains(key), "has_key": !key.isEmpty,
       "environment": environment.keys.sorted()])
 if mode == "oom" {

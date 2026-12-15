@@ -267,6 +267,10 @@ dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in
 - **The models.** `ModelsOutline` gives the list with the Mac's words and buttons (the Mac's list takes its
   buttons from the same code). `DUX_MODEL_CATALOGUE=<file>` offers a list of one's own from an address on this
   computer, for the scenes: `scripts/windows-ui/model-server.ps1` serves small files slowly, or breaks off.
+  Which model is offered goes by speed (`ModelChoice.recommended(among:on:)`): this build's helper computes on the
+  processor, so the smallest model is the offer and the larger ones say "Will be slow on this computer". A list
+  of the scenes is shown as on a computer whose graphics processor takes whole models, so that the scenes look
+  the same everywhere; `"compute": "processor"` in the list's file shows it as this build shows the real one.
 
 What of the Mac's window this one has, where a setting or a command depends on it, is said in one place,
 `WindowsFeature.present` in `Sources/Workbench/Settings/SettingsOutline.swift` (`livePreview`, `editorHelp`,
@@ -634,6 +638,40 @@ The app starts the helper with `-lv 4` and keeps what it says in `%LOCALAPPDATA%
 (the start before in `llama-server.previous.log`), with a first line of the app's about the program, the model
 and the machine, and a last one about how it ended. A helper that ends while it starts is reported in Ask
 with its exit code and its last lines.
+
+How the helper is started, and what the log says about it:
+
+- *At full speed.* Windows slows a program down that has no window in front, most of all on battery
+  ("power throttling"), and the helper never has a window. The app switches that off for the helper
+  (`SetProcessInformation`, `ProcessPowerThrottling`, execution speed: never throttled) and starts it at normal
+  priority. The log's line `speed:` says what Windows answered when asked afterwards.
+- *With a said number of threads.* As many as the processor has cores; on a processor with fast and efficient
+  cores, the fast ones only (four or more of them). Left alone, the helper takes every core, and its threads
+  wait for the slowest. The same line says the count and why.
+- *Where the model computes* is read from the helper's own lines once the model is loaded, never assumed from
+  the build: `using device …`, `offloaded N/M layers to GPU`, `system_info: …`. The app writes it into the log in
+  plain words (`the model runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers`, or
+  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models. A helper
+  for a graphics card that computes on the processor says why (no card it can use, none of the layers went
+  there, or it did not start), and the helper's lines about it follow in the log.
+- *A model that the memory has room for three times* stays loaded for half an hour after the last question,
+  others for five minutes: loading a model and reading the first prompt again are the slow part without a
+  graphics card.
+
+**The helper for graphics cards** (x64, `LLAMA_GPU=vulkan` when the helper is built): a second program,
+`llama-server-vulkan.exe`, beside the plain one, built from the same sources with `-DGGML_VULKAN=ON`. It is
+built with the Vulkan SDK that `scripts/build-inputs.lock` pins (headers, `vulkan-1.lib`, `glslc.exe`), which
+the build downloads, checks and unpacks into `build\windows\vulkan-sdk` without an administrator; nothing of
+the SDK is in the app, and nothing has to be installed where the app runs. The helper needs Windows'
+`vulkan-1.dll`, which every current graphics driver brings. The app starts it only where that library loads
+from `System32`; else, and when it does not come up, the plain helper is started as before (the log says
+which program runs, and why). `DUCKDB_APP_GPU=off` keeps to the plain helper.
+
+The helper is not told how many layers go to the card (`-ngl auto`): llama.cpp measures the card's free
+memory and puts there what fits beside the context, leaving a gigabyte free, and the rest of the model
+computes on the processor. With a discrete card and one in the processor, llama.cpp takes the discrete one.
+A machine without a card that Vulkan can use computes on the processor with this helper as with the plain
+one; `build-windows.ps1 test-helper` runs both where it can and prints what each said.
 
 A signed run has four jobs after the tests. `plan` says what the run makes and, for a tag, stops unless the
 tag is `v` + `APP_VERSION` of `release/release.env`, `Windows/DUX/DUX.csproj` has the same `<Version>`, the

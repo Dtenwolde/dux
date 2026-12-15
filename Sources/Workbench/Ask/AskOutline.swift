@@ -163,7 +163,7 @@ public enum AskOutline {
         if !turn.steps.isEmpty || working {
             out["trace"] = ["title": working ? "Working…" : (summary.isEmpty ? "Query log" : summary), "expanded": expanded, "working": working]
         }
-        if turn.pipeline == true, turn.isRunning, turn.dataBlocks.isEmpty, let sql = turn.steps.last?.sql { out["pending"] = sql }
+        if let sql = turn.pendingStatement { out["pending"] = sql }
         let attemptsShown = turn.attemptsShown == true
         out["steps"] = expanded ? turn.listedSteps(withFailedAttempts: attemptsShown).map { step($0, in: turn) } : []
         if expanded, let note = turn.failedAttemptsNote { out["attempts"] = ["title": attemptsShown ? "Hide the attempts that failed" : note, "shown": attemptsShown] }
