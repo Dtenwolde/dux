@@ -116,11 +116,10 @@ public static class Drive {
     }
   }
   public static void Button(bool down) { SendInput(1, Mouse(down ? 0x0002u : 0x0004u), 40); }
-  // (The pointer arrives the way a hand moves it: a control that has not seen it come in does not take its first press.)
-  public static void Click(int x, int y) {
-    SetCursorPos(x - 4, y);
-    for (int i = 0; i < 4; i++) { var move = Mouse(0x0001); BitConverter.GetBytes(1).CopyTo(move, 8); SendInput(1, move, 40); System.Threading.Thread.Sleep(30); }
-    SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
+  // (The pointer arrives the way a hand moves it: a control that has not seen it come in does not take its first
+  // press. The moves are ones the system is told of with the place itself: of moves by a step, after the pointer
+  // was put somewhere, the app did not always hear.)
+  public static void Click(int x, int y) { Move(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0002), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0004), 40); }
   public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0008), 40); System.Threading.Thread.Sleep(60); SendInput(1, Mouse(0x0010), 40); }
   public static void Drag(int x, int y, int dx, int dy) {
     SetCursorPos(x, y); System.Threading.Thread.Sleep(150); SendInput(1, Mouse(0x0002), 40);

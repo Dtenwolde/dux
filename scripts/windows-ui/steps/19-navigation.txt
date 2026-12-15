@@ -2,6 +2,7 @@
 # grows by the structure of the statement, the definition of a name, Rename, and a file dragged into the text.
 size 1200 800
 mode SQL
+wait Sql.Editor 30 .*
 clickat Sql.Editor
 focused Sql.Editor
 clickat Sql.Format
