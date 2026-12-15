@@ -156,7 +156,9 @@ for where, url, sha in seen:
         print("prepare-build: NOT IN THE LOCK: %s (recorded in %s, sha256 %s)" % (url, where, sha), file=sys.stderr); bad += 1
     elif lock[url] != sha:
         print("prepare-build: CHECKSUM: %s is %s, the lock says %s (recorded in %s)" % (url, sha, lock[url], where), file=sys.stderr); bad += 1
-unused = sorted(set(lock) - {url for _, url, _ in seen})
+# The lock also pins what only the build for Windows fetches (scripts/build-windows.ps1): that is not downloaded here.
+windows_only = {url for url in lock if url.endswith("/tinyllamas/stories15M-q4_0.gguf")}
+unused = sorted(set(lock) - {url for _, url, _ in seen} - windows_only)
 for url in unused:
     print("prepare-build: in the lock and not downloaded: %s" % url, file=sys.stderr); bad += 1
 if bad:
