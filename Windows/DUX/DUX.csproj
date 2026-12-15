@@ -46,5 +46,6 @@
     <Content Include="Assets\DUX.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\dux-light.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\dux-dark.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Document.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

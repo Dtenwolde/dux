@@ -438,8 +438,8 @@ internal sealed class DataView : StackPanel
             grid.Show(result);
             var count = result!.Value.Number("rowCount");
             var most = block.Flag("compact") ? 6 : 12;
-            // (The header, the rows, and room for the bar that scrolls sideways.)
-            grid.Height = ResultGrid.HeightFor(Math.Min(count, most));
+            // (The header, the rows with what is folded out under them, and room for the bar that scrolls sideways.)
+            grid.Fit(count, most);
         }
         else grid?.Show(null);
 

@@ -18,9 +18,11 @@ There is no web view, no inference outside the computer, one copy of DuckDB, and
 
 ### The interface between window and core
 
-Four functions (`Sources/DuxCore/Entry.swift`, `Windows/DUX/Core.cs`), all called on the window's thread, which is
+Five functions (`Sources/DuxCore/Entry.swift`, `Windows/DUX/Core.cs`), all called on the window's thread, which is
 the process's main thread and the core's main actor:
 
+- `dux_launch(argumentsJSON)` is asked first: is this copy of the program a window, or has it handed what it
+  was started with to a window that is there (below, "Files, windows and what is kept")? Then the program ends.
 - `dux_start(argumentsJSON, callback)` starts the core; the callback gets events.
 - `dux_call(commandJSON)` is a command: `{"cmd": "run"}`, `{"cmd": "setText", "text": "…"}`. The answer is JSON.
 - `dux_pump()` lets the core's waiting work run. The window calls it on a timer.
@@ -48,7 +50,8 @@ key does. The window asks for the rows in sight (`gridRows`), tells what was pre
 - **Nested values.** A list, a struct, a map or a VARIANT is a summary in its cell
   (`NestedFormatter.summary`) with a mark that folds it out under its row, line by line, a list's first fifty
   items and a line that shows more. A click on the cell or a line, Space or Enter, Right and Left fold; Alt
-  with the click or the key folds all levels; Up and Down go through the lines.
+  with the click folds all levels (Alt with Left or Right is the Query menu's, in the grid too); Up and Down go
+  through the lines.
 - **Geometries.** A geometry's cell has a small drawing of its shape (`GeometrySketch`, drawn as a XAML path)
   and what it is. A click on the drawing, or Space, opens the map under the row (`MapPanel`, below); its lower
   edge is dragged to make it higher; it opens in a window of its own; "Show on Map" in the grid's menu shows
@@ -71,7 +74,9 @@ key does. The window asks for the rows in sight (`gridRows`), tells what was pre
   describes them): "Latest" first, then the newest the strip has room for, and the list of all at its end.
   A click shows that result again, Escape in the grid goes back to the latest; a card's menu runs its
   statement again, copies its SQL, inserts it into the editor, pins or removes it. Query > Show Older Result,
-  Show Newer Result and Show Latest Result are Alt+Left, Alt+Right and Alt+Home. Settings >
+  Show Newer Result and Show Latest Result are Alt+Left, Alt+Right and Alt+Home. A live preview leaves no
+  card by itself: Query > Keep Result (Ctrl+D) keeps the one on screen, pinned, under the statement the cursor
+  is in (`QueryTabModel.keepPreview`, as the Mac's ⌘D). Settings >
   "Keep previous results up to" is the memory they may use. They are kept while the window is open.
 
 With `DUX_GRID_TIMING` set to a file's name the grid writes a line for each layout and for each frame that
@@ -223,10 +228,12 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | Ctrl+N, Ctrl+Shift+N | New Window, New Terminal Window | ⌘N, ⌥⌘N |
 | Ctrl+T, Ctrl+W, Ctrl+Shift+T | New Tab, Close Tab, Reopen Closed Query Tab | ⌘T, ⌘W, ⌥⌘T |
 | Ctrl+O | Open… | ⌘O |
+| Ctrl+S, Ctrl+Shift+S | Save Database… (a database that is not a file yet), Save Database As… | ⌘S, ⇧⌘S |
 | Ctrl+Shift+W (and Alt+F4) | Close Window | ⇧⌘W |
 | Ctrl+Z, Ctrl+Y | Undo, Redo | ⌘Z, ⇧⌘Z |
 | Ctrl+Tab, Ctrl+Shift+Tab | Show Next, Previous Query Tab | ⌃⇥, ⌃⇧⇥ |
 | Ctrl+Shift+L | Live Preview | ⇧⌘L |
+| Ctrl+D | Keep Result (the live preview on screen becomes a pinned card of the strip) | ⌘D |
 | F2, F12, Alt+Enter or Ctrl+. | Rename…, Go to Definition, Apply Fix (the editor's keys) | none, ⌃⌘J, ⌥↩ |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Ask, SQL, Terminal | ⌘1 (Editor), ⌘2 (Terminal) |
 | Ctrl+I | Show or Hide Column Explorer | ⌘I |
@@ -263,12 +270,62 @@ dialogs (`AboutDialog.cs`, `ModelsList.cs`); the same list is the first thing in
 
 What of the Mac's window this one has, where a setting or a command depends on it, is said in one place,
 `WindowsFeature.present` in `Sources/Workbench/Settings/SettingsOutline.swift` (`livePreview`, `editorHelp`,
-`updates`): naming a feature there brings its lines of Settings and its commands of the menu, in the Mac's places
-and words. All three are there. The editor's lines of Settings are written to the preferences the editor reads
+`updates`, `session`): naming a feature there brings its lines of Settings and its commands of the menu, in the Mac's places
+and words. All four are there. The editor's lines of Settings are written to the preferences the editor reads
 (`Editing` in the core), and the core brings the tab's editor in step when one changes. The updater is there. Its commands are made in `MainWindow.xaml` and kept by `MainWindow.Updates.cs`;
 when the menu opens they are put into the dux menu, where the list of commands has `app.updates` (dux > Check
 for Updates…, the switch, and this copy's version). The line of Settings "Check for updates automatically" is
 the same switch, read and written through the updater's own `UpdateSettings`, not through the preferences.
+
+### Files, windows and what is kept
+
+Every window is a process of its own, and there is no process behind them. So what the Mac keeps as one session
+(`SessionStore`: the windows, the closed ones, the ones of last time, and for each database its tabs and
+conversations) is kept here as one folder for each window, `Session\<key>` in the app's folder of the account's
+local application data, each written by the same `SessionStore` with one window in it; the session is the folders
+together (`WindowSessions` in `Sources/Workbench/WindowSessions.swift`). The key is the database file's
+(`TabStore.key(forFile:)`), or one made for a database that is not a file. A process holds the file `live` in its
+folder open for as long as it runs, with its window's handle in it: a folder whose `live` can be opened for
+writing has no window. The model of a window (`DatabaseWindowModel`) is the Mac's, with the Mac's store, so tabs,
+text, conversations and the sidebar's state are written as on the Mac, within a second of a change; the window
+adds its place, its mode and whether its database had tables in memory. A process that is ended from outside
+leaves the folder as it was last written, and the next launch brings the window back from it.
+
+What a process becomes when it starts is decided in one place, `WindowLaunch` (shared, tested on both
+platforms), from its arguments, the folders, and which of them are live:
+
+| Started | No window is open | Windows are open |
+| --- | --- | --- |
+| with nothing | the windows of last time (or, with "Start with a new window", a new one; the others wait for File > Reopen Windows from Last Session) | a new window |
+| with a database file | the windows of last time, and the database in a window of its own | its window comes forward if it has one, otherwise a window of its own |
+| with other files (SQL, data, folders, archives) | the windows of last time; the files go to the one that was in front | they go to the window that was last in front; the process that was started ends |
+
+So a second launch never makes a second window of one database, and never a window for a file of SQL: the
+process hands the paths to the window (`WM_COPYDATA` with a mark of the app's, `Placement.cs`) and ends. That is
+what the Mac does with a file opened from the Finder while the app runs. Arguments: file paths; `--window <key>`
+(the window of that folder), `--terminal`, `--database <file>`.
+
+Closing the last window is what Quit is on the Mac: nothing is asked, and everything comes back, except when
+tables in memory would be lost (`CloseQuestion`, with Save Database As…). Closing one window of several is the
+Mac's closing of a window: a database file's window goes without a question, its tabs stay with the file; for a
+scratch window the Mac's question (Keep for Later, Discard, Save Database As…). The closed windows are the
+folders that say so, the last ten. An empty scratch window leaves nothing behind.
+
+The file commands use the Mac's rules and words (`FileWords`, `OpenPlan`, `QueryFile`, `RecentList`,
+`DatabaseWindowModel.saveDatabase`); the panels are the system's (`FileSavePicker`). The recent files are in the
+preferences under the Mac's name, shown in File > Open Recent and on Ask's start page, and told to Windows
+(`SHAddToRecentDocs`) for the taskbar's list. `Sources/DuxCore/SessionCore.swift` and
+`Windows/DUX/MainWindow.Files.cs` are the two files.
+
+The installer makes the app known for the file types the Mac app claims: `Applications\DUX.exe` with its
+`SupportedTypes`, a ProgID for databases, data files and SQL files with a document icon
+(`Assets\Document.ico`, made by `scripts/make-windows-icon.swift`), `OpenWithProgids` under each extension, and
+`RegisteredApplications` with the app's capabilities, all under `HKEY_CURRENT_USER`. It never writes an
+extension's default value or `UserChoice`: the app is offered in "Open with" and in Default apps, and is the
+default only where a person chose it (or where nothing else opens the type). Uninstalling removes every key.
+
+`DUX_SESSION=<folder>` keeps the session (`Session`, `Scratch`) in that folder instead of the person's; the
+scenes and the tests use it.
 
 ### The icons
 
@@ -363,6 +420,14 @@ Things that were learned the hard way:
 - Rows made in code keep the brushes they were made with: when the theme changes, make them again. A
   `StaticResource` in a control's own resources is the theme's of the moment it was loaded; put it in
   `ThemeDictionaries`.
+- Foundation says that a file is not there (`FileManager.fileExists`) when a program has opened it for itself
+  alone, which is how DuckDB has a database that is open, also in the same process. Ask `FilePresence.exists`
+  (`Sources/Workbench/OpenDecision.swift`), which asks Windows for the file's attributes; nothing can be read of
+  such a file either, so its name says what it is.
+- A path is one file in any case on Windows: a database's key (`TabStore.key(forFile:)`) is made of the path in
+  lower case there.
+- The settings are read anew (`Preferences.fresh()`) before a list that several windows add to is read or added
+  to: every window is a program, and each has its own copy of the preferences in memory.
 - A button's access key (Alt+F) also answers to Shift+Alt+F. A key of the editor with Alt in it must not share
   its letter with an access key.
 
@@ -615,16 +680,18 @@ statement is previewed (a CTE, a subquery) and the bar that says which part it i
 name's definition inside the statement, not to a table in the sidebar; and with "Preview remote files while
 typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
 and can allow it for the window. In Ask: the
-Column Explorer of a result ("Columns"), the recent files on the start page, sources that open the
+Column Explorer of a result ("Columns"), sources that open the
 documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
 distribution of a column's values.
-Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for): New
-Database File…, Save Database… and Save Database As…, Reopen Closed Window, Reopen Windows from Last Session,
-Use Selection for Find, Keep Result (which keeps a live preview's result), Clear (the terminal's screen), and
+Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
+Use Selection for Find, Clear (the terminal's screen), and
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
-are not there, because what they are about is not: the font, bringing windows and tabs back at launch,
-reattaching databases, scratch databases on disk, keeping results between launches.
-Windows and tabs are not kept between launches. In the result: the Query menu has no list of the earlier
+are not there, because what they are about is not: the font, the markers of a statement's parts, keeping results
+between launches.
+Of files and windows: Open… has no "Open databases read-only"; holding Shift at launch does not start with a new
+window; a window whose database file is gone says so but offers no Locate…; saving a database shows a notice
+but no progress and cannot be cancelled; results are not kept between launches; windows are not joined into
+tabs; the File Explorer shows no preview of a database. In the result: the Query menu has no list of the earlier
 results (the strip's button has it), and a line of that list has no menu of its own.
 `docs/DEVELOPING.md`, "The shared code on Windows", lists what the shared code itself does differently there.
 
@@ -657,15 +724,30 @@ signatures and cards, the live preview, the cursor's ways); 20 to 27 Settings, t
 About and the list of models; 28 a name dragged out of the sidebar; 29 a copy that does not update itself; 30 to
 36 the result (nested values, the selection and what is copied, a hundred thousand rows, the Column Explorer, the
 Execution side, the earlier results, geometries and their maps); 37 statements typed faster than anybody types; 38
-the status line; 39 a new window, and the sidebar that comes with its first table; 47 the window's icons under the
-system's two settings for light and dark; 5 is the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
+the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
+answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
+light and dark; 5 is
+the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
 are small files from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
 
+Scenes 40 to 44 are files and windows: what is kept when the app is closed and when its process is ended, files
+given on the command line while a window is open, saving a database and making one, and the questions at closing.
+They start the app again within a scene (`launch`, `kill`, `attach`, `copies`) and keep their session in a folder
+of their own (`DUX_SESSION`). Scene 45 needs the app installed and is run with
+`prove.ps1 -Associations -App <installed folder> -Only 45`: it reads the registry and opens a database the way a
+double click does (`shell start`).
+
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
 `ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
 graphics card).
+
+`shot` is a picture of the window itself, whole at any size, without menus and tips (they are windows of their
+own); `screenshot` copies what is on the screen where the window is, with them. For a `screenshot` the window must
+be on the screen entirely (`size 800 560` on a small screen): `drive.ps1` moves a larger one about. A window on a
+database file shows the file's path, so the folder of the data files is in the pictures; `-Under <folder>` makes
+it in another place than the temporary folder.
 
 `theme dark` and `theme light` switch the system's two settings (`theme dark windows` and `theme dark apps`
 only one of them); take pictures in both.

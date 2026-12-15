@@ -153,7 +153,7 @@ internal sealed class SummaryPane : UserControl
         {
             card.BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush");
             card.Background = Ui.Brush("CardBackgroundFillColorDefaultBrush");
-            grid.Height = ResultGrid.HeightFor(Math.Min(rows.Number("rowCount"), 12));
+            grid.Fit(rows.Number("rowCount"), 12);
             panel.Children.Add(card);
         }
         else if (summary.Text("rowsMessage") is { Length: > 0 } message)

@@ -40,6 +40,8 @@ A value that is a list, a struct or a map is a short summary in its cell. A clic
 
 A geometry has a small drawing of its shape in its cell. A click on the drawing, or Space, opens a map under the row: drag it to move it, hold Ctrl and turn the wheel to zoom, drag its lower edge to make it higher; its buttons zoom, fit, and open it in a window of its own. {{ui:Show on Map}} in the grid's menu puts the geometries of all selected cells on one map. The map is drawn by {{app}} from a map of the world that comes with it; nothing is sent anywhere.
 
+A preview is replaced as you type on. {{menu:Query > Keep Result}} keeps the preview that is on screen, as a pinned card in the strip over the result; the results of statements you run are kept by themselves.
+
 Every run leaves a card in the strip over the result. A click on a card shows that result again, and Esc in the grid goes back to the latest one; {{menu:Query > Show Older Result}}, {{menu:Query > Show Newer Result}} and {{menu:Query > Show Latest Result}} step through them. The menu of a card runs its statement again, copies its SQL, puts it into the editor, pins it (a pinned result stays when the others are cleared) or removes it. {{menu:Query > Clear Results}} removes all but the pinned ones. The earlier results are kept while the window is open.
 
 ## Column statistics {#columns}
