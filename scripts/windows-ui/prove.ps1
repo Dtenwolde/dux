@@ -172,7 +172,7 @@ $scenes += @{ steps = '46-ask-grid-grows.txt'; arguments = @(); environment = $p
 # (The window's icons follow the system's two settings for light and dark, and a change of them.)
 $scenes += @{ steps = '47-icons.txt'; arguments = @() }
 # (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
-$scenes += @{ steps = '48-ask-map.txt'; arguments = @(); environment = $played }
+$scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)
