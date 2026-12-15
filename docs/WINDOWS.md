@@ -843,7 +843,8 @@ to place, which stay rows with a sentence that says why); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
-are small files from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`).
+are small files from `model-server.ps1` on the same computer (`DUX_MODEL_CATALOGUE`). With `DUX_NO_BROWSER`
+set, as every scene has it, a link that would open the browser is written to the log instead.
 
 Scenes 40 to 44 are files and windows: what is kept when the app is closed and when its process is ended, files
 given on the command line while a window is open, saving a database and making one, and the questions at closing.

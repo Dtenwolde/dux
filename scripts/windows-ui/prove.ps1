@@ -202,7 +202,8 @@ foreach ($scene in $scenes) {
   $steps = Join-Path $data $scene.steps
   [IO.File]::WriteAllText($steps, ([IO.File]::ReadAllText((Join-Path $here "steps\$($scene.steps)"), $utf8)).Replace('{data}', $slashed).Replace('{back}', $data).Replace('{app}', $App), $utf8)
   # (What a scene sets in the environment is the app's alone: it is taken back after the start.)
-  $set = @{ DUX_SETTINGS = $apart }
+  # (No browser from a scene: a key that lands on a link of the Help menu would leave its window on the desktop.)
+  $set = @{ DUX_SETTINGS = $apart; DUX_NO_BROWSER = '1' }
   if ($scene.environment) { foreach ($name in $scene.environment.Keys) { $set[$name] = $scene.environment[$name] } }
   # (What a window keeps between launches is kept in a folder of the scene's own, not in the person's: a scene
   # begins without the windows and tabs of the scene before it, unless it says which scene's it goes on with.)
