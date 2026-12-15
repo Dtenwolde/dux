@@ -185,6 +185,8 @@ $scenes += @(
   @{ steps = '48-download-list.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-list'); DUX_MODEL_CATALOGUE = $small }; server = $true },
   @{ steps = '49-download-ask.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-ask'); DUX_MODEL_CATALOGUE = $small }; server = $true }
 )
+# (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
+$scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)

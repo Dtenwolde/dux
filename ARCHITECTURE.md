@@ -1251,13 +1251,19 @@ Another platform shows the same block with its own panel. The conversation as va
 and `mapColumns` (what it is drawn from); a `.map` block whose map is shown has no grid. The
 view calls `AskConversationModel.showMap` for the switch (the answer is the sentence to show
 when there is no map) and draws `AskMaps.scene` of the result's rows: the shapes with their
-names, radii and colours, the title for the window, the notes under the map. Until a platform
-has that view its program says so to every conversation (`AskConversationModel.drawsMaps`,
+names, radii and colours, the title for the window, the notes under the map. A program whose
+window has no such view says so to every conversation (`AskConversationModel.drawsMaps`,
 handed to `AskTools.drawsMaps`): the tool is not offered to the model there, and the
 paragraph and the passages go with the tool. The shared rules themselves draw a map wherever
-they are not told otherwise, so their tests are the same on every platform. The core of the
-Windows app says no for now (a test of the core states it) and has the switch and the
-scene's words as commands (`askMap`, `askMapScene`).
+they are not told otherwise, so their tests are the same on every platform.
+
+The Windows app shows the block with the map panel of its grid (`docs/WINDOWS.md`, "The map
+panel"): the core hands the scene's shapes to the map's side (`askMapPanel`; `askMapWindow`
+for a window of its own), which draws `Geometry`'s `MapScene`. That is why a shape's name,
+radius and place in the palette are also in `Geometry` (`MapItem`; `MapSceneBuilder` writes
+the names where there is room and leaves the world's names the rest; `MapSession.readout`
+says the name under the pointer), with the same rules as the Mac's `MapRenderer`. The switch
+and the scene's words are commands as well (`askMap`, `askMapScene`).
 
 Not built: colouring the shapes by a column (it needs a legend); a click on a shape that
 selects its row; a map in the SQL editor's results beyond the grid's own.
