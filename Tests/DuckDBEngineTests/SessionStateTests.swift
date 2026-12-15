@@ -10,8 +10,10 @@ func commandLineClient() -> URL? {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let bundled = root.appendingPathComponent("build/dux.app/Contents/Helpers/duckdb")
     if FileManager.default.isExecutableFile(atPath: bundled.path) { return bundled }
-    let versions = (try? FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("build/duckdb"), includingPropertiesForKeys: nil)) ?? []
-    return versions.map { $0.appendingPathComponent("duckdb") }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    // By path: the folder may be a link to where the client was fetched, and a listing by URL does not follow one.
+    let directory = root.appendingPathComponent("build/duckdb")
+    let versions = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+    return versions.sorted().map { directory.appendingPathComponent($0).appendingPathComponent("duckdb") }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
 }
 
 /// Runs the client in `directory` with a home of its own there; what it wrote to standard output.

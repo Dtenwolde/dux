@@ -239,9 +239,11 @@ func qaRun(_ model: DatabaseWindowModel, _ sql: String, tab: QueryTabModel? = ni
         let tab = try #require(model.selectedTab)
         tab.text = "SELECT count(*) FROM range(100000000000)"
         tab.run(model.engine.syntax.statements(in: tab.text))
-        // Cancelled until it has ended: an interrupt that comes before the engine has begun the statement finds
-        // nothing to interrupt, and the count would then run for minutes (after a fixed 50 ms it had not begun, on a busy machine).
+        // Cancelled once the statement is in the run, and until the run has ended: a cancel before the run has taken
+        // its first statement leaves a run of nothing, and an interrupt before the engine has begun the statement
+        // finds nothing to interrupt (after a fixed 50 ms either can be so on a busy machine).
         let run = Task { await tab.waitForRun() }
+        for _ in 0..<Int(TestTiming.patience * 200) where tab.runs.isEmpty && tab.isRunning { try await Task.sleep(nanoseconds: 5_000_000) }
         for _ in 0..<Int(TestTiming.patience * 50) where tab.isRunning {
             tab.cancelRun()
             try await Task.sleep(nanoseconds: 20_000_000)
