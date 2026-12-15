@@ -214,6 +214,9 @@ final class Core {
         return ["key": key(handle), "columns": columns, "rowCount": handle.rowCount, "complete": handle.isComplete]
     }
 
+    /// Said after the reason why a statement is not previewed, while the rows of an earlier preview are still shown.
+    static let olderRows = "The rows are those of the last preview"
+
     private func sqlState() -> [String: Any] {
         guard let tab = model.selectedTab else { return ["body": "empty", "status": ""] }
         let pane = tab.paneState()
@@ -223,10 +226,23 @@ final class Core {
         if case .failed(let why) = model.phase { status = why }
         if model.phase == .opening { status = "Opening the database…" }
         // The editor's own line about the preview: what it waits for, why there is none.
-        if let note = editing.note(of: tab), !pane.isRunning { status = note }
+        // (Not over the result of a run of this very text: "not previewed, Ctrl+Enter to run" under "Table created".)
+        if let note = editing.note(of: tab), !pane.isRunning, !tab.showsTheRunOfItsText { status = note }
         if let note = editing.note, !pane.isRunning { status = note }
+        // The statement as it is now is not previewed (it changes something, the preview is paused, statements above it
+        // have not been run): the rows that are there are those of the last preview. They say so, and are dimmed as
+        // they are while a newer text is being previewed.
+        var older = false
+        if !pane.isRunning, case .grid = pane.body, pane.source == .preview, !pane.isHistorical {
+            switch tab.previewNote {
+            case .paused, .notPreviewable: older = true
+            default: older = editing.pendingRun(of: tab) != nil
+            }
+        }
+        if older { status += (status.isEmpty ? "" : "  ·  ") + Core.olderRows }
         state["status"] = Core.keys(status)
-        state["dimmed"] = pane.isDimmed
+        state["dimmed"] = pane.isDimmed || older
+        state["older"] = older
         if let pending = editing.pendingRun(of: tab), !pane.isRunning { state["pendingRun"] = pending.title }
         switch pane.body {
         case .empty:
