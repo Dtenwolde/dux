@@ -12,6 +12,8 @@ is Sql.Show.Results on
 clickat Sql.Show.Execution
 is Sql.Show.Execution on
 wait Sql.Execution.Title 10 ^Execution of the run\. Total time: .* Result rows: 7
+# (The Column Explorer is beside the rows only, as on the Mac.)
+gone Sql.Explorer.Title 5
 wait Sql.Execution.Box.4 10 GROUP_BY, .* 7 rows
 wait Sql.Execution.Box.6 5 ^HASH_JOIN, .*%\), 2,000,000 rows
 wait Sql.Execution.TimeTitle 5 Where the time went

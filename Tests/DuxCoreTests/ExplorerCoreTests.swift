@@ -32,6 +32,11 @@ extension CoreTests {
         #expect(Self.explorerPart(core)["shown"] as? Bool == true)
         try await Fixture.wait("the statistics") { core.explorer.model.phase == .complete }
         #expect(Fixture.sawEvent { $0["event"] as? String == "explorer" })
+        // Beside the Execution side there is no explorer, as on the Mac; back at the rows it is there again.
+        _ = core.call(["cmd": "executionShow", "shown": true])
+        #expect(Self.explorerPart(core)["shown"] as? Bool == false)
+        _ = core.call(["cmd": "executionShow", "shown": false])
+        #expect(Self.explorerPart(core)["shown"] as? Bool == true)
         answer = core.call(["cmd": "explorer"])
         #expect(answer["title"] as? String == "Columns" && answer["basis"] as? String == "exact, 5,000 rows" && answer["loading"] as? Bool == false && answer["showsCards"] as? Bool == true)
         #expect(answer["notice"] == nil && answer["canRetry"] as? Bool == false && answer["revision"] as? Int == Self.explorerPart(core)["revision"] as? Int)

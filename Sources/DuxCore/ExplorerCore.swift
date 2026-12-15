@@ -53,7 +53,9 @@ final class ExplorerCore {
             isDimmed = pane.isDimmed
         }
         model.show(handle)
-        isShown = ExplorerOutline.isShown(wanted: isWanted, areaWidth: areaWidth, isWaitingForResult: waiting, wasShown: isShown,
+        // (Beside the Execution side there is no explorer, as on the Mac.)
+        let showsExecution = core.mode == "sql" && core.model.selectedTab?.savedPaneMode == "execution"
+        isShown = ExplorerOutline.isShown(wanted: isWanted, areaWidth: areaWidth, showsExecution: showsExecution, isWaitingForResult: waiting, wasShown: isShown,
                                           hasResultToExplain: StatisticsModel.describes(handle))
         // (Nothing is computed for an explorer that is not in sight.)
         model.isActive = isShown
