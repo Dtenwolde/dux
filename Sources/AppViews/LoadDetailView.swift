@@ -167,7 +167,7 @@ public final class LoadDetailViewController: NSViewController {
     }
 
     /// The lines of the panel as they read now, row by row: name, value, note.
-    var lines: [[String]] { rows.map { [$0.title, $0.value.stringValue, $0.note.stringValue] } }
+    public var lines: [[String]] { rows.map { [$0.title, $0.value.stringValue, $0.note.stringValue] } }
     var memoryIsWarned: Bool { rows[1].value.textColor == LoadColours.warning }
 
     public func show(_ reading: LoadReading, history: LoadHistory) {

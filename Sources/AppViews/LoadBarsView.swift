@@ -120,7 +120,7 @@ public final class LoadBarsView: NSView, LoadObserver, NSPopoverDelegate {
     // MARK: readings
 
     /// Whether readings are of use: the view is in a window that can be seen, and neither it nor a view above it is hidden.
-    public var wantsLoad: Bool { window != nil && !isHiddenOrHasHiddenAncestor && (canBeSeen(self) || popover?.isShown == true) }
+    public var wantsLoad: Bool { window != nil && !isHiddenOrHasHiddenAncestor && (canBeSeen(self) || popover != nil) }
 
     public func loadDidChange(_ reading: LoadReading, history: LoadHistory) {
         show(reading, history: history)
@@ -249,14 +249,16 @@ public final class LoadBarsView: NSView, LoadObserver, NSPopoverDelegate {
 
     // MARK: the detail panel
 
-    public var detailIsShown: Bool { popover?.isShown ?? false }
+    public var detailIsShown: Bool { popover != nil }
     /// The panel's view controller while the panel is up.
-    public var detailController: NSViewController? { detail }
+    public var detailController: LoadDetailViewController? { detail }
 
     /// Opens the detail panel over the bars, or closes it when it is open.
     public func toggleDetail() {
-        if let popover, popover.isShown {
-            popover.performClose(nil)
+        if let popover {
+            popover.close()
+            // (The panel is gone for this view at once; the system says so only when it has faded.)
+            closed(popover)
             return
         }
         let detail = LoadDetailViewController()
@@ -274,6 +276,11 @@ public final class LoadBarsView: NSView, LoadObserver, NSPopoverDelegate {
     }
 
     public func popoverDidClose(_ notification: Notification) {
+        if let closing = notification.object as? NSPopover { closed(closing) }
+    }
+
+    private func closed(_ closing: NSPopover) {
+        guard closing === popover else { return }
         popover = nil
         detail = nil
         monitor?.observersChanged()

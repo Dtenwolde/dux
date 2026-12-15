@@ -7,15 +7,18 @@ import SystemLoad
 
 extension Shots {
     /// What the app is doing in a picture: cores in use, memory of the app and of its helper, and transfers in MB/s.
-    private struct LoadState {
+    struct LoadState {
         var cores: Double
         var appMemory: Double
         var helperMemory: Double
         var read = 0.0, written = 0.0, received = 0.0
+
+        /// The model answering: most cores busy in the helper's name, its memory beside the app's.
+        static let answering = LoadState(cores: 7.6, appMemory: 0.9, helperMemory: 5.8, read: 3)
     }
 
     /// A minute that begins quietly and ends in `state`, as the model shows it: 240 samples, a quarter of a second apart.
-    private static func load(endingIn state: LoadState, quietUntil rise: Int = 150) -> LoadModel {
+    static func load(endingIn state: LoadState, quietUntil rise: Int = 150) -> LoadModel {
         var model = LoadModel()
         let gigabyte = Double(1 << 30)
         var cpu = 0.0, read = 0.0, written = 0.0, received = 0.0
@@ -60,11 +63,24 @@ extension Shots {
         let model = load(endingIn: states[2].1)
         bars.show(model.reading, history: model.history)
         bars.toggleDetail()
-        await pause(0.6)
         guard bars.detailIsShown, let detail = bars.detailController else { throw Failure(description: "the load bars' detail panel did not open") }
-        try capture(of: detail, "load-detail" + suffix, in: options)
+        try await wait("the load bars' detail panel to be up") { detail.view.window?.isVisible ?? false }
+        guard detail.view.frame.size == LoadDetailViewController.size else { throw Failure(description: "the load bars' detail panel is \(detail.view.frame.size)") }
+        print("shots: the load bars' detail panel: " + detail.lines.map { $0.joined(separator: " | ") }.joined(separator: "; "))
         bars.toggleDetail()
-        try await wait("the load bars' detail panel to close", timeout: 5) { !bars.detailIsShown }
+        guard !bars.detailIsShown else { throw Failure(description: "the load bars' detail panel did not close") }
+        // Its picture: the same panel in a plain window of its own (a popover of a window that is on no screen
+        // is not always there to be drawn).
+        let panel = LoadDetailViewController()
+        panel.show(model.reading, history: model.history)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: LoadDetailViewController.size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = panel
+        window.backgroundColor = .windowBackgroundColor
+        place(window, size: LoadDetailViewController.size)
+        await pause(0.3)
+        try capture(window, "load-detail" + suffix, in: options)
+        window.close()
         bars.show(LoadReading())
     }
 }
