@@ -51,6 +51,8 @@ final class Core {
     /// (For AroundCore.swift: why the last model file could not be imported, and whether DuckDB runs in the terminal.)
     var importProblem: String?
     var terminalIsRunning: Bool { terminal?.isRunning ?? false }
+    /// The result grids (GridCore.swift).
+    lazy var grids = GridCore(core: self)
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -112,6 +114,7 @@ final class Core {
     /// What changed since the last time is told once (called after the main queue's work has run).
     func flush() {
         sidebarTick()
+        grids.flush()
         if stateChanged {
             stateChanged = false
             // (Foundation on Windows writes the preferences when it is told to, not when the program ends.)
@@ -263,7 +266,7 @@ final class Core {
 
     // MARK: commands
 
-    private func slot(of target: String) -> ResultSlot? {
+    func slot(of target: String) -> ResultSlot? {
         if target.hasPrefix("ask:") { return model.ask.slot(for: String(target.dropFirst(4))) }
         if target == "summary" { return model.summary.rows }
         return model.selectedTab?.visibleSlot
@@ -346,7 +349,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]
