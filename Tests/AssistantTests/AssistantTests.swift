@@ -134,9 +134,14 @@ func collect(_ stream: AsyncStream<AssistantEvent>) async -> [AssistantEvent] {
     }
 
     @Test func aSlowDownloadCanBePausedAndResumed() async throws {
-        let library = MockModelLibrary(bytesPerSecond: 2_600_000_000)
+        // (Slow enough to be under way for minutes, and paused when something has arrived: with a download of one
+        // second paused after a fixed 0.18 s, a test that was not given the processor in time found nothing arrived, or all of it.)
+        let library = MockModelLibrary(bytesPerSecond: 26_000_000)
         await library.download("abacus-4b")
-        try await Task.sleep(nanoseconds: 180_000_000)
+        for _ in 0..<12_000 {
+            if case .downloading(let received, _, _) = await library.state(of: "abacus-4b"), received > 0 { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         await library.pause("abacus-4b")
         guard case .downloading(let received, let total, true) = await library.state(of: "abacus-4b") else {
             Issue.record("not paused: \(await library.state(of: "abacus-4b"))")
@@ -256,12 +261,20 @@ func collect(_ stream: AsyncStream<AssistantEvent>) async -> [AssistantEvent] {
     @Test func lettingGoOfTheStreamCancelsGeneration() async throws {
         let tools = CannedTools()
         let model = assistant(MockScript([.call(ToolName.runQuery, ["sql": "SELECT 1"]), .hang]))
+        final class Seen: @unchecked Sendable {
+            private let lock = NSLock()
+            private var events = 0
+            func add() -> Int { lock.withLock { events += 1; return events } }
+            var count: Int { lock.withLock { events } }
+        }
+        let seen = Seen()
         let task = Task { () -> Int in
             var count = 0
-            for await _ in model.ask(request, tools: tools) { count += 1 }
+            for await _ in model.ask(request, tools: tools) { count = seen.add() }
             return count
         }
-        try await Task.sleep(nanoseconds: 150_000_000)
+        // (Until the call and its answer have come, not after a fixed 0.15 s.)
+        for _ in 0..<12_000 where seen.count < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
         task.cancel()
         // The loop ends (it would hang for good otherwise), after the one call and its answer.
         #expect(await task.value >= 2)
