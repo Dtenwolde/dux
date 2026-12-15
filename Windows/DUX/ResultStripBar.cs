@@ -99,7 +99,7 @@ internal sealed class ResultStripBar : Grid
         if (title.Length > 0) content.Children.Add(new TextBlock { Text = title, Style = Ui.Style("CaptionTextBlockStyle"), VerticalAlignment = VerticalAlignment.Center });
         list.Content = content;
         ToolTipService.SetToolTip(list, about.Text("help"));
-        AutomationProperties.SetName(list, about.Text("title") + (title.Length > 0 ? ", " + about.Text("help") : ""));
+        AutomationProperties.SetName(list, about.Text("title") + ", " + about.Text("help"));
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         for (var i = 0; i < entries.Count; i++)
         {

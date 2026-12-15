@@ -175,6 +175,8 @@ internal sealed class ResultGrid : UserControl
     private static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     private static readonly string? TimingFile = Environment.GetEnvironmentVariable("DUX_GRID_TIMING");
 
+    private Point downAt;
+
     /// <summary>Escape with nothing of the grid's to give up.</summary>
     public event Action? Escaped;
 
@@ -677,6 +679,8 @@ internal sealed class ResultGrid : UserControl
             grip.PointerReleased += (sender, args) => { sizing = null; ((UIElement)sender).ReleasePointerCapture(args.Pointer); };
             grip.PointerCaptureLost += (_, _) => sizing = null;
             grip.DoubleTapped += (_, args) => { Core.Call("gridFit", ("target", target), ("column", column), ("first", topRow), ("count", PageRows + 1)); args.Handled = true; Refresh(); };
+            // (Over the heads on both of its sides: a press a little right of the line sizes too, and does not sort.)
+            Canvas.SetZIndex(grip, 1);
             headerCells.Children.Add(grip);
         }
     }
@@ -703,7 +707,7 @@ internal sealed class ResultGrid : UserControl
     {
         Canvas.SetLeft(element, x);
         // (A line of text of this size is about 19 high; the glyph of a chevron 9.)
-        var own = element is TextBlock { FontFamily: var family } && ReferenceEquals(family, Icons) ? 9 : element is Path ? 18 : 19;
+        var own = element is TextBlock { FontFamily: var family } && ReferenceEquals(family, Icons) ? 9 : element is Path or Canvas ? 18 : 19;
         Canvas.SetTop(element, top + Math.Floor((lineHeight - own) / 2));
         view.Cells.Children.Add(element);
     }
@@ -721,7 +725,7 @@ internal sealed class ResultGrid : UserControl
         return block;
     }
 
-    private Path Sketch(JsonElement sketch)
+    private Canvas Sketch(JsonElement sketch)
     {
         var figures = new PathGeometry { FillRule = FillRule.EvenOdd };
         static IEnumerable<Point> Points(JsonElement flat) { var a = flat.EnumerateArray().Select(v => v.GetDouble()).ToArray(); for (var i = 0; i + 1 < a.Length; i += 2) yield return new Point(a[i], a[i + 1]); }
@@ -735,13 +739,24 @@ internal sealed class ResultGrid : UserControl
             figure.Segments.Add(segment);
             figures.Figures.Add(figure);
         }
-        var group = new GeometryGroup { FillRule = FillRule.EvenOdd };
+        var drawing = new Canvas { Width = 40, Height = 18, IsHitTestVisible = false };
         if (sketch.Part("polygons") is JsonElement polygons) foreach (var polygon in polygons.EnumerateArray()) foreach (var ring in polygon.EnumerateArray()) Figure(ring, true);
         if (sketch.Part("lines") is JsonElement drawn) foreach (var line in drawn.EnumerateArray()) Figure(line, false);
-        group.Children.Add(figures);
-        if (sketch.Part("dots") is JsonElement dots) foreach (var dot in Points(dots)) group.Children.Add(new EllipseGeometry { Center = dot, RadiusX = 1.6, RadiusY = 1.6 });
-        return new Path { Data = group, Stroke = palette.Sketch, Fill = palette.SketchFill, StrokeThickness = 1.25, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-                          Width = 40, Height = 18, IsHitTestVisible = false };
+        if (figures.Figures.Count > 0)
+        {
+            drawing.Children.Add(new Path { Data = figures, Stroke = palette.Sketch, Fill = palette.SketchFill, StrokeThickness = 1.25, StrokeLineJoin = PenLineJoin.Round,
+                                            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        }
+        if (sketch.Part("dots") is JsonElement dots)
+        {
+            foreach (var dot in Points(dots))
+            {
+                var mark = new Ellipse { Width = 4.4, Height = 4.4, Fill = palette.Sketch };
+                Canvas.SetLeft(mark, dot.X - 2.2); Canvas.SetTop(mark, dot.Y - 2.2);
+                drawing.Children.Add(mark);
+            }
+        }
+        return drawing;
     }
 
     private void Bind(GridRowView view, int row, JsonElement described, double width)
@@ -1018,6 +1033,7 @@ internal sealed class ResultGrid : UserControl
         if (!point.Properties.IsLeftButtonPressed) return;
         clickedBranch = null;
         movedSinceDown = false;
+        downAt = point.Position;
         var keys = args.KeyModifiers;
         var shift = keys.HasFlag(VirtualKeyModifiers.Shift);
         if (view == null || column == -2) { Apply(Core.Call("gridPointer", ("target", target), ("kind", "clear"))); return; }
@@ -1047,6 +1063,8 @@ internal sealed class ResultGrid : UserControl
             return;
         }
         if (!dragging) return;
+        // (A hand is not still while it clicks: a few points are no drag.)
+        if (!movedSinceDown && Math.Abs(point.X - downAt.X) < 4 && Math.Abs(point.Y - downAt.Y) < 4) return;
         movedSinceDown = true;
         clickedBranch = null;
         var inside = new Point(Math.Min(Math.Max(point.X, 1), ViewWidth - 1), Math.Min(Math.Max(point.Y, 1), ViewHeight - 1));

@@ -9,12 +9,19 @@ wait Sql.Status 30 ^Run · 4 rows · 3 columns
 wait Sql.Grid.Cell.0.2 10 ^Point
 wait Sql.Grid.Cell.2.2 5 ^Polygon
 shot grid-geometry-cells-light
-# A click on the drawing opens the map under the row.
+# With the keys: Space on a geometry's cell opens its map under the row, and closes it again.
+clickat Sql.Grid.Cell.0.1
+key Right
+key Space
+wait Sql.Grid.State 10 maps=r1:240
+key Space
+wait Sql.Grid.State 10 maps= focused
+# A click on the drawing does the same.
 clickat Sql.Grid.Fold.2.2
 wait Sql.Grid.State 10 maps=r3:240
 wait Sql.Grid.MapPanel.2 20 .+
-some Sql.Grid.MapPanel.2.ZoomIn
-some Sql.Grid.MapPanel.2.OpenInWindow
+enabled Sql.Grid.MapPanel.2.ZoomIn yes
+enabled Sql.Grid.MapPanel.2.OpenInWindow yes
 sleep 1500
 shot grid-geometry-map-light
 theme dark
@@ -32,17 +39,10 @@ dragat Sql.Grid.MapGrip.2 0 120
 wait Sql.Grid.State 5 maps=r3:3[5-6]\d
 sleep 1200
 shot grid-geometry-map-higher-light
-# With the keys: Space on a geometry's cell opens its map, and closes it again.
-clickat Sql.Grid.Cell.0.1
-key Right
-key Space
-wait Sql.Grid.State 10 maps=r1:240,r3:3[5-6]\d
-key Space
-wait Sql.Grid.State 10 maps=r3:3[5-6]\d
 # In a window of its own.
 clickat Sql.Grid.MapPanel.2.OpenInWindow
 window Map: geom, row 3
-some Map.Window.ZoomIn
+enabled Map.Window.ZoomIn yes
 sleep 1200
 shot grid-geometry-window-light
 key Escape
@@ -55,7 +55,7 @@ key Shift+Down
 key Shift+Down
 wait Sql.Grid.State 5 selection=r1c3:r3c3
 rclickat Sql.Grid.Cell.1.2
-some Sql.Grid.Menu.map
+enabled Sql.Grid.Menu.map yes
 screenshot grid-geometry-menu-light
 click Sql.Grid.Menu.map
 window Map: 3 geometries of geom

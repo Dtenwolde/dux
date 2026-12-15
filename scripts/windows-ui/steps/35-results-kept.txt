@@ -45,8 +45,8 @@ key Escape
 wait Sql.Results.Latest 5 , shown$
 # A card's menu: a pin, the SQL to the clipboard and into the editor, and the statement run again.
 rclickat Sql.Results.Card.1
-some Sql.Results.Menu.rerun
-some Sql.Results.Menu.remove
+enabled Sql.Results.Menu.rerun yes
+enabled Sql.Results.Menu.remove yes
 screenshot results-menu-light
 click Sql.Results.Menu.togglePin
 wait Sql.Results.Card.1 5 , pinned
@@ -66,16 +66,16 @@ count Sql.Results.Card. 4
 wait Sql.Results.Card.2 5 , pinned
 # The list of all, at the strip's end: a line for each; the one chosen is shown.
 click Sql.Results.List
-some Sql.Results.Line.3
-some Sql.Results.Clear
+wait Sql.Results.Line.3 5 SELECT
+wait Sql.Results.Clear 5 ^Clear Results$
 screenshot results-list-light
 click Sql.Results.Line.3
 wait Sql.Grid.State 10 rows=3
 wait Sql.Results.Card.3 5 , shown$
 # A narrow window: the cards that fit, the number of the others on the button; the one shown keeps its card.
-size 560 700
+size 500 700
 wait Sql.Results.List 5 \d (has|have) no card here
-some Sql.Results.Card.3
+enabled Sql.Results.Card.3 yes
 inside Sql.Results.List
 shot results-narrow-light
 size 1200 800

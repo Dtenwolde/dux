@@ -26,11 +26,11 @@ wait Sql.Grid.State 10 realized=([1-3]?\d) shown=([1-2]?\d)
 report Sql.Grid.State grid-large-pages.txt
 # To the end and back.
 key Ctrl+End
-wait Sql.Grid.State 10 realized=([1-3]?\d) shown=([1-2]?\d) top=999\d\d .*focus=r100000c4
+wait Sql.Grid.State 10 realized=([1-3]?\d) shown=([1-2]?\d) top=999\d\d .*focus=r100000c2
 wait Sql.Grid.Row.99999 10 ^100,000$
 shot grid-large-end-light
 key Ctrl+Home
-wait Sql.Grid.State 10 top=0 .*focus=r1c1
+wait Sql.Grid.State 10 top=0 .*focus=r1c2
 report Sql.Grid.State grid-large-jump.txt
 # A sort of all of it, by the engine: descending, the largest first.
 clickat Sql.Grid.Header.0

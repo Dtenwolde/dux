@@ -6,7 +6,7 @@ wait Sql.Show.Results 10 Results
 set Sql.Editor SELECT a.i % 7 AS k, count(*) AS n, sum(d.i) AS total FROM range(2000000) a(i) JOIN range(2000000) b(i) ON a.i = b.i JOIN range(1000) c(i) ON b.i % 1000 = c.i JOIN range(50) d(i) ON c.i % 50 = d.i GROUP BY ALL ORDER BY k;
 click Sql.Run
 wait Sql.Status 60 ^Run · 7 rows · 3 columns
-wait Sql.PaneTitle 5 Result of the run
+wait Sql.Results.Latest 5 ^Latest result
 is Sql.Show.Results on
 # The switch at the head of the result, with a real click: the rows give way to the picture of the run.
 clickat Sql.Show.Execution
