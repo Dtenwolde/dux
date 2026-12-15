@@ -153,6 +153,9 @@ internal sealed class MapPanel : UserControl
         };
         Unloaded += (_, _) =>
         {
+            // (Moved from one row's place to another's, the panel is told that it left after it is told that it came:
+            // it is still there then, and goes on listening.)
+            if (IsLoaded) return;
             if (listening) { Core.Event -= OnEvent; listening = false; }
             if (watched != null) { watched.Changed -= OnRootChanged; watched = null; }
             settle.Stop();
