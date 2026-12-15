@@ -197,6 +197,7 @@ public sealed partial class MainWindow
                 if (mode == "ask") askPane.FocusInput(); else editor.FocusBox();
                 break;
             case "file.newTerminalWindow": case "file.reopenTab": case "view.hideQueryLog": case "query.nextTab": case "query.previousTab":
+            case "query.older": case "query.newer": case "query.latest": case "query.clearResults": case "query.clearAll":
                 Core.Call("command", ("id", id));
                 break;
             case "file.open": ChooseFile(); break;

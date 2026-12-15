@@ -60,7 +60,6 @@ public enum AppCommands {
     private static func own(_ keys: String...) -> AppCommand.Windows { .menu(keys: keys, listens: false) }
     private static let plain = AppCommand.Windows.menu(keys: [], listens: false)
 
-    private static let history = "Earlier results of a tab are not kept on Windows yet."
     private static let session = "Windows and their tabs are not kept between launches on Windows yet."
     private static let editor = "Comes with the editor's completion and documentation."
 
@@ -115,12 +114,12 @@ public enum AppCommands {
             AppCommand("query.runAll", ["Query", "Run All"], "⇧⌘↩", own("Ctrl+Shift+Enter")),
             AppCommand("query.cancel", ["Query", "Cancel"], "⌘.", own("Esc", "Ctrl+Break")),
             AppCommand("query.livePreview", ["Query", "Live Preview"], "⇧⌘L", .notYet("Comes with the editor's live preview (Ctrl+Shift+L is kept for it).")),
-            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", .notYet(history)),
-            AppCommand("query.older", ["Query", "Show Older Result"], "⌥⌘←", .notYet(history)),
-            AppCommand("query.newer", ["Query", "Show Newer Result"], "⌥⌘→", .notYet(history)),
-            AppCommand("query.latest", ["Query", "Show Latest Result"], "⌥⌘↑", .notYet(history)),
-            AppCommand("query.clearResults", ["Query", "Clear Results"], nil, .notYet(history)),
-            AppCommand("query.clearAll", ["Query", "Clear All Including Pinned"], nil, .notYet(history)),
+            AppCommand("query.keep", ["Query", "Keep Result"], "⌘D", .notYet("Keeps the live preview's result: it comes with the editor's live preview. The result of every run is kept as it is.")),
+            AppCommand("query.older", ["Query", "Show Older Result"], "⌥⌘←", keys("Ctrl+Alt+Left"), group: true),
+            AppCommand("query.newer", ["Query", "Show Newer Result"], "⌥⌘→", keys("Ctrl+Alt+Right")),
+            AppCommand("query.latest", ["Query", "Show Latest Result"], "⌥⌘↑", keys("Ctrl+Alt+Up")),
+            AppCommand("query.clearResults", ["Query", "Clear Results"], nil, plain),
+            AppCommand("query.clearAll", ["Query", "Clear All Including Pinned"], nil, plain),
             AppCommand("query.format", ["Query", "Format SQL"], "⌥⌘L", own("Ctrl+Shift+F"), group: true),
             AppCommand("query.formatAll", ["Query", "Format All SQL"], "⌥⇧⌘L", own("Shift+Alt+F")),
             AppCommand("query.selectStatement", ["Query", "Select Statement"], nil, plain),

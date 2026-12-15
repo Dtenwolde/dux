@@ -38,6 +38,8 @@
 #   dblclickat <id>                  two real clicks, as fast as a double click is
 #   dragat <id> <dx> <dy>            presses the left button on the element's middle, moves by so many pixels, lets go
 #   dragedge <id> <dx>               the same from just right of the element's right edge (a divider there)
+#   dbledge <id>                     two real clicks just right of the element's right edge (a divider there)
+#   clipboard <regex>                fails unless the text on the clipboard matches
 #   dialog <seconds>                 a dialog of the system's has to come within the seconds; a click on its Cancel closes it
 #   wheel <id> <notches>             turns the mouse's wheel over the element: so many notches up, or down when negative
 #   gone <id> [<seconds>]            fails when there still is such an element on screen after the seconds (5)
@@ -397,6 +399,16 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $x, $y = Reach $id 1 3
         [Drive]::Drag($x, $y, [int]$dx, 0)
         Start-Sleep -Milliseconds 500
+      }
+      'dbledge' {
+        $x, $y = Reach $rest 1 3
+        [Drive]::Click($x, $y); Start-Sleep -Milliseconds 80; [Drive]::Click($x, $y)
+        Start-Sleep -Milliseconds 600
+      }
+      'clipboard' {
+        $has = [System.Windows.Forms.Clipboard]::GetText()
+        if ($has -notmatch $rest) { throw "the clipboard does not match '$rest'; it holds: $($has.Substring(0, [Math]::Min(400, $has.Length)))" }
+        Write-Output "ok: the clipboard matches $rest"
       }
       'dialog' {
         # A dialog of the system's (a file chooser) is a window of its own: it has to come, and goes again.

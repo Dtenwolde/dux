@@ -169,6 +169,9 @@ internal sealed class ResultGrid : UserControl
     /// <summary>The core says that a map is to have a window of its own.</summary>
     public static Action<string, string>? OpenMapWindow;
 
+    /// <summary>Escape with nothing of the grid's to give up.</summary>
+    public event Action? Escaped;
+
     private readonly string target;
     private readonly string id;
     private readonly Grid root = new();
@@ -465,7 +468,7 @@ internal sealed class ResultGrid : UserControl
         {
             var watch = TimingFile != null ? Stopwatch.StartNew() : null;
             for (var round = 0; round < 4; round++) { pending = false; LayOnce(); if (!pending) break; }
-            if (watch != null) { try { File.AppendAllText(TimingFile!, string.Create(CultureInfo.InvariantCulture, $"{rowCount}\t{shown.Count}\t{shown.Count + spare.Count}\t{watch.Elapsed.TotalMilliseconds:F2}\n")); } catch { } }
+            if (watch != null) Timed(watch.Elapsed.TotalMilliseconds);
         }
         finally { laying = false; }
     }
@@ -547,6 +550,34 @@ internal sealed class ResultGrid : UserControl
         SayState();
     }
 
+    // MARK: measuring (only with DUX_GRID_TIMING set: a file that gets a line for each layout and each late frame)
+
+    private int lays;
+    private double layMost, frameMost;
+    private long lastLay, lastFrame;
+    private bool framesWatched;
+
+    private void Timed(double milliseconds)
+    {
+        lays++;
+        layMost = Math.Max(layMost, milliseconds);
+        lastLay = Stopwatch.GetTimestamp();
+        if (!framesWatched) { framesWatched = true; Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnFrame; }
+        try { File.AppendAllText(TimingFile!, string.Create(CultureInfo.InvariantCulture, $"lay\t{rowCount}\t{topRow}\t{shown.Count}\t{shown.Count + spare.Count}\t{milliseconds:F2}\n")); } catch { }
+    }
+
+    /// <summary>The time between two frames while the grid is being moved: what a person would see as a stutter.</summary>
+    private void OnFrame(object? sender, object args)
+    {
+        var now = Stopwatch.GetTimestamp();
+        var gap = lastFrame == 0 ? 0 : Stopwatch.GetElapsedTime(lastFrame, now).TotalMilliseconds;
+        var moving = lastLay != 0 && Stopwatch.GetElapsedTime(lastLay, now).TotalMilliseconds < 200;
+        lastFrame = now;
+        if (!moving || gap <= 0) return;
+        if (gap > frameMost) frameMost = gap;
+        if (gap > 34) { try { File.AppendAllText(TimingFile!, string.Create(CultureInfo.InvariantCulture, $"frame\t{rowCount}\t{topRow}\t{gap:F1}\n")); } catch { } }
+    }
+
     private GridRowView ViewFor(int row)
     {
         if (shown.TryGetValue(row, out var view)) return view;
@@ -569,6 +600,7 @@ internal sealed class ResultGrid : UserControl
         text.Append(" open=").Append(string.Join(",", shown.Values.Where(v => v.Extra > 0).OrderBy(v => v.Row).Select(v => $"r{v.Row + 1}+{v.Extra}")));
         text.Append(" maps=").Append(string.Join(",", shown.Values.Where(v => v.MapColumn >= 0).OrderBy(v => v.Row).Select(v => $"r{v.Row + 1}:{(int)v.MapHeight}")));
         text.Append(" focused=").Append(FocusState != FocusState.Unfocused ? "yes" : "no");
+        if (TimingFile != null) text.Append(CultureInfo.InvariantCulture, $" lays={lays} layMost={layMost:F0}ms frameMost={frameMost:F0}ms");
         if (stateText.Text != text.ToString()) { stateText.Text = text.ToString(); AutomationProperties.SetName(stateText, text.ToString()); }
     }
 
@@ -1108,7 +1140,7 @@ internal sealed class ResultGrid : UserControl
         var answer = Core.Call("gridKey", ("target", target), ("key", name), ("shift", shift), ("ctrl", control), ("alt", alt), ("pageRows", PageRows), ("first", topRow));
         var outcome = answer.Text("outcome");
         if (outcome == "none") return;
-        if (outcome == "escape") return;       // (the window's: a result that is kept goes back to the latest)
+        if (outcome == "escape") { Escaped?.Invoke(); return; }       // (the window's: an earlier result goes back to the latest)
         args.Handled = true;
         Apply(answer);
         if (outcome == "inspect") { Inspect(); return; }

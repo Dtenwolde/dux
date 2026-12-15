@@ -57,6 +57,7 @@ struct GridCoreTests {
 
         // Sorting is the engine's; the row that was folded out is still folded out where it now is.
         _ = core.call(["cmd": "sort", "target": "sql", "column": 0])
+        try await Fixture.wait("the order") { ((Self.call(core, "gridState")["columns"] as? [[String: Any]])?[0]["sort"] as? String) == "ascending" }
         _ = core.call(["cmd": "sort", "target": "sql", "column": 0])
         try await Fixture.wait("the other order") { ((Self.call(core, "gridState")["columns"] as? [[String: Any]])?[0]["sort"] as? String) == "descending" }
         #expect(Self.call(core, "gridState")["order"] as? Int ?? 0 >= 1)
@@ -65,6 +66,7 @@ struct GridCoreTests {
         #expect((moved["cells"] as? [Any])?[0] as? String == "1" && moved["extra"] as? Int == 4)
 
         // Copying puts the text on the clipboard (here: into a variable), in the format asked for.
+        try await Self.loaded(core)
         var copied: [String] = []
         let put = Clipboard.put
         Clipboard.put = { copied.append($0); return true }

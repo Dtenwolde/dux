@@ -90,6 +90,7 @@ final class Core {
         model.onConversationsChange = { [weak self] in self?.changed() }
         model.onCatalogChange = { [weak self] in self?.catalogChanged() }
         model.summary.onChange = { [weak self] in self?.changed() }
+        applyResultBudget()
         sample = AskSample.penguins(resources: Bundle.main.executableURL?.deletingLastPathComponent(), environment: environment)
         Task { @MainActor in
             do { try await model.open() } catch { Log.line("open failed: \(error)") }
@@ -349,7 +350,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]

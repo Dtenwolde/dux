@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBarArea);
         Title = "DUX";
         SqlGridHost.Content = sqlGrid;
+        PlaceResultStrip();
         EditorHost.Content = editor;
         SplitterHost.Content = splitter;
         splitter.Moved += by => { editorHeight = Math.Max(60, EditorRow.ActualHeight + by); FitEditor(); };
@@ -209,6 +210,7 @@ public sealed partial class MainWindow : Window
         // (With nothing to say it is not there: a text that can be selected takes the pointer over all of its place, above the grid.)
         SqlMessage.Visibility = SqlMessage.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         sqlKey = result?.Text("key") ?? "";
+        RenderResultStrip();
         if (chart) RequestChart("sql", sqlKey, SqlResultArea, ref sqlChartFor); else sqlChartFor = "";
     }
 
