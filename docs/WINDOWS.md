@@ -139,14 +139,18 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   move in it, Tab takes the row, Enter takes it once the person has looked at the list (moved in it or typed on),
   Esc dismisses it, Ctrl+Space calls it and sends it away. A dot, a comma, a space or an opening bracket takes
   the row that was chosen with the arrows first. A click takes a row.
-- **Signatures.** Inside the brackets of a call, a card above the line shows the function's signature with the
-  argument that is being written in bold (and said in words in its accessible name). Shift+Alt+Down and
+- **Signatures.** Inside the brackets of a call, a card shows the function's signature with the argument that
+  is being written in bold (and said in words in its accessible name). It stands above the line that is being
+  typed with the line before it left free, so that both can be read; under the line where there is no room above. Shift+Alt+Down and
   Shift+Alt+Up go through the function's other signatures. Esc sends it away.
 - **What a name is.** The pointer at rest on a function, a table or a column, or Shift+F1 with the cursor in it,
   shows the same card with what the name is. (F1 alone is DUX Help everywhere in the window, as ⌘? is on the
   Mac, where the editor's own key is the help's key with one more held, ⌃⌘?.)
 - **Live preview.** A query is run while it is written (as the Mac does it: limited, never a statement that
-  changes something) and its rows are in the result pane; the status line says "Preview". What DuckDB says is
+  changes something) and its rows are in the result pane; the status line says "Preview". The status line is at
+  the foot of the view, as wide as the window: it takes a second line in a narrow window before anything is cut.
+  For a statement that is not previewed it says why, and while the rows of an earlier preview are still there
+  they are dimmed and the line says that they are those of the last preview. What DuckDB says is
   wrong is marked where it is while typing, with the fix when DuckDB proposes one. A query on a table that a
   statement further up would make is not an error: that statement gets a mark in the margin ("needed"), the status
   line says what the query depends on, and a button runs the statements above. The Live button in the row at the
@@ -330,8 +334,23 @@ Things that were learned the hard way:
 - Use the system's brushes and styles (`ThemeResource`), so that light, dark and high contrast follow the system.
   A brush looked up in code (`Application.Current.Resources[...]`) is the theme's of that moment and stays so
   when the theme changes: name it in markup instead (a style or a template made with `XamlReader`).
+- A program for the console that the app starts beside itself (the model's helper, the system's `tar`) must be
+  started with `CREATE_NO_WINDOW`: the app has no console, and Windows gives such a child one of its own, which
+  is a window on the person's screen for as long as the child runs. Foundation's `Process` cannot say so;
+  `WindowlessProcess` (Sources/Assistant) starts these, and .NET's `ProcessStartInfo.CreateNoWindow` does it for
+  what the window starts. The scenes play the model's answers from a file and start no helper, which is how
+  this was missed: the scene with the model (5, `-Ask`) now fails when a window or a console comes up with the
+  helper, ends the app outright and fails when the helper is still there afterwards.
 - A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
-- `DUX_LOG=<file>` also gets `<file>.window`: what the window says when something in it fails.
+  The same goes for every other job that starts in that desktop session while a scene runs, a build as much as a
+  scene: its console is in front for about half a second, and the keys that are struck meanwhile go to it. That
+  is what a character missing from a typed text was (one `n` of a word, once in some eighty typings); start such
+  jobs without a window (`conhost.exe --headless cmd.exe /c ...`). `drive.ps1` says in a `note:` line whose
+  window was in front when it sees one there.
+- `DUX_LOG=<file>` also gets `<file>.window`: what the window says when something in it fails, and
+  `<file>.edits`: a line for every key and character the editor's text box was given, every change of its text
+  with what the core was told, every change the editor made itself, and when the window or the box lost the
+  keyboard. When a typed text is not what was typed, the lines say whether the character arrived.
 - Commands belong where they cannot be pushed out of sight at a small window size: in the row at the top.
 - An element can be the child of one panel only. Make a new one for a view that is made anew; adding the old one
   again ends the app ("No installed components were detected").
@@ -356,9 +375,11 @@ Things that were learned the hard way:
   `ActualTheme` fixes it: it then stays light when the system goes dark.
 - Foundation on Windows writes the preferences when it is told to (`synchronize`), not when the program ends:
   the core does so whenever the state changed.
-- A key that is injected as a character (the scenes' `type`) reaches the text box as text: `BeforeTextChanging`
-  does not see it the way it sees a key of the keyboard. What must happen before a typed character (the chosen
-  suggestion taken by a comma) is therefore also done by the core when the character arrives (`edit`).
+- What must happen in the place of a typed character (the chosen suggestion taken by a comma, a closing bracket
+  typed over its partner) is done by the core when the character has arrived (`edit`), as a change after it.
+  `BeforeTextChanging` cannot be used for it: by then the box has moved its cursor past the character already,
+  for a key of the keyboard as for one that is injected as a character (the scenes' `type`), and what is worked
+  out from the cursor there is worked out for the wrong place.
 - A popup that is a child of the editor's own grid is in the window's picture (`PrintWindow`) and in its
   automation tree; a `Flyout` is a window of its own and in neither.
 - Rows made in code keep the brushes they were made with: when the theme changes, make them again. A
@@ -636,13 +657,16 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
   the pointer is moved and pressed and keys are struck as the system sees a mouse and a keyboard do it. Use it
   for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
   may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
+  `typefast` and `typekeys` hand a whole text to the system in one piece, as characters and as keys of the
+  keyboard: it arrives as fast as the app takes it, and `squeezed` then looks for every character of it.
 
 Every scene has a number of its own (`-Only` goes by it): 1 to 4 and 6 to 9 are the window, files, the terminal
 and the editor's text; 10 to 15 Ask and the sidebar; 16 to 19 what stands beside the editor's text (suggestions,
 signatures and cards, the live preview, the cursor's ways); 20 to 27 Settings, the menu and its keys, the help,
 About and the list of models; 28 a name dragged out of the sidebar; 29 a copy that does not update itself; 30 to
 36 the result (nested values, the selection and what is copied, a hundred thousand rows, the Column Explorer, the
-Execution side, the earlier results, geometries and their maps); 40 to 45 files and windows; 5 is
+Execution side, the earlier results, geometries and their maps); 37 statements typed faster than anybody types; 38
+the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

@@ -26,6 +26,12 @@
 #   clickat <id>                     a real click: the pointer is moved to the element's middle and the left button
 #                                    pressed and let go, as the system sees a mouse do it (SendInput)
 #   type <text>                      real key strokes, one for each character, to whatever has the keyboard
+#   typefast <text>                  the same characters handed to the system in one piece: they arrive as fast as the app
+#                                    takes them, faster than anybody types, and nothing can come between them
+#   typekeys <text>                  the same with the keys of the keyboard (Shift held where a character needs it): a text
+#                                    box hears those as keys, before the character is in its text
+#   squeezed <id> <seconds> <text>   until the element's text is this text, white space and the case of letters apart:
+#                                    every character that was typed is there, once, in its place, however it was laid out
 #   key <Enter|Tab|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Back|Delete|Space|F1|F2|F3|F5|F6|F10|F11|F12|Slash|Period|Comma|Backslash|Plus|Minus|a letter|a digit>
 #                                    one real key stroke; with keys held: key Ctrl+Enter, key Ctrl+Shift+F, key Shift+Alt+F
 #   paste <text>                     puts the text on the clipboard and strikes Ctrl+V (\n is a line break)
@@ -56,6 +62,10 @@
 #   ids <id prefix>                  prints the elements whose id begins so, with what they say
 #   count <id prefix> <number>       fails unless so many elements have an id that begins so
 #   width <id> <least> <most>        fails unless the element is so many pixels wide
+#   nowindow <process name> <seconds>
+#                                    until a program of that name runs (the model's helper), and fails when a window of
+#                                    it, or a console, has come onto the desktop since the scene began
+#   height <id> <least> <most>       fails unless the element is so many pixels high (a line of text that took a second line)
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
 #                                    into it with real key strokes and Enter chooses it
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
@@ -147,7 +157,31 @@ public static class Drive {
     System.Threading.Thread.Sleep(120); SendInput(1, Mouse(0x0004), 40);
   }
   public static void Wheel(int x, int y, int notches) { SetCursorPos(x, y); System.Threading.Thread.Sleep(150); var b = Mouse(0x0800); BitConverter.GetBytes(notches * 120).CopyTo(b, 16); SendInput(1, b, 40); }
-  public static void Char(char c) { SendInput(1, Key(0, c, 0x0004), 40); SendInput(1, Key(0, c, 0x0004 | 0x0002), 40); }
+  // (A key the system does not take is said: the text would lack a character and nothing would say why.)
+  static void Sent(uint taken, int wanted) { if (taken != (uint)wanted) throw new InvalidOperationException("the system took " + taken + " of " + wanted + " key events (error " + Marshal.GetLastWin32Error() + ")"); }
+  public static void Char(char c) { Sent(SendInput(1, Key(0, c, 0x0004), 40), 1); Sent(SendInput(1, Key(0, c, 0x0004 | 0x0002), 40), 1); }
+  // Many characters handed over in one piece: nothing comes between them, and they wait in the system's queue for the app.
+  public static void Burst(string text) {
+    var b = new byte[80 * text.Length];
+    for (int i = 0; i < text.Length; i++) { Key(0, text[i], 0x0004).CopyTo(b, 80 * i); Key(0, text[i], 0x0004 | 0x0002).CopyTo(b, 80 * i + 40); }
+    Sent(SendInput((uint)(2 * text.Length), b, 40), 2 * text.Length);
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern short VkKeyScan(char c);
+  // The same as keys of the keyboard, with Shift where the character needs it.
+  public static void BurstKeys(string text) {
+    var events = new List<byte[]>();
+    foreach (char c in text) {
+      short k = VkKeyScan(c);
+      if (k == -1 || (k & 0x0600) != 0) throw new InvalidOperationException("this keyboard has no plain key for '" + c + "'");
+      ushort vk = (ushort)(k & 0xFF); bool shift = (k & 0x0100) != 0;
+      if (shift) events.Add(Key(0x10, 0, 0));
+      events.Add(Key(vk, 0, 0)); events.Add(Key(vk, 0, 0x0002));
+      if (shift) events.Add(Key(0x10, 0, 0x0002));
+    }
+    var b = new byte[40 * events.Count];
+    for (int i = 0; i < events.Count; i++) events[i].CopyTo(b, 40 * i);
+    Sent(SendInput((uint)events.Count, b, 40), events.Count);
+  }
   public static void Stroke(ushort vk) { SendInput(1, Key(vk, 0, 0), 40); SendInput(1, Key(vk, 0, 0x0002), 40); }
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
@@ -155,19 +189,29 @@ public static class Drive {
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(SPOT p);
   // Whose window is at this place of the screen: the process's number.
   public static uint OwnerAt(int x, int y) { uint pid; GetWindowThreadProcessId(WindowFromPoint(new SPOT { X = x, Y = y }), out pid); return pid; }
+  // Whose window has the keyboard when it is not this window's program: its process's number; 0: nobody else.
+  // (A console that opens for a job that starts in the same desktop session is in front for about half a second.)
+  public static uint Other(IntPtr window) {
+    IntPtr front = GetForegroundWindow();
+    if (front == IntPtr.Zero || front == window) return 0;
+    uint mine, theirs; GetWindowThreadProcessId(window, out mine); GetWindowThreadProcessId(front, out theirs);
+    return mine == theirs ? 0 : theirs;
+  }
   // The window in front again, when another program's window came before it (the system lets a program do that after a key of its own).
-  public static void Front(IntPtr window) {
+  // (True: another program's window had come before it.)
+  public static bool Front(IntPtr window) {
     IntPtr front = GetForegroundWindow();
     // (A window that was shown without being made the active one can lie above the active one.)
-    if (front == window) { BringWindowToTop(window); return; }
+    if (front == window) { BringWindowToTop(window); return false; }
     // (A menu of the app is a window of its own: taking the front from it would close it.)
     uint mine, theirs; GetWindowThreadProcessId(window, out mine); GetWindowThreadProcessId(front, out theirs);
-    if (front != IntPtr.Zero && mine == theirs) return;
+    if (front != IntPtr.Zero && mine == theirs) return false;
     // (Alt lets this program bring a window to the front; the key without a meaning between its going down and up
     // keeps the window that gets it from taking the lone Alt as the call for its access keys.)
     Hold(0x12, true); Hold(0xE8, true); Hold(0xE8, false); Hold(0x12, false);
     SetForegroundWindow(window); System.Threading.Thread.Sleep(250);
     Raise(window);
+    return true;
   }
   // Above the other windows, also above one that another program put on top without taking the keyboard: for a
   // moment the window is one that stays on top, which the system lets any program ask for.
@@ -183,6 +227,17 @@ public static class Drive {
       if (p == pid && IsWindowVisible(h) && c.ToString() == "WinUIDesktopWin32WindowClass") { found = h; return false; } return true; }, IntPtr.Zero);
     return found;
   }
+  // The windows on the desktop that can be seen: "<handle> <process> <class> <title>" each.
+  public static string[] Shown() {
+    var all = new List<string>();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(128); GetClassName(h, c, 128);
+      var t = new StringBuilder(160); GetWindowText(h, t, 160);
+      all.Add(h.ToInt64() + " " + p + " " + c + " " + t); return true; }, IntPtr.Zero);
+    return all.ToArray();
+  }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   // (A file chooser is a window of a helper process of the system's: any dialog on the desktop counts.)
   public static IntPtr Dialog() {
     IntPtr found = IntPtr.Zero;
@@ -246,6 +301,9 @@ $main = [IntPtr]::Zero
 for ($i = 0; $i -lt 100 -and $main -eq [IntPtr]::Zero; $i++) { $main = [Drive]::MainWindow([uint32]$process.Id); if ($main -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
 if ($main -eq [IntPtr]::Zero) { Write-Output 'failed: DUX has no window'; exit 1 }
 New-Item -ItemType Directory -Force $Shots | Out-Null
+# (The windows that were on the desktop before the scene: `nowindow` looks for those that came since.)
+$before = @{}
+foreach ($window in [Drive]::Shown()) { $before[($window -split ' ')[0]] = $true }
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($main)
 # An element of the window by its id; or of a menu of the app, which is a window of its own beside the app's.
@@ -260,6 +318,20 @@ function Find([string]$id) {
   }
   return $null
 }
+# The name of the program a window belongs to, for a note.
+function Whose([uint32]$id) {
+  if ($id -eq 0) { return 'nobody' }
+  $other = Get-Process -Id $id -ErrorAction SilentlyContinue
+  if ($other) { return $other.ProcessName }
+  return "process $id"
+}
+
+# After text that was handed over in one piece: said, when another program's window is in front (what was left of the text went to it).
+function Taken([string]$text) {
+  $who = [Drive]::Other($main)
+  if ($who -ne 0) { Write-Output "note: a window of $(Whose $who) came to the front while '$text' was typed: what was left of it may have gone there" }
+}
+
 function Element([string]$id) {
   for ($i = 0; $i -lt 40; $i++) {
     $found = Find $id
@@ -293,7 +365,7 @@ Add-Type -AssemblyName System.Windows.Forms
 # screen (the pictures are of 1200 by 800 whatever the screen is), and the pointer cannot leave the screen: when the
 # place is not on it, the window is moved, as a person would drag it, until it is.
 function Reach($id, [double]$alongX = 0.5, [double]$extraX = 0) {
-  [Drive]::Front($main)
+  [void][Drive]::Front($main)
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   for ($try = 0; $try -lt 2; $try++) {
     # A list that is still scrolling to its end has the element out of sight, or on its way: the place is taken
@@ -417,7 +489,31 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         [Drive]::Click($x, $y)
         Start-Sleep -Milliseconds 500
       }
-      'type' { foreach ($c in $rest.ToCharArray()) { [Drive]::Front($main); [Drive]::Char($c); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 300 }
+      'type' {
+        foreach ($c in $rest.ToCharArray()) {
+          # (Another program's window that comes to the front takes the keys: said, so that a character missing from the text is explained.)
+          $who = Whose ([Drive]::Other($main))
+          if ([Drive]::Front($main)) { Write-Output "note: a window of $who was in front before '$c' was typed; the window was brought back" }
+          [Drive]::Char($c); Start-Sleep -Milliseconds 25
+          $who = [Drive]::Other($main)
+          if ($who -ne 0) { Write-Output "note: a window of $(Whose $who) came to the front while '$c' was typed: the character may have gone to it" }
+        }
+        Start-Sleep -Milliseconds 300
+      }
+      'typefast' { [void][Drive]::Front($main); [Drive]::Burst($rest); Start-Sleep -Milliseconds 300; Taken $rest }
+      'typekeys' { [void][Drive]::Front($main); [Drive]::BurstKeys($rest); Start-Sleep -Milliseconds 300; Taken $rest }
+      'squeezed' {
+        $id, $seconds, $wanted = $rest -split ' ', 3
+        $wanted = ($wanted -replace '\s', '').ToLowerInvariant()
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = Said (Element $id) } catch { $seen = '' }
+          if ((($seen -replace '\s', '').ToLowerInvariant()) -ceq $wanted) { break }
+          if ((Get-Date) -gt $until) { throw "after $seconds s $id is not '$wanted' (white space and case apart); it says: $seen" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: $id has every character of '$wanted'"
+      }
       'key' {
         $codes = @{ Enter = 0x0D; Tab = 0x09; Up = 0x26; Down = 0x28; Left = 0x25; Right = 0x27; Home = 0x24; End = 0x23; Escape = 0x1B; Back = 0x08; Delete = 0x2E
                     PageUp = 0x21; PageDown = 0x22; Space = 0x20; F1 = 0x70; F2 = 0x71; F3 = 0x72; F5 = 0x74; F6 = 0x75; F12 = 0x7B; Slash = 0xBF; Period = 0xBE; Backslash = 0xDC; Plus = 0xBB; Minus = 0xBD }
@@ -429,7 +525,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $code = if ($codes.ContainsKey($name)) { $codes[$name] } elseif ($name.Length -eq 1 -and $name -match '[A-Za-z0-9]') { [int][char]$name.ToUpper() } else { throw "unknown key '$rest'" }
         $down = @()
         foreach ($part in $parts[0..($parts.Count - 2)]) { if ($parts.Count -gt 1) { if (-not $held.ContainsKey($part)) { throw "unknown key '$rest'" }; $down += $held[$part] } }
-        [Drive]::Front($main)
+        [void][Drive]::Front($main)
         foreach ($vk in $down) { [Drive]::Hold([uint16]$vk, $true); Start-Sleep -Milliseconds 30 }
         [Drive]::Stroke([uint16]$code)
         [array]::Reverse($down)
@@ -438,7 +534,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'paste' {
         [System.Windows.Forms.Clipboard]::SetText((Unescape $rest).Replace("`r", "`r`n"))
-        [Drive]::Front($main)
+        [void][Drive]::Front($main)
         [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 30; [Drive]::Stroke(0x56); Start-Sleep -Milliseconds 30; [Drive]::Hold(0x11, $false)
         Start-Sleep -Milliseconds 400
       }
@@ -531,7 +627,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           [Drive]::PostMessage($found, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep -Milliseconds 1200
           throw 'the dialog did not go with a click on Cancel'
         }
-        [Drive]::Front($main)
+        [void][Drive]::Front($main)
       }
       'choose' {
         # A file chooser of the system's has to come; the file's name is typed into it and Enter chooses it.
@@ -551,7 +647,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           throw 'the dialog did not take the file'
         }
         Write-Output "ok: the file was chosen"
-        [Drive]::Front($main)
+        [void][Drive]::Front($main)
       }
       'wheel' {
         $id, $notches, $with = $rest -split ' '
@@ -616,6 +712,38 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if ($w -lt [int]$least -or $w -gt [int]$most) { throw "$id is $w pixels wide, not $least to $most" }
         Write-Output "ok: $id is $w pixels wide"
       }
+      'nowindow' {
+        # A program the app starts beside itself has no window: a program for the console that is started without
+        # saying so gets a console of its own from Windows, and that is a window on the person's screen.
+        $name, $seconds = $rest -split ' '
+        $until = (Get-Date).AddSeconds([double]$seconds)
+        while (-not (Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+          if ((Get-Date) -gt $until) { throw "no $name is running after $seconds s" }
+          Start-Sleep -Milliseconds 200
+        }
+        # (A console comes within a moment of the program; looked for a little longer than that.)
+        $looked = (Get-Date).AddSeconds(3)
+        do {
+          $theirs = @(Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.Id })
+          foreach ($window in [Drive]::Shown()) {
+            $handle, $owner, $class, $title = $window -split ' ', 4
+            if ($before[$handle] -or $owner -eq [string]$process.Id) { continue }
+            # (Its own window; or a console, which belongs to the program that hosts consoles and has the name of
+            # the program in it as its title. Another job's console on the same desktop has another title.)
+            if ($theirs -contains $owner -or ($class -in 'ConsoleWindowClass', 'CASCADIA_HOSTING_WINDOW_CLASS', 'PseudoConsoleWindow' -and $title -like "*$name*")) {
+              throw "a window came up while $name runs: '$title' ($class, of $(Whose ([uint32]$owner)))"
+            }
+          }
+          Start-Sleep -Milliseconds 200
+        } while ((Get-Date) -lt $looked)
+        Write-Output "ok: $name runs ($($theirs -join ', ')) and has no window"
+      }
+      'height' {
+        $id, $least, $most = $rest -split ' '
+        $h = [int](Element $id).Current.BoundingRectangle.Height
+        if ($h -lt [int]$least -or $h -gt [int]$most) { throw "$id is $h pixels high, not $least to $most" }
+        Write-Output "ok: $id is $h pixels high"
+      }
       'is' {
         # A switch, a ticked command of a menu, or one choice of several: whether it is on.
         $id, $wanted = $rest -split ' '
@@ -667,7 +795,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         Write-Output "ok: $id is enabled: $now"
       }
       'focused' {
-        [Drive]::Front($main)
+        [void][Drive]::Front($main)
         $has = [System.Windows.Automation.AutomationElement]::FocusedElement
         $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
         $found = $false; $names = @()
@@ -800,7 +928,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           $whole = (Element $id).Current.BoundingRectangle
           $x = [int]($whole.X + 24); $y = [int]($whole.Y + 14)
         } else { throw "the character at $offset of $id is not on screen" }
-        [Drive]::Front($main)
+        [void][Drive]::Front($main)
         if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { [Drive]::Raise($main); Start-Sleep -Milliseconds 200 }
         if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { throw "the character at $offset of $id is covered by another program's window, or not on the screen" }
         if ($word -eq 'hoverat') {
@@ -825,6 +953,9 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
     }
   } catch {
     Write-Output "failed: $line : $($_.Exception.Message)"
+    # (Another program's window in front explains keys that did not arrive.)
+    $who = [Drive]::Other($main)
+    if ($who -ne 0) { Write-Output "note: a window of $(Whose $who) is in front of the app's" }
     # What the window looked like when the step failed: <folder>\failed.png.
     try {
       $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null

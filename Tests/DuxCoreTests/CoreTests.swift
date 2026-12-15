@@ -272,6 +272,30 @@ struct CoreTests {
         #expect((core.state()["editor"] as? [String: Any])?["autoFormat"] as? String == "never")
     }
 
+    /// A bracket typed over a selection goes around it. The window's text box has replaced the selection with the
+    /// bracket when it says so: the core answers with what was selected, between the bracket and its partner.
+    @Test func aBracketTypedOverASelectionGoesAroundIt() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        _ = core.call(["cmd": "newTab"])
+        _ = core.call(["cmd": "editorSet", "autoFormat": "never", "livePreview": false])
+        defer {
+            _ = core.call(["cmd": "editorSet", "autoFormat": "asYouType", "livePreview": true])
+            _ = core.call(["cmd": "closeTab"])
+        }
+        let before = "select name from ships"
+        _ = core.call(["cmd": "edit", "text": before, "start": 7, "length": 4])
+        // "name" is selected and "(" is typed: the box has "select ( from ships", its cursor after the bracket.
+        let answer = core.call(["cmd": "edit", "at": 7, "removed": 4, "inserted": "(", "size": before.utf16.count - 3, "start": 8, "length": 0])
+        let edit = try #require(answer["edit"] as? [String: Any])
+        #expect(answer["as"] as? String == "typed")
+        #expect(edit["start"] as? Int == 7 && edit["length"] as? Int == 1 && edit["text"] as? String == "(name)")
+        #expect(edit["selStart"] as? Int == 8 && edit["selLength"] as? Int == 4)
+        // A letter over a selection is a letter.
+        _ = core.call(["cmd": "edit", "text": before, "start": 7, "length": 4])
+        #expect(core.call(["cmd": "edit", "at": 7, "removed": 4, "inserted": "x", "size": before.utf16.count - 3, "start": 8, "length": 0])["edit"] == nil)
+    }
+
     /// What stands beside the text, as the window asks for it: the list of suggestions while a word is typed and
     /// the keys that work it, the signature of a call, the card of a name, the live preview and its error with
     /// the fix DuckDB proposes, the statements a preview waits for, and the cursor's ways through the text.
