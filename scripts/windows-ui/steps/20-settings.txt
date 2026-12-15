@@ -31,6 +31,10 @@ focused Setting.TerminalFontSize
 number Setting.TerminalFontSize 14
 key Up
 number Setting.TerminalFontSize 15
+# When DUX opens: the windows and tabs of last time, as it comes.
+key Tab
+focused Setting.RestoreWindowsAtLaunch
+chosen Setting.RestoreWindowsAtLaunch ^Restore windows and tabs from last time$
 # New windows open in the terminal; no question before a running session is closed.
 key Tab
 focused Setting.NewWindowMode
@@ -73,6 +77,13 @@ key Tab
 focused Setting.AutoCloseBracketsAndQuotes
 key Tab
 focused Settings.Help.data
+# Data: databases of the last session are attached again; a new database is in memory, as it comes.
+key Tab
+focused Setting.ReattachDatabases
+is Setting.ReattachDatabases on
+key Tab
+focused Setting.KeepScratchDatabasesOnDisk
+is Setting.KeepScratchDatabasesOnDisk off
 key Tab
 focused Setting.AutoinstallExtensions
 is Setting.AutoinstallExtensions on
