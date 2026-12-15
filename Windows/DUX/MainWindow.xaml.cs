@@ -49,16 +49,7 @@ public sealed partial class MainWindow : Window
         Title = "DUX";
         SqlGridHost.Content = sqlGrid;
         PlaceResultStrip();
-        // The status at the end of the row of commands has what room the buttons leave. Cut short, it says the
-        // whole in its tip; with room for a few letters only it is not shown (a stub says nothing).
-        void FitStatus()
-        {
-            var cut = SqlStatus.IsTextTrimmed;
-            SqlStatus.Opacity = cut && SqlStatus.ActualWidth < 96 ? 0 : 1;
-            ToolTipService.SetToolTip(SqlStatus, cut ? SqlStatus.Text : null);
-        }
-        SqlStatus.IsTextTrimmedChanged += (_, _) => FitStatus();
-        SqlStatus.SizeChanged += (_, _) => FitStatus();
+        SqlStatus.Loaded += (_, _) => { if (SqlStatus.Parent is FrameworkElement row) row.SizeChanged += (_, _) => FitStatus(); FitStatus(); };
         AddExecution();
         EditorHost.Content = editor;
         SplitterHost.Content = splitter;
@@ -123,6 +114,17 @@ public sealed partial class MainWindow : Window
             case "terminal": terminal.Changed(); break;
             case "closed": reallyClosing = true; Close(); break;
         }
+    }
+
+    /// <summary>The status at the end of the row of commands has what room the buttons leave. Cut short, it says
+    /// the whole in its tip; with room for a few letters only it is not shown (a stub says nothing).</summary>
+    private void FitStatus()
+    {
+        var room = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(SqlStatus).Width - SqlStatus.Margin.Left - SqlStatus.Margin.Right;
+        // (By the count of its letters: the text's own width is not known while it is cut.)
+        var cut = SqlStatus.IsTextTrimmed || SqlStatus.Text.Length * 6.5 > room;
+        SqlStatus.Opacity = cut && room < 96 ? 0 : 1;
+        ToolTipService.SetToolTip(SqlStatus, cut ? SqlStatus.Text : null);
     }
 
     private void Render()
@@ -215,6 +217,7 @@ public sealed partial class MainWindow : Window
         RunIcon.Glyph = running ? "\uE71A" : "\uE768";
         AutomationProperties.SetName(RunButton, running ? "Cancel" : "Run");
         SqlStatus.Text = sql.Text("status");
+        FitStatus();
         // Statements above the one that is previewed have not been run: a button runs them.
         var pending = running ? "" : sql.Text("pendingRun");
         RunPendingButton.Content = pending;
