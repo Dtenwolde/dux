@@ -28,6 +28,8 @@ public sealed partial class MainWindow
         Grid.SetRow(notice, 1);
         Grid.SetColumn(notice, 2);
         Canvas.SetZIndex(notice, 5);
+        // (A page covers the sidebar too, which was made after it and would otherwise show through it.)
+        Canvas.SetZIndex(PageHost, 4);
         Ui.Name(notice, "Window.Notice", "Notice");
         // (The window's name and what it is on, for a screen reader and for the scenes.)
         AutomationProperties.SetAutomationId(TitleText, "Window.Title");

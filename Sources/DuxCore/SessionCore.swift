@@ -238,11 +238,11 @@ final class SessionCore {
             case .file:
                 let file = URL(fileURLWithPath: kept.database.path ?? "")
                 location = .file(file)
-                if !FileManager.default.fileExists(atPath: file.path) { missingFile = file.lastPathComponent }
+                if !FilePresence.exists(file.path) { missingFile = file.lastPathComponent }
             case .scratchFile:
                 scratchNumber = kept.database.scratchNumber
                 let file = URL(fileURLWithPath: kept.database.path ?? "")
-                if FileManager.default.fileExists(atPath: file.path) { location = .file(file) } else {
+                if FilePresence.exists(file.path) { location = .file(file) } else {
                     window.database = DatabaseReference(kind: .memory, scratchNumber: scratchNumber)
                     notice = "Scratch \(scratchNumber ?? 1)’s database file was removed from the app’s folder; its tables are gone. Your query tabs are kept."
                 }
@@ -402,8 +402,7 @@ extension Core {
     /// The recent files that are still there, newest first.
     func recentPaths() -> [String] {
         Preferences.fresh()
-        Log.line("recent: \(Core.outline.workbench.recentDatabases.map { "\($0) \(FileManager.default.fileExists(atPath: $0)) \(GetFileAttributesW($0.wide) != INVALID_FILE_ATTRIBUTES)" })")
-        return Core.outline.workbench.recentDatabases.filter { FileManager.default.fileExists(atPath: $0) }
+        return Core.outline.workbench.recentDatabases.filter { FilePresence.exists($0) }
     }
 
     /// Something was opened: it is the first of the recent files, here and in the list Windows keeps for the app's
@@ -504,7 +503,7 @@ extension Core {
             return
         }
         // ("Replace" was confirmed in the panel: the file that is there goes to the Recycle Bin.)
-        if FileManager.default.fileExists(atPath: file.path) { Core.recycle(file) }
+        if FilePresence.exists(file.path) { Core.recycle(file) }
         // The tabs a file of this name had are not the new database's.
         session.sessions.remove(key)
         launch(with: [WindowLaunch.databaseFlag, file.path])

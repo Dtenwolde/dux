@@ -38,6 +38,7 @@ key Escape
 key Escape
 gone Menu.File
 # Ask's start page shows them.
+size 1200 800
 mode Ask
 wait Ask.Start 30 Tell me about my data
 wait Ask.Start.Recent 5 ^Recent$

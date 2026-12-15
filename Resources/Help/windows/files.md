@@ -28,7 +28,7 @@ The installer makes {{app}} known to Windows for DuckDB database files (`.duckdb
 
 A file that is opened this way, or given to `DUX.exe` on a command line, opens as it does from {{menu:File > Open…}}: a database in a window of its own, anything else in the window that was last in front. When the app is not open yet, it opens with that file.
 
-{{menu:File > Open Recent}} lists the last files you opened, and so does the start page of Ask; {{ui:Clear Menu}} at its end forgets them. A file that is no longer there leaves the list when you choose it.
+{{menu:File > Open Recent}} lists the last files you opened, and so does the start page of Ask; {{ui:Clear Menu}} at its end forgets them. A file that is no longer there is not listed.
 
 ## What is kept {#kept}
 
