@@ -29,11 +29,16 @@ import Testing
     }
 
     @Test func theWholeModelGoesOnTheGPUUnlessALayerCountIsGiven() async throws {
-        // The app: all layers, as it always was.
+        // The app: all layers, as it always was. (On Windows the helper is left to say how many fit the card's memory.)
         let rig = try Rig()
         _ = await rig.events(request())
         let launch = try #require(rig.launches.first)
-        #expect(launch[try #require(launch.firstIndex(of: "-ngl")) + 1] == "99")
+        #if os(Windows)
+        let all = "auto"
+        #else
+        let all = "99"
+        #endif
+        #expect(launch[try #require(launch.firstIndex(of: "-ngl")) + 1] == all)
         await rig.close()
         // `duckdb-ask --gpu-layers 0` (DUCKDB_APP_GPU_LAYERS): the processor only.
         let onProcessor = try Rig(gpuLayers: 0)

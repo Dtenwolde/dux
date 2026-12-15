@@ -77,6 +77,8 @@ jobs:
       # (scripts/build-windows.ps1). Not llama.cpp's. Only in this job: what is built to be
       # signed and released is built as on a developer's machine.
       DUX_WARNINGS_AS_ERRORS: "1"
+      # x64 gets the second helper, for graphics cards (llama-server-vulkan.exe), as the release does.
+      LLAMA_GPU: ${{ matrix.arch == 'amd64' && 'vulkan' || 'off' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -470,6 +472,9 @@ jobs:
     timeout-minutes: 120
     env:
       ARCH: ${{ matrix.arch }}
+      # x64 gets the second helper, for graphics cards (llama-server-vulkan.exe): built with the Vulkan SDK
+      # that scripts/build-inputs.lock pins, which the script downloads, checks and unpacks.
+      LLAMA_GPU: ${{ matrix.arch == 'amd64' && 'vulkan' || 'off' }}
       # The number of this build, the program's fourth number: the same one the job `sign`
       # gives the installer, which the script refuses to make from an app of another number.
       # (The job `test` gives none, to the app and to the installer alike.)
