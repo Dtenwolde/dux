@@ -71,6 +71,9 @@ final class Core {
         model = DatabaseWindowModel(engine: engine, location: plan.databases.first.map { .file($0) } ?? .memory, options: options)
         if model.location == .memory { model.scratchNumber = 1 }
         if model.tabs.isEmpty { _ = model.newTab() }
+        // The window does not draw the map of an answer yet: the model is not given the `map` tool, and an answer
+        // that asks for a map has its rows. (The shared rules draw one wherever they are not told otherwise.)
+        model.forEveryConversation { $0.drawsMaps = false }
         model.onTabChange = { [weak self] tab, change in
             if change != .text {
                 self?.editing.tabChanged(tab)

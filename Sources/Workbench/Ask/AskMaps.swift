@@ -76,16 +76,6 @@ public enum AskMaps {
     /// The radius of a point that is sized by a number: from the smallest to the largest value.
     public static let radii = 3.0...12.0
 
-    /// Whether the model is given the `map` tool. A platform whose window does not draw a map block yet says no:
-    /// its answers would have a result nobody can see.
-    public static let modelMayDraw: Bool = {
-        #if os(Windows)
-        return false
-        #else
-        return true
-        #endif
-    }()
-
     // MARK: what was asked for
 
     /// The columns a call of the `map` tool names. All optional: what is left out is looked for.

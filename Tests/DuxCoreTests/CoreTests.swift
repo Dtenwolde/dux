@@ -447,6 +447,30 @@ struct CoreTests {
         try await Fixture.wait("the preview of the query") { (Fixture.sql(core)["result"] as? [String: Any])?["rowCount"] as? Int == 1 && Fixture.sql(core)["pendingRun"] == nil }
     }
 
+    /// What the window for Windows does today: it has no view of a map in an answer, so its core tells every
+    /// conversation, the ones to come as well, not to draw one. The model is not given the `map` tool, and an
+    /// answer that asks for a map all the same has its rows.
+    @Test func anAnswerHasNoMapWhileTheWindowDoesNotDrawOne() async throws {
+        let core = try Fixture.started()
+        try await Fixture.wait("the database to open") { (core.state()["phase"] as? String) == "open" }
+        #expect(core.model.conversations.allSatisfy { !$0.drawsMaps })
+        let conversation = core.model.newConversation()
+        defer { _ = core.model.closeConversation(at: core.model.selectedConversation) }
+        #expect(!conversation.drawsMaps)
+        conversation.assistant = MockAssistant(library: MockModelLibrary(ready: ["slide-rule-12b"]), fallback: MockScript([
+            .call(ToolName.map, ["sql": "SELECT * FROM (VALUES ('Amsterdam', 4.90, 52.37), ('Milan', 9.19, 45.46)) t(name, lon, lat)"]),
+            .say("{{result:$1|map}}"),
+        ]))
+        conversation.knowledge = InMemoryKnowledgeSource()
+        conversation.usesToolSession = true
+        conversation.model = { MockModelLibrary.catalogue[1] }
+        conversation.ask("Where are the stations?")
+        await conversation.waitUntilIdle()
+        try await Fixture.wait("the rows of the answer") { conversation.turns.last?.dataBlocks.first?.style == .table }
+        let block = try #require(conversation.turns.last?.dataBlocks.first)
+        #expect(block.map == nil && block.rowCount == 2)
+    }
+
     /// The "Map" switch of a result of an answer: the state says that the map is shown and what it is drawn from, the
     /// scene comes in words for the view that has it, and a result without positions says why in one sentence.
     @Test func theMapSwitchOfAnAnswersResult() async throws {

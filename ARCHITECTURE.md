@@ -1225,9 +1225,12 @@ and `mapColumns` (what it is drawn from); a `.map` block whose map is shown has 
 view calls `AskConversationModel.showMap` for the switch (the answer is the sentence to show
 when there is no map) and draws `AskMaps.scene` of the result's rows: the shapes with their
 names, radii and colours, the title for the window, the notes under the map. Until a platform
-has that view the tool is not offered to the model there (`AskMaps.modelMayDraw`,
-`AskTools.drawsMaps`), and the paragraph and the passages go with the tool. The core of the
-Windows app has the switch and the scene's words as commands (`askMap`, `askMapScene`).
+has that view its program says so to every conversation (`AskConversationModel.drawsMaps`,
+handed to `AskTools.drawsMaps`): the tool is not offered to the model there, and the
+paragraph and the passages go with the tool. The shared rules themselves draw a map wherever
+they are not told otherwise, so their tests are the same on every platform. The core of the
+Windows app says no for now (a test of the core states it) and has the switch and the
+scene's words as commands (`askMap`, `askMapScene`).
 
 Not built: colouring the shapes by a column (it needs a legend); a click on a shape that
 selects its row; a map in the SQL editor's results beyond the grid's own.
