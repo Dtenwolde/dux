@@ -736,6 +736,10 @@ public actor LlamaHelper {
         if forGraphics, !found.usesGraphics {
             for line in box.said where !line.contains("system_info:") { box.note("  the helper said: \(line.trimmingCharacters(in: .whitespaces))") }
         }
+        #if !canImport(Darwin)
+        // (Where no system call names the graphics card beforehand, the next launch expects what this one found.)
+        if let directory = configuration.stateDirectory { found.remember(in: directory, helper: configuration.executable.lastPathComponent) }
+        #endif
         box.tell(found)
         return endpoint
     }

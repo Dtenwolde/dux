@@ -310,7 +310,9 @@ what the Mac does with a file opened from the Finder while the app runs. Argumen
 (the window of that folder), `--terminal`, `--database <file>`.
 
 Closing the last window is what Quit is on the Mac: nothing is asked, and everything comes back, except when
-tables in memory would be lost (`CloseQuestion`, with Save Database As…). Closing one window of several is the
+tables in memory would be lost (`CloseQuestion`, with Save Database As…). An answer stands for that closing:
+Close closes without the question coming again, and Save Database As… closes the window once the database is in
+the file (it stays when no file is chosen or the save fails). Closing one window of several is the
 Mac's closing of a window: a database file's window goes without a question, its tabs stay with the file; for a
 scratch window the Mac's question (Keep for Later, Discard, Save Database As…). The closed windows are the
 folders that say so, the last ten. An empty scratch window leaves nothing behind.
@@ -666,7 +668,13 @@ How the helper is started, and what the log says about it:
 - *Where the model computes* is read from the helper's own lines once the model is loaded, never assumed from
   the build: `using device …`, `offloaded N/M layers to GPU`, `system_info: …`. The app writes it into the log in
   plain words (`the model runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers`, or
-  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models. A helper
+  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models
+  (`In use · runs on the processor (AVX2)`). While no helper has the model loaded (before the first question,
+  and after the helper has stopped) the line says what is expected, as an expectation: `In use · will run on
+  the processor`, with the reason when the helper for graphics cards is there and cannot start; `will run on
+  <card>` when that helper found a card the last time it loaded a model (kept beside its log,
+  `llama-server.runs-on.json`, and for the model in use in the window's memory); and `will run on a graphics
+  card if one can be used, otherwise on the processor` before its first loading (`LlamaRuntime.expectation`). A helper
   for a graphics card that computes on the processor says why (no card it can use, none of the layers went
   there, or it did not start), and the helper's lines about it follow in the log.
 - *A model that the memory has room for three times* stays loaded for half an hour after the last question,
@@ -780,7 +788,8 @@ Execution side, the earlier results, geometries and their maps); 37 statements t
 the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
 answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
 light and dark; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing to
-place, which stay rows with a sentence that says why); 5 is
+place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
+in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
@@ -794,8 +803,8 @@ of their own (`DUX_SESSION`). Scene 45 needs the app installed and is run with
 double click does (`shell start`).
 
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
-`ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
-graphics card).
+`ask-script.json`. `-Ask` adds the scenes with the model on the computer: 5 asks it a question, 53 looks at
+where Settings says the model computes, before it is loaded and after (minutes without a graphics card).
 
 `shot` is a picture of the window itself, whole at any size, without menus and tips (they are windows of their
 own); `screenshot` copies what is on the screen where the window is, with them. For a `screenshot` the window must

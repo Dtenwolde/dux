@@ -74,6 +74,14 @@ public enum ModelCompute: Sendable, Equatable {
         case .graphics(let graphics): return graphics.layers == .none
         }
     }
+
+    /// Where a model will compute, said before any helper has loaded one: "will run on Apple M3 Max", "will run
+    /// on the processor". An expectation, and worded as one; what a helper says after loading takes its place.
+    public var expected: String {
+        guard case .graphics(let graphics) = self, graphics.layers != .none else { return "will run on the processor" }
+        let name = graphics.name ?? "the graphics processor"
+        return graphics.layers == .all ? "will run on \(name)" : "will run partly on \(name), the rest on the processor"
+    }
 }
 
 /// The computer, as far as it decides which model to offer: a value, so that the decision can be
