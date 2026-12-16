@@ -25,6 +25,44 @@ private func outline(_ ask: AskConversationModel) -> [String: Any] {
 
 private func list(_ value: Any?) -> [[String: Any]] { value as? [[String: Any]] ?? [] }
 
+@Suite @MainActor struct TheSourcesOfAnAnswer {
+    /// A source of an answer opens its passage of the documentation: the heading, the text as prose, and where
+    /// it is from. A source that names no passage, or one without documentation, opens nothing.
+    @Test func aSourceOpensItsPassage() async throws {
+        let knowledge = InMemoryKnowledgeSource()
+        let options = try #require(await AskOutline.passage("csv/options", in: knowledge))
+        #expect(options["heading"] as? String == "Reading CSV Files › Options")
+        #expect(options["source"] as? String == "DuckDB 2.0.1 documentation, on this Mac · Sample texts, part of the app's sources.")
+        let blocks = list(options["blocks"])
+        #expect(blocks.first?["kind"] as? String == "p")
+        let words = (blocks.first?["runs"] as? [[String: Any]] ?? []).compactMap { $0["s"] as? String }.joined()
+        #expect(words.hasPrefix("Options of read_csv are given by name: delim = ';' sets the delimiter"))
+        // Another source is another passage; a page's opening has the page's name alone.
+        let overview = try #require(await AskOutline.passage("csv/overview", in: knowledge))
+        #expect(overview["heading"] as? String == "Reading CSV Files" && list(overview["blocks"]).count >= 1)
+        #expect(await AskOutline.passage("csv/none", in: knowledge) == nil)
+        #expect(await AskOutline.passage("csv/options", in: nil) == nil)
+        // Text with what a page of the documentation has: a heading's words, code, a list.
+        let page = DocPassage(id: "p", title: "Page", section: "Part", text: "Read a file:\n\n```sql\nFROM 'a.csv';\n```\n\n- one\n- two")
+        let shown = AskOutline.passage(page, info: nil)
+        #expect(list(shown["blocks"]).map { $0["kind"] as? String } == ["p", "code", "list"] && list(shown["blocks"])[1]["sql"] as? Bool == true)
+        #expect(shown["heading"] as? String == "Page › Part" && shown["source"] as? String == "DuckDB  documentation, on this Mac")
+    }
+
+    /// The sources of a turn are listed with the passage each names, numbered as the answer cites them.
+    @Test func aTurnListsItsSourcesWithThePassagesTheyName() async throws {
+        let (_, window) = try await mockWindow()
+        let ask = scripted(window, MockScript([.call(ToolName.readDocumentation, ["id": "csv/options"]), .call(ToolName.readDocumentation, ["id": "csv/overview"]),
+                                               .say("Name the delimiter {{doc:csv/options}}. Mostly it is found {{doc:csv/overview}}.")]))
+        ask.ask("How do I read a CSV file that uses semicolons?")
+        await ask.waitUntilIdle()
+        let turn = try #require(list(outline(ask)["turns"]).first)
+        let sources = list(turn["sources"])
+        #expect(sources.map { $0["id"] as? String } == ["csv/options", "csv/overview"])
+        #expect(sources.map { $0["title"] as? String } == ["1  Reading CSV Files › Options", "2  Reading CSV Files"])
+    }
+}
+
 @Suite struct NumbersInAnAnswer {
     /// A sum of amounts is shown as the amount it is, not with what binary arithmetic left over; a number that
     /// needs no more than fifteen digits is shown as the engine writes it.
@@ -78,6 +116,9 @@ private func list(_ value: Any?) -> [[String: Any]] { value as? [[String: Any]] 
         let block = try #require(ask.turns[0].dataBlocks.first { $0.id == data["id"] as? String })
         #expect(result["target"] as? String == "ask:" + block.id && data["grid"] as? Bool == true && data["rerunOffered"] as? Bool == false)
         #expect(data["caption"] as? String == "\(block.isComplete ? "" : "first ")\(Words.count(block.rowCount)) rows")
+        // Its rows are kept: "Columns" is offered, in the Column Explorer's own words. A single value has none.
+        #expect(data["columnsOffered"] as? Bool == true && data["columnsTitle"] as? String == ExplorerOutline.answerButton && data["columnsTip"] as? String == ExplorerOutline.answerTip)
+        for value in blocks where value["style"] as? String == "value" { #expect(value["columnsOffered"] as? Bool == false && value["columnsTitle"] == nil) }
         // The statement is the log's last one and the log is open: folded, one click away. Folding the log shows it; the person's word stays.
         #expect(data["showsSQL"] as? Bool == false && data["sql"] as? String == block.sql)
         ask.setTraceExpanded(false, for: id)

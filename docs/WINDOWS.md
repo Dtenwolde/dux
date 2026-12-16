@@ -89,6 +89,25 @@ waits), `AskStart` (the start page), `SidebarOutline` (the tree of databases, it
 and `SidebarCore.swift` put them into the state and take the commands; the views are `AskPane.cs`,
 `TurnView.cs`, `SidebarPane.cs` and `SummaryPane.cs`.
 
+The sources of an answer (the passages of the documentation it cites) are buttons under its text. A click asks
+the core for the passage (`askSource`), which reads it from the documentation pack beside the program
+(`Assistant\docs.duckdb`, the one the model looks things up in) and tells it as the event `askSource`: the heading,
+the text as prose and where it is from, made by `AskOutline.passage`, whose line about the documentation the Mac's
+popover shows too. The window shows it in a flyout at the source (`TurnView.ShowPassage`); nothing leaves the
+computer, and no browser is opened. Answers played from a file (`DUX_ASK_SCRIPT`) read the same pack. The ids are
+`Ask.Source.<turn>.<n>` and, of the open passage, `Ask.Passage.Heading`, `Ask.Passage.Text.<n>` and
+`Ask.Passage.Source`.
+
+A window's conversations are a list here, not a strip of tabs: "Conversations" under the question's field, shown
+when there is more than one. Under the list's names stand the commands for the one in front, which
+`AskOutline.conversations` makes with the list: "Rename…" (a dialog; an empty name gives the conversation its first
+question back, the Mac's rule), "Move Up" and "Move Down" (a place at a time, where the Mac's tab is dragged;
+`moveConversationInFront` in `Sources/Workbench/Ask/AskWindow.swift`, and the conversation stays in front), and
+"Close This Conversation". The commands are `askRename` and `askMove`. With Ask in front the Query menu's "Rename
+Query Tab…" reads "Rename Conversation…" and names the conversation, as on the Mac. Names and order are kept with
+the window. The ids are `Ask.Conversation.<n>` (a line of the list), `Ask.Conversation.Rename`, `.MoveUp`,
+`.MoveDown`, `.Close`, and `Ask.Rename.Name` (the dialog's field).
+
 The editor's result has two sides, as on the Mac: a switch at its head ("Results | Execution", kept with the tab)
 shows its rows, or how the statement that is shown was run. The Execution side (`Windows/DUX/ExecutionView.cs`)
 draws what `Sources/DuxCore/TraceCore.swift` describes (the command `execution`) from `Workbench`'s
@@ -233,6 +252,19 @@ wanted, the result has rows, the tab shows the rows and not the Execution side, 
 at least 640 wide (`ExplorerOutline.isShown`: the
 window says how wide that place is, the core says whether the explorer is there). Its width is fixed; the Mac's
 can be dragged.
+
+A result of an answer has the same cards: "Columns" under its rows (`Ask.Columns.<place>`, offered by
+`AskOutline` when the rows are kept and the result is not a single value) opens a second `ColumnExplorer` in a
+flyout at the button (`TurnView.cs`, `DataView.ShowExplorer`), as the Mac's popover does: 290 wide and as high as
+its cards, to a limit (`ExplorerOutline.popoverWidth` and `popoverHeight`, which the Mac's popover is measured by
+too). The core keeps one `StatisticsModel` for it (`answerModel` in `ExplorerCore.swift`): `explorerOpen` with
+`"target":"ask:r3"` shows the result and starts computing, `explorer`, `explorerVisible` and `explorerRetry` with
+that target are about it, the event `explorer` with the target says that numbers arrived, and `explorerClose`
+(sent however the flyout closed) ends the computing. One is open at a time; a result that was run again is
+followed, and one whose rows went answers `gone`, which closes the flyout. A card that is chosen selects its
+column in the answer's rows when they are shown, and the column selected there is the card that is marked. This
+explorer does not depend on the setting or on the window's width. Its ids are `Ask.Explorer` and what follows it
+as beside the editor (`Ask.Explorer.Title`, `.Basis`, `.Card.<n>`, …).
 
 ### Around the modes: the menu, Settings, the help, About, the models
 
@@ -613,7 +645,8 @@ this repository's own `dux-map-build` (`Sources/MapBuild`), built for the machin
 for ARM64. The file is the Mac build's, byte for byte: both builds hold it against the one sum pinned in that
 script (`MAP_SUM`) and stop when it is another file. A second run finds the map there and makes nothing.
 
-`DUX_LOG=<file>` makes the core write a log.
+`DUX_LOG=<file>` makes the core write a log, and `<file>.err` gets what the runtime says when it stops. The
+windows of the app are programs of their own with the same `DUX_LOG`: they share both files (`LastWords.swift`).
 `DUX_WINDOW_STATE=<folder>` keeps what the window remembers about itself (the sidebar's width, whether it is
 shown) in that folder instead of the person's. `DUX_ASK_SCRIPT=<file>` plays answers from a file in place of a
 model (`Sources/DuxCore/ScriptedAsk.swift` says how it is written; `scripts/windows-ui/ask-script.json` is one):
@@ -845,9 +878,8 @@ once by hand on `main` and look at the signed installers it keeps.
 
 The Mac's window is ahead in places. In the editor: the markers in the margin (the small eyes) and the hint
 beside a part under the pointer, which choose which part of a statement is previewed (the keys, a click with Ctrl
-and the crumbs do). In Ask: the
-Column Explorer of a result ("Columns"), sources that open the
-documentation, renaming and reordering conversations, colours in the statements.
+and the crumbs do). In Ask: colours in the statements; conversations are moved a place at a time in their list,
+not dragged.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
 Use Selection for Find, Clear (the terminal's screen), and
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
@@ -897,7 +929,9 @@ answer, which grow with what is folded out under them; 47 the window's icons und
 light and dark; 50 the load bars in the status line and under Ask's input, their flyout, and the setting that
 switches them off; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing
 to place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
-in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 54 to 57 the
+in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 60 the list of
+conversations (a name, a place up and down, the first question back); 61 the sources of an answer, each of which
+opens its passage of the documentation; 62 the Column Explorer of an answer's result; 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
 part of the smallest model, a card that takes the next larger one whole); 65 Go to Definition on a table, which
 the sidebar shows; 66 the preview of one part of a statement, and the crumbs that say which; 67 the bar that asks before a remote

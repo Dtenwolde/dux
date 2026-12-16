@@ -187,11 +187,14 @@ final class Core {
         if let scripted = ScriptedAsk(environment: environment) {
             self.scripted = scripted
             let entry = scripted.entry
+            // (The documentation is the real one beside the program: what a played answer cites is read from it.)
+            let knowledge = documentation()
             model.forEveryConversation { [home] conversation in
                 conversation.assistant = scripted.assistant
                 conversation.usesToolSession = true
                 conversation.model = { entry }
                 conversation.homeDirectory = home
+                if let knowledge { conversation.knowledge = knowledge }
             }
             unavailable = nil
             return
@@ -219,15 +222,21 @@ final class Core {
         }
     }
 
+    /// The documentation beside the program (the pack the build makes), which the model looks things up in and an
+    /// answer's sources are read from; `nil` in a copy without it.
+    private func documentation() -> KnowledgePack? {
+        var packOptions = InstanceOptions()
+        packOptions.extensionDirectory = options.extensionDirectory
+        return LlamaRuntime.docsPack(environment: environment).map { KnowledgePack(engine: engine, file: $0, options: packOptions) }
+    }
+
     /// The model that answers is the chosen one that is ready; with none, Ask shows the models that can be downloaded.
     private func modelsChanged() {
         guard let setup, setup.isLoaded, let runtime else { return }
         if let entry = setup.activeModel {
             if answering != entry.id {
                 answering = entry.id
-                var packOptions = InstanceOptions()
-                packOptions.extensionDirectory = options.extensionDirectory
-                let knowledge = LlamaRuntime.docsPack(environment: environment).map { KnowledgePack(engine: engine, file: $0, options: packOptions) }
+                let knowledge = documentation()
                 model.forEveryConversation { [home] conversation in
                     conversation.assistant = runtime.assistant
                     conversation.model = { entry }

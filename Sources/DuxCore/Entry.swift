@@ -26,10 +26,8 @@ public func dux_last_error() -> UnsafeMutablePointer<CChar>? { _strdup(lastError
 public func dux_start(_ arguments: UnsafePointer<CChar>?, _ callback: DuxEventCallback?) -> Int32 {
     MainActor.assumeIsolated {
         // (What the runtime says when it stops goes beside the log: a program of the desktop has no console.)
-        if let log = ProcessInfo.processInfo.environment["DUX_LOG"], !log.isEmpty {
-            var reopened: UnsafeMutablePointer<FILE>?
-            _ = freopen_s(&reopened, log + ".err", "w", stderr)
-        }
+        // (The file is every window's: LastWords.swift.)
+        if let log = ProcessInfo.processInfo.environment["DUX_LOG"], !log.isEmpty { LastWords.go(to: log + ".err", from: stderr) }
         let list = arguments.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String] ?? []
         do {
             Core.shared = try Core(arguments: list, callback: callback)

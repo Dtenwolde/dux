@@ -49,7 +49,7 @@ final class AskDataView: NSView, NSPopoverDelegate, ColumnExplorerDelegate {
     private let sqlBox: CodeBoxView
     private let sqlRow = AskTheme.stack(spacing: 6)
     private lazy var sqlButton = AskTheme.smallButton("SQL", symbol: "chevron.right", target: self, action: #selector(toggleSQL(_:)))
-    private lazy var statsButton = AskTheme.smallButton("Columns", symbol: "chart.bar.xaxis", target: self, action: #selector(showStatistics(_:)))
+    private lazy var statsButton = AskTheme.smallButton(ExplorerOutline.answerButton, symbol: "chart.bar.xaxis", target: self, action: #selector(showStatistics(_:)))
     private lazy var rerunButton = AskTheme.smallButton("Run Again", symbol: "arrow.clockwise", target: self, action: #selector(rerun(_:)))
     private lazy var chartButton = AskTheme.smallButton("Chart", symbol: "chart.xyaxis.line", target: self, action: #selector(toggleChart(_:)))
     private let chartBox = AskChartBox()
@@ -276,7 +276,7 @@ final class AskDataView: NSView, NSPopoverDelegate, ColumnExplorerDelegate {
         guard let slot = actions.slot(block.id) else { return }
         closeStatistics()
         let explorer = ColumnExplorerViewController()
-        explorer.preferredContentSize = NSSize(width: 290, height: min(460, CGFloat(110 + slot.base.columns.count * 120)))
+        explorer.preferredContentSize = NSSize(width: ExplorerOutline.popoverWidth, height: ExplorerOutline.popoverHeight(columns: slot.base.columns.count))
         explorer.delegate = self
         explorer.show(slot.base)
         // The column that is selected in the rows is the card that is marked, as beside the SQL editor's grid.
