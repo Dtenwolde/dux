@@ -4,8 +4,8 @@
 `dux.app`; menus, alerts, settings, the About panel (which also says "DuckDB User
 eXperience"), the Quick Look extension's name ("dux Preview"), the disk image and the download
 files say dux. From 0.1.14 to 0.3.0 the name was written in capitals: the bundle
-had the former name `DUX.app`, and the downloads were called accordingly (the disk image of a
-release is still published under the former name `DUX.dmg` as well, see "Releasing"). Nothing but
+had the former name `DUX.app`, and the downloads were called accordingly (links to the disk image
+under the former name `DUX.dmg` are served by `dux.dmg`, see "Releasing"). Nothing but
 the way the name is written changed after 0.3.0; what follows about the file name of an installed copy holds for both steps.
 Up to version 0.1.13 it was called DuckDB and the bundle `DuckDB.app`;
 everything that state hangs on kept that word and must keep it: the bundle identifier
@@ -1340,19 +1340,21 @@ Result, in `dist/` (not in git):
 | --- | --- |
 | `dux-<version>.dmg` | the disk image people download: signed, notarized, stapled |
 | `dux.dmg` | the same disk image, byte for byte (a copy made when the image is final), under a name that is the same in every release: `.../releases/latest/download/dux.dmg`, where the README's download button points |
-| `former-name/DUX.dmg` | the same disk image once more, under the former name of that file (0.1.14 to 0.3.0), for the links to it that are out in the world. In a folder of its own: the two names differ only in capitals, which a Mac's volume takes for one name (`release/fixed-names.sh`) |
 | `dux-<version>-macos.zip` | the app, notarized and stapled, as Sparkle downloads it |
 | `appcast-macos.xml` | the feed, with the archive's EdDSA signature |
 | `manifest-macos.json` | the archive's facts, and which DuckDB is inside and from where |
 | `release-macos.json` | summary: tag, files with SHA-256, notarization submission ids |
 
 **Nothing is uploaded.** Publishing is a separate step by hand: create the release named by
-`tag` in `release-macos.json` (the app's version: `v0.1.0`) and attach six files: the disk
-image under its names, `dux-<version>.dmg`, `dux.dmg` and `former-name/DUX.dmg` (the former name), then the
+`tag` in `release-macos.json` (the app's version: `v0.1.0`) and attach five files: the disk
+image under its two names, `dux-<version>.dmg` and `dux.dmg`, then the
 `-macos.zip`, `appcast-macos.xml` and `manifest-macos.json`. Without `dux.dmg` the download
-button of the README leads nowhere, and without the image under its former name the links of
-before do. (`gh release create <tag> dist/dux-<version>.dmg dist/dux.dmg dist/former-name/DUX.dmg
-dist/dux-<version>-macos.zip dist/appcast-macos.xml dist/manifest-macos.json`: gh names a file on the release by the last part of its path, so the former name arrives as it should.) The feed names
+button of the README leads nowhere, and so do the links to the former name of that file,
+`DUX.dmg` (0.1.14 to 0.3.0). There is no second copy under that name: on GitHub two names that
+differ only in capitals are one name, so a release cannot hold both, and an address is matched
+without regard to capitals as well, so `.../releases/latest/download/DUX.dmg` is served by
+`dux.dmg`. (`gh release create <tag> dist/dux-<version>.dmg dist/dux.dmg
+dist/dux-<version>-macos.zip dist/appcast-macos.xml dist/manifest-macos.json`.) The feed names
 the versioned zip only; `dux.dmg` is in no feed. Before publishing,
 `shasum -a 256 dist/dux.dmg dist/dux-<version>.dmg` must print the same hash
 twice, the one `release-macos.json` lists for each. The file names are chosen so that a
@@ -1395,9 +1397,8 @@ published one, or the version was released before. So the version and the build 
 a release are the two lines of `release/release.env` at the tag, and nothing else.
 
 The job that publishes makes the release of the tag when there is none (published, but not
-yet "latest"), uploads `dux-<version>-macos.zip`, `dux-<version>.dmg`, `dux.dmg`, the same
-image under its former name (`release-macos.json` says where a file is when it is not beside
-the others) and `appcast-macos.xml`, reads them back by checksum, and only then marks the release as the
+yet "latest"), uploads `dux-<version>-macos.zip`, `dux-<version>.dmg`, `dux.dmg`
+and `appcast-macos.xml`, reads them back by checksum, and only then marks the release as the
 latest: that is the moment installed copies are offered the update. A file that is already
 there with other content is never replaced. Files of another platform in the same release
 are not touched; a workflow of another platform that makes the same release must also make
