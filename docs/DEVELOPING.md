@@ -958,6 +958,15 @@ SwiftTerm's history after February 2026. Two of its quirks are worked around in
 `TerminalWindow.swift` (the column count after a change of text size; the derived 256-colour
 palette, see "The window").
 
+Warnings. The package builds without one, in its own targets, and the workflows' test jobs keep it
+so: with `DUX_WARNINGS_AS_ERRORS=1` in the environment `Package.swift` gives every target of this
+package the compiler's switch that makes a warning an error (the packages it uses are not touched;
+theirs are not shown), and `scripts\build-windows.ps1` passes the same on to `dotnet` and to `wix`.
+To see what a job would say: `DUX_WARNINGS_AS_ERRORS=1 swift build --build-tests`. Without the
+variable a warning is a warning, also in the builds that are signed and released. What the linker
+says on a Mac with the Command Line Tools alone ("search path … not found", "linking with dylib …
+Testing … built for newer version") is the toolchain's and is not counted.
+
 Tests:
 
 ```sh

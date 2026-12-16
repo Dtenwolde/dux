@@ -144,7 +144,7 @@ enum AskShots {
         await controller.model.waitForCatalog()
         controller.surfaces.show(.ask)
         await Shots.pause(0.3)
-        guard let chosen = setup.activeModel, chosen.name == "Pond-Model-1B", setup.rows.first(where: { $0.id == chosen.id })?.status == "In use" else {
+        guard let chosen = setup.activeModel, chosen.name == "Pond-Model-1B", setup.rows.first(where: { $0.id == chosen.id })?.status.hasPrefix("In use") == true else {
             throw Shots.Failure(description: "model-file: the file in the folder is not the model in use: \(setup.rows.map { "\($0.entry.name): \($0.status)" })")
         }
         // Taken away, as in the Finder. The list does not know yet; the next question finds out, and then the list knows.

@@ -80,7 +80,10 @@
 #                                    left), or when another bar has taken its place; with an element to wait for, also
 #                                    when that does not come. What the bar was at is kept for the next `forward` on it:
 #                                    after a pause, or a download that broke off, it goes on from where it was.
-#                                    Prints what it saw. The window has to be on the screen
+#                                    Prints what it saw. The bar is read off the screen: the window is moved until
+#                                    the bar is on it whole
+#   status <id> <seconds> <regex>    until what the element says of its state beside its name matches (UI Automation's item
+#                                    status: the load bars say `bars` or `ticks`, and ` warning`); fails after the seconds
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
 #                                    into it with real key strokes and Enter chooses it
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
@@ -109,7 +112,9 @@
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
 # Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
-# Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon. (`ids <prefix>` prints the ones on screen.)
+# Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon; Sql.Load and Ask.Load (the load bars) with .cpu, .memory
+# and .transfer, and in their flyout Load.Title and Load.Row.<cpu|memory|disk|network>, Load.Value., Load.Warned.,
+# Load.Note. and Load.History. of the same four. (`ids <prefix>` prints the ones on screen.)
 # App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its dux menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
 # Update.Text, Update.Notes, Update.Status, Update.Problem, and its buttons PrimaryButton, SecondaryButton, CloseButton.
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
@@ -427,6 +432,37 @@ function Reach($id, [double]$alongX = 0.5, [double]$extraX = 0) {
   throw "$id cannot be brought onto the screen"
 }
 
+# An element that is read off the screen (a progress bar, whose painted part is counted there) has to be on it
+# whole, not only with its middle: the window is moved until it is. `Reach` alone leaves it where a click before
+# put the window, and that may be with half of the element beyond the screen's edge, where nothing is painted.
+function Whole($id) {
+  [void][Drive]::Front($main)
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  for ($try = 0; $try -lt 3; $try++) {
+    $box = (Element $id).Current.BoundingRectangle
+    for ($wait = 0; $wait -lt 20; $wait++) {
+      Start-Sleep -Milliseconds 150
+      $again = (Element $id).Current.BoundingRectangle
+      $still = (-not $again.IsEmpty) -and $again.Equals($box)
+      $box = $again
+      if ($still) { break }
+    }
+    if ($box.IsEmpty) { throw "$id is not in sight (scrolled away, or hidden)" }
+    if ($box.Width -gt $area.Width - 16 -or $box.Height -gt $area.Height - 16) { throw "$id ($([int]$box.Width) by $([int]$box.Height)) is larger than the screen ($($area.Width) by $($area.Height)): it cannot be read off it whole" }
+    if (OnScreen $box 8) { return }
+    $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+    $dx = [int]($area.Left + $area.Width / 2 - ($box.X + $box.Width / 2)); $dy = [int]($area.Top + $area.Height / 2 - ($box.Y + $box.Height / 2))
+    [Drive]::SetWindowPos($main, [IntPtr]::Zero, $r.L + $dx, $r.T + $dy, 0, 0, 0x0005) | Out-Null
+    Start-Sleep -Milliseconds 500
+  }
+  throw "$id cannot be brought onto the screen whole"
+}
+# Whether a rectangle is on the screen whole (above the taskbar), so many pixels from its edges.
+function OnScreen($box, [int]$within) {
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  return (-not $box.IsEmpty) -and $box.Left -ge $area.Left + $within -and $box.Right -le $area.Right - $within -and $box.Top -ge $area.Top + $within -and $box.Bottom -le $area.Bottom - $within
+}
+
 # Which of the app's three icons a picture is (scripts/make-windows-icon.swift draws them): by the colour of the
 # disc above the shapes, and of the disc's edge at the top. `light` is the dark disc, `dark` the yellow one, `both`
 # the dark disc with the yellow ring.
@@ -651,6 +687,8 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'inside' {
         $box = (Element $rest).Current.BoundingRectangle
+        # (An element that is scrolled away has no place at all: said so, not as a number that is none.)
+        if ($box.IsEmpty) { throw "$rest is not inside the window: it is not in sight (scrolled away, or hidden)" }
         $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
         if ($box.Width -le 0 -or $box.Height -le 0 -or $box.X -lt $r.L -or $box.Y -lt $r.T -or ($box.X + $box.Width) -gt $r.R -or ($box.Y + $box.Height) -gt $r.B) {
           throw "$rest is not inside the window: it is at $([int]$box.X),$([int]$box.Y) $([int]$box.Width)x$([int]$box.Height), the window at $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)"
@@ -741,6 +779,10 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       'wheel' {
         $id, $notches, $with = $rest -split ' '
         $x, $y = Reach $id
+        # (The wheel turns in the window under the pointer: another program's window that lies there is put behind,
+        # as for a click, and one that stays is said.)
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { [Drive]::Raise($main); Start-Sleep -Milliseconds 200 }
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { throw "$id is covered by another program's window, or not on the screen: the wheel would turn there" }
         if ($with -eq 'Ctrl') { [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 60 }
         try { [Drive]::Wheel($x, $y, [int]$notches) } finally { if ($with -eq 'Ctrl') { Start-Sleep -Milliseconds 120; [Drive]::Hold(0x11, $false) } }
         Start-Sleep -Milliseconds 700
@@ -829,8 +871,9 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'forward' {
         $id, $seconds, $other, $pattern = $rest -split ' ', 4
-        # (The window is moved, if it has to be, until the bar is on the screen: what is painted is read off the screen.)
-        [void](Reach $id)
+        # (The window is moved, if it has to be, until the bar is on the screen whole: what is painted is read
+        # off the screen, and the part of a bar that is beyond the screen's edge is not painted anywhere.)
+        Whole $id
         $bar = Element $id
         if (-not $bars[$id]) { $bars[$id] = @{ value = -1.0; painted = 0; control = '' } }
         $was = $bars[$id]
@@ -858,9 +901,15 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
             $r = $bar.Current.BoundingRectangle
             # (No place: it is on its way out of the window, or into it.)
             if ($r.IsEmpty) { $looked = $began; Start-Sleep -Milliseconds 30; continue }
+            # (The page moved it since, a line that came above it: it is brought back before it is counted again.)
+            if (-not (OnScreen $r 0)) { Whole $id; $looked = $began; continue }
             $width = [int]$r.Width
             $painted = [DriveBar]::Painted([int]$r.X, [int]$r.Y, $width, [int]$r.Height)
             if (-not $bar.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$range)) { break }
+            # (The value and the picture are of one moment only if the bar was in its place before the picture
+            # and after it: one that was hidden or moved in between is not what the picture shows.)
+            $after = $bar.Current.BoundingRectangle
+            if ($after.IsEmpty -or -not $after.Equals($r)) { $looked = $began; Start-Sleep -Milliseconds 30; continue }
             $said = if ($awaited) { $awaited.Current.Name } else { '' }
           } catch {
             # (The element is no longer the window's: the window is asked for the one that is.)
@@ -890,7 +939,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           if ($awaited -and $awaited.Current.Name -match $pattern) { $came = $true } else { Start-Sleep -Milliseconds 200 }
         }
         # (Painted where it can be seen: a bar outside the screen, or under another window, was not looked at.)
-        if ($was.value -ge 5 -and $was.painted -lt $width * $was.value / 200) { throw "$id says $($was.value)% and $($was.painted) of its $width pixels are painted: it is not on the screen, or not drawn" }
+        if ($was.value -ge 5 -and $was.painted -lt $width * $was.value / 200) { throw "$id says $($was.value)% and $($was.painted) of its $width pixels are painted: it is under another window, or not drawn (looked at $samples times: $(($seen | Select-Object -Last 12) -join ' '))" }
         if ($other -and -not $came) { throw "$other did not say $pattern within $seconds s (${id}: $(($seen | Select-Object -Last 6) -join ' '))" }
         $distinct = @($seen | ForEach-Object { ($_ -split '%')[0] } | Select-Object -Unique).Count
         Write-Output "ok: $id only went forward: looked at $samples times in $([int]((Get-Date) - $began).TotalMilliseconds) ms, $distinct values from $first% to $($was.value)%, painted up to $($was.painted) of $width pixels, one control"
@@ -901,6 +950,17 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $h = [int](Element $id).Current.BoundingRectangle.Height
         if ($h -lt [int]$least -or $h -gt [int]$most) { throw "$id is $h pixels high, not $least to $most" }
         Write-Output "ok: $id is $h pixels high"
+      }
+      'status' {
+        $id, $seconds, $pattern = $rest -split ' ', 3
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = (Element $id).Current.ItemStatus } catch { $seen = '' }
+          if ($seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { throw "after $seconds s the status of $id does not match '$pattern'; it is: $seen" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: the status of $id matches '$pattern'"
       }
       'is' {
         # A switch, a ticked command of a menu, or one choice of several: whether it is on.

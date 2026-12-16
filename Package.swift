@@ -124,8 +124,8 @@ let portableTargets: [Target] = [
     // Mac's windows (through LauncherCore) and for the window for Windows. Foundation only.
     .target(name: "AppBasics", path: "Sources/AppBasics"),
     // The load indicator's core: the app's own processor, memory and transfer load as samples, smoothed, with a
-    // minute of history and the words for it. Foundation only; the one file that reads the system is the Mac's
-    // (LoadSamplerMac.swift), and the window for Windows can feed the same model from its own readings.
+    // minute of history and the words for it. Foundation only, but for the two files that read the system: the
+    // Mac's (LoadSamplerMac.swift) and the one for Windows (LoadSamplerWindows.swift).
     .target(name: "SystemLoad", path: "Sources/SystemLoad"),
     .testTarget(name: "SystemLoadTests", dependencies: ["SystemLoad"], path: "Tests/SystemLoadTests", swiftSettings: testSettings),
     // The engine behind the app's own windows: the public contract (protocols and value types)
@@ -315,11 +315,11 @@ let appTargets: [Target] = [
     // GDI+'s flat C interface (the system's header for it is C++ only).
     .target(name: "CWinGraphics", path: "Sources/CWinGraphics", linkerSettings: [.linkedLibrary("gdiplus")]),
     .target(name: "DuxCore",
-            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity", "AppBasics", "Geometry",
+            dependencies: ["CWinGraphics", "VegaLite", "DuckDBEngine", "Workbench", "Assistant", "AssistantLlama", "ClientIdentity", "AppBasics", "Geometry", "SystemLoad",
                            .product(name: "SwiftTerm", package: "SwiftTerm")],
             path: "Sources/DuxCore", swiftSettings: engineSwift),
     // The core without its window: commands in, state and events out, against the real engine.
-    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench", "Assistant", "Geometry"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
+    .testTarget(name: "DuxCoreTests", dependencies: ["DuxCore", "Workbench", "Geometry", "SystemLoad", "Assistant"], path: "Tests/DuxCoreTests", swiftSettings: testSettings + engineSwift),
 ]
 #else
 let appDependencies: [Package.Dependency] = []
@@ -331,6 +331,18 @@ let appProducts: [Product] = [.library(name: "DuxCore", type: .dynamic, targets:
 let appProducts: [Product] = []
 #endif
 
+// DUX_WARNINGS_AS_ERRORS=1 (the workflows' test jobs set it): a warning in a target of this package stops the
+// build, so that none comes back unseen. Only the targets here: what the packages this one uses warn of is not
+// shown at all. And only with the variable: a build for a release, or somebody's own with a newer toolchain,
+// is not stopped by a warning that toolchain has added.
+let allTargets = appTargets + portableTargets
+if ProcessInfo.processInfo.environment["DUX_WARNINGS_AS_ERRORS"] == "1" {
+    for target in allTargets {
+        target.swiftSettings = (target.swiftSettings ?? []) + [.unsafeFlags(["-warnings-as-errors"])]
+        target.cSettings = (target.cSettings ?? []) + [.unsafeFlags(["-Werror"])]
+    }
+}
+
 let package = Package(
     name: "DuckDB",
     // macOS 13: the lowest this toolchain (Command Line Tools, Swift 6.4) links for both arm64 and
@@ -339,5 +351,5 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: appProducts,
     dependencies: appDependencies,
-    targets: appTargets + portableTargets
+    targets: allTargets
 )

@@ -288,7 +288,7 @@ extension DatabaseWindowController {
         }
         guard showsLostTables, noticeBar.isHidden else { return }
         noticeBar.show(FileWords.tablesWereInMemory(title: model.title), actions: [
-            .init(title: "Keep Scratch Databases on Disk…") { NSApp.sendAction(Selector(("showDataSettings:")), to: nil, from: nil) },
+            .init(title: "Keep Scratch Databases on Disk…") { NSApp.sendAction(#selector(AppDelegate.showDataSettings(_:)), to: nil, from: nil) },
         ], onDismiss: { [weak self] in
             self?.showsLostTables = false
             self?.stateChanged(.now)

@@ -34,6 +34,9 @@ internal sealed class AskPane : UserControl
     private readonly TextBlock modelLine = Ui.Caption("", null);
     private readonly Grid footRow = new() { ColumnSpacing = 8 };
     private Button conversationsButton = null!;
+    private readonly StackPanel footButtons = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    /// <summary>Whether the load bars are shown (the setting): the line under the field is then there for them alone, too.</summary>
+    public bool ShowsLoad { get; set; }
     private Button newButton = null!;
     private JsonElement? conversations;
     private readonly Dictionary<string, TurnView> turnViews = new();
@@ -100,7 +103,6 @@ internal sealed class AskPane : UserControl
         footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         footRow.Children.Add(modelLine);
-        var footButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         conversationsButton = Ui.Small("Conversations", "\uE8F2", "Ask.Conversations", ShowConversations, "The conversations of this window");
         newButton = Ui.Small("New Conversation", "\uE710", "Ask.New", () => Core.Call("askNew"), "Start a new conversation; this one is kept under Conversations");
         footButtons.Children.Add(conversationsButton);
@@ -145,6 +147,13 @@ internal sealed class AskPane : UserControl
     }
 
     /// <summary>The colours were made for light or for dark: everything is made again.</summary>
+    /// <summary>The load of dux itself (LoadBars.cs), at the right of the line under the field, before its buttons.</summary>
+    public void SetLoad(FrameworkElement bars)
+    {
+        bars.Margin = new Thickness(0, 0, 2, 0);
+        footButtons.Children.Insert(0, bars);
+    }
+
     public void ThemeChanged()
     {
         shown = ""; emptyShown = ""; queueShown = ""; subjectsShown = "";
@@ -225,7 +234,7 @@ internal sealed class AskPane : UserControl
         conversationsButton.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
         newButton.Visibility = ready && (asked || several) ? Visibility.Visible : Visibility.Collapsed;
         newButton.IsEnabled = asked;
-        footRow.Visibility = modelLine.Text.Length > 0 || several ? Visibility.Visible : Visibility.Collapsed;
+        footRow.Visibility = modelLine.Text.Length > 0 || several || ShowsLoad ? Visibility.Visible : Visibility.Collapsed;
         ShowSubjects(ask.Part("subjects"));
         ShowQueue(ask.Part("queue"));
 

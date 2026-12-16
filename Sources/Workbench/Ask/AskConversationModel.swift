@@ -87,6 +87,11 @@ public final class AskConversationModel {
     /// The program that shows the conversation says no while its window does not draw one: its answers would
     /// have a result nobody can see. (The "Map" switch of a result, `showMap`, is that program's to offer.)
     public var drawsMaps = true
+    /// The most characters of tables and columns the model is told in a prompt ("what there is"). `nil`: as many
+    /// as the model's context has tokens, as always. Tables that do not fit are named without their columns, and
+    /// one the question names is told in full all the same (`AskTools.schemaDigest`). For a program whose model
+    /// computes on the processor alone: `AskTools.schemaCharacters(for:)`.
+    public var schemaCharacters: Int?
     /// How many earlier turns go into a prompt, at most.
     public var historyLimit = 40
     /// The most statements the model may run for one question before it must answer.
@@ -279,7 +284,7 @@ public final class AskConversationModel {
             await self?.takeFiles(prepare == nil ? named : [], tools: tools)
             // (Stopped while the files it names became views: the model is not asked.)
             if prepare == nil, !named.isEmpty, Task.isCancelled { self?.endStopped(id); return }
-            let schema = await tools.schemaDigest(maxCharacters: max(2_000, entry.contextTokens), question: question)
+            let schema = await tools.schemaDigest(maxCharacters: max(2_000, min(self?.schemaCharacters ?? .max, entry.contextTokens)), question: question)
             let context = await tools.contextSummary() + "\nThe person's home folder is \(self?.homeInEffect ?? NSHomeDirectory()) (~ stands for it in a path)." + "\n\n" + schema
             let columns = named.isEmpty ? "" : await tools.columnFacts(for: named)
             let asked = named.isEmpty ? question : question + "\n\n" + AskFileFacts.block(for: named, home: self?.homeInEffect ?? NSHomeDirectory(), views: await tools.viewNames()) + (columns.isEmpty ? "" : "\n" + columns)

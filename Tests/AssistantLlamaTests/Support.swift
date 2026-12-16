@@ -40,7 +40,8 @@ final class Rig: @unchecked Sendable {
     }()
 
     init(mode: String = "ok", answers: [Any]? = nil, idleSeconds: Double = 0, executable: URL? = nil, context: Int = 16_384,
-         gpuLayers: Int = LlamaHelperConfiguration.allLayers, startTimeout: Double = 20, loadCeiling: Double = 1_800, loadSeconds: Double? = nil, plain: URL? = nil) throws {
+         gpuLayers: Int = LlamaHelperConfiguration.allLayers, startTimeout: Double = 20, loadCeiling: Double = 1_800, loadSeconds: Double? = nil, plain: URL? = nil,
+         pickPort: (@Sendable () -> Int?)? = nil, more: [String: String] = [:]) throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("assistant-llama-\(Foundation.UUID().uuidString)", isDirectory: true)
         state = folder.appendingPathComponent("state", isDirectory: true)
         try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
@@ -48,6 +49,7 @@ final class Rig: @unchecked Sendable {
         try Data("GGUF".utf8).write(to: modelFile)
         var environment = ["FAKE_LLAMA_MODE": mode, "FAKE_LLAMA_STATE": state.path]
         if let loadSeconds { environment["FAKE_LLAMA_LOAD"] = String(loadSeconds) }
+        environment.merge(more) { _, new in new }
         if let answers {
             let file = folder.appendingPathComponent("answers.json")
             try JSONSerialization.data(withJSONObject: answers).write(to: file)
@@ -57,6 +59,7 @@ final class Rig: @unchecked Sendable {
                                                      stateDirectory: folder.appendingPathComponent("run"), environment: environment,
                                                      gpuLayers: gpuLayers)
         configuration.plainExecutable = plain
+        configuration.pickPort = pickPort
         helper = LlamaHelper(configuration: configuration)
         assistant = LlamaAssistant(helper: helper, models: Models(file: modelFile, context: context), cheatSheet: Self.cheatSheet)
     }
@@ -73,6 +76,10 @@ final class Rig: @unchecked Sendable {
     }
     var requests: [[String: Any]] { notes.compactMap { $0["body"] as? [String: Any] } }
     var launches: [[String]] { notes.compactMap { $0["start"] as? [String] } }
+    /// The ports the stand-in was started on, in order.
+    var ports: [Int] { launches.compactMap { launch in launch.firstIndex(of: "--port").flatMap { Int(launch[$0 + 1]) } } }
+    /// The requests the stand-in refused because they did not carry its key.
+    var refused: [String] { notes.compactMap { $0["unauthorized"] as? String } }
 
     func messages(_ request: Int) -> [(role: String, content: String)] {
         guard requests.indices.contains(request) else { return [] }

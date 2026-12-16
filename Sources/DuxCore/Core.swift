@@ -67,6 +67,8 @@ final class Core {
     lazy var traces = TraceCore(core: self)
     /// The Column Explorer beside the editor's result (ExplorerCore.swift).
     lazy var explorer = ExplorerCore(core: self)
+    /// The load of the app itself, for the bars in the status line and under Ask's input (LoadCore.swift).
+    lazy var load = LoadCore(environment: environment)
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -195,7 +197,7 @@ final class Core {
             return
         }
         guard let runtime = LlamaRuntime.make(home: home, environment: environment) else {
-            unavailable = "Asking is not part of this build: the model's helper (\(LlamaRuntime.helperName)) is not beside the program.\n\nSQL and Terminal work without it."
+            unavailable = "Ask is not available in this build: the model's helper program (\(LlamaRuntime.helperName)) is missing from the app's folder.\n\nSQL and Terminal work without it."
             return
         }
         self.runtime = runtime
@@ -205,9 +207,15 @@ final class Core {
         self.setup = setup
         setup.onChange = { [weak self] in self?.modelsChanged() }
         setup.start()
-        // Where the model computes, behind "In use" in the list, as the helper says it.
-        runtime.assistant.helper.onAcceleration { [weak setup] found in
-            Task { @MainActor in setup?.runs(on: found?.words) }
+        // Where the model computes, behind "In use" in the list: as the helper says it once it has loaded the
+        // model, and until then (and after it has stopped) what is expected, said as an expectation.
+        setup.expectation = LlamaRuntime.expectation(home: home, environment: environment)
+        // The advice about the models (which one is recommended, which will be slow) goes by the same finding:
+        // a first loading that shows a graphics card in use, or a later one that shows none, changes it at once.
+        let learning = listed
+        runtime.assistant.helper.onAcceleration { [weak setup, weak learning, home, environment] found in
+            if found != nil { learning?.learn(compute: LlamaRuntime.compute(home: home, environment: environment)) }
+            Task { @MainActor in setup?.runs(on: found?.words, again: found?.expected()) }
         }
     }
 
@@ -438,7 +446,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) ?? explorer.command(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) ?? explorer.command(name, command) ?? loadCommand(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]
@@ -591,9 +599,9 @@ final class Core {
             case .queryTabs, .newWindow:
                 mode = "sql"
                 for item in plan.forAsk {
-                    var isFolder: ObjCBool = false
-                    FileManager.default.fileExists(atPath: item.path, isDirectory: &isFolder)
-                    newTab(text: OpenPlan.query(for: item, isFolder: isFolder.boolValue), title: item.lastPathComponent, run: true)
+                    var isDirectory: ObjCBool = false
+                    let isFolder = FileManager.default.fileExists(atPath: item.path, isDirectory: &isDirectory) && isDirectory.boolValue
+                    newTab(text: OpenPlan.query(for: item, isFolder: isFolder), title: item.lastPathComponent, run: true)
                 }
             }
         }
@@ -634,7 +642,7 @@ final class Core {
         }
         guard machine.begin(to) else { return }
         changed()
-        Task { @MainActor in
+        Task { @MainActor [self] in
             if to == .terminal {
                 // A database file goes to the client: the editor's instance closes first. One in memory stays.
                 await model.suspend()
@@ -686,8 +694,9 @@ final class Core {
 enum Log {
     static let file: FileHandle? = {
         guard let path = ProcessInfo.processInfo.environment["DUX_LOG"], !path.isEmpty else { return nil }
-        // (Every window is a program of its own: each adds its lines to the one file.)
-        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        // (Every window is a program of its own: each adds its lines to the one file. Whether this one made the
+        // file is not asked: the next line says whether there is one to write to.)
+        if !FileManager.default.fileExists(atPath: path) { _ = FileManager.default.createFile(atPath: path, contents: nil) }
         let handle = FileHandle(forWritingAtPath: path)
         handle?.seekToEndOfFile()
         return handle

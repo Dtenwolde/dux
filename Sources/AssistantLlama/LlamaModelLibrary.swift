@@ -136,7 +136,9 @@ public final class LlamaModelLibrary: ModelLibrary, LlamaModelFiles, @unchecked 
     public let files: [URL]
     public let physicalMemory: UInt64
     /// What the helper computes on, and the processor's cores: with the memory, what decides which model is offered.
-    public let compute: ModelCompute
+    /// (It can change while the app runs: where a helper finds out what it computes on when it loads a model, `learn` says it.)
+    public var compute: ModelCompute { lock.withLock { computesOn } }
+    private var computesOn: ModelCompute
     public let cores: Int
     public var hardware: ModelHardware { ModelHardware(physicalMemory: physicalMemory, cores: cores, compute: compute) }
     public let catalogue: [LlamaCatalogueModel]
@@ -162,7 +164,7 @@ public final class LlamaModelLibrary: ModelLibrary, LlamaModelFiles, @unchecked 
         self.readOnlyDirectories = readOnlyDirectories
         self.files = files
         self.physicalMemory = physicalMemory
-        self.compute = compute
+        self.computesOn = compute
         self.cores = cores
         self.catalogue = catalogue
         scan()
@@ -258,6 +260,17 @@ public final class LlamaModelLibrary: ModelLibrary, LlamaModelFiles, @unchecked 
             lock.withLock { listeners[key] = continuation }
             continuation.onTermination = { [weak self] _ in self?.lock.withLock { _ = self?.listeners.removeValue(forKey: key) } }
         }
+    }
+
+    /// What the helper computes on turned out to be this (it has loaded a model and said so): the advice about
+    /// the models goes by it from now on, and whoever shows the list is told to read it again.
+    public func learn(compute: ModelCompute) {
+        let all: [AsyncStream<ModelChange>.Continuation] = lock.withLock {
+            guard compute != computesOn else { return [] }
+            computesOn = compute
+            return Array(listeners.values)
+        }
+        for listener in all { listener.yield(ModelChange(id: "", state: .notDownloaded, listChanged: true)) }
     }
 
     private func publish(_ id: String, _ state: ModelState, transient keep: Bool = false, listChanged: Bool = false) {
