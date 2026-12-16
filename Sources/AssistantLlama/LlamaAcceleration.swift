@@ -1,3 +1,4 @@
+import Assistant
 import Foundation
 
 // Where the model computes: on a graphics card, and with how many of its layers, or on the processor, and with
@@ -15,13 +16,19 @@ public struct LlamaAcceleration: Sendable, Equatable, Codable {
     public var processor: String?
     /// Why a helper for a graphics card computes on the processor all the same.
     public var why: String?
+    /// The memory the card said it had free when the helper chose it, in bytes; `nil`: it did not say.
+    public var memory: UInt64?
+    /// The size of the model's file that was loaded, in bytes: the layers are that model's.
+    public var model: Int64?
 
-    public init(device: String? = nil, offloaded: Int? = nil, layers: Int? = nil, processor: String? = nil, why: String? = nil) {
+    public init(device: String? = nil, offloaded: Int? = nil, layers: Int? = nil, processor: String? = nil, why: String? = nil, memory: UInt64? = nil, model: Int64? = nil) {
         self.device = device
         self.offloaded = offloaded
         self.layers = layers
         self.processor = processor
         self.why = why
+        self.memory = memory
+        self.model = model
     }
 
     /// The model's layers are on a graphics card, some of them at least.
@@ -45,6 +52,16 @@ public struct LlamaAcceleration: Sendable, Equatable, Codable {
         return "the processor" + (processor.map { " (\($0))" } ?? "") + (why.map { ": \($0)" } ?? "")
     }
 
+    /// The same for the advice about models (`ModelChoice`): the card with its memory and what was seen of the
+    /// model that was loaded, or the processor. The layers are a fact about that one model; for the others the
+    /// card's memory is what there is to go by, and where it is not known nothing is claimed.
+    public var compute: ModelCompute {
+        guard usesGraphics, let device, let offloaded else { return .processor }
+        // (All of them, where the helper did not say of how many: it says so when some stay behind.)
+        let seen = ModelCompute.Seen(fileBytes: model ?? 0, layers: ModelCompute.Layers(onGraphics: offloaded, of: layers ?? offloaded))
+        return .graphics(.init(name: device, memory: memory, seen: seen))
+    }
+
     // MARK: what the last helper said, for the next launch
 
     /// What is kept of the last loading, with the helper that said it: another helper's word is not this one's.
@@ -57,9 +74,17 @@ public struct LlamaAcceleration: Sendable, Equatable, Codable {
     /// Writes down where the helper computed, beside its log: the list of models says it as an expectation
     /// before the next helper has loaded a model.
     public func remember(in directory: URL, helper: String) {
-        guard let data = try? JSONEncoder().encode(Kept(helper: helper, found: self)) else { return }
+        var found = self
+        // (The card's memory is what was free at that moment: with another window's model on the card it is
+        // less. The most it ever said is the nearest to what the card has.)
+        if let before = Self.remembered(in: directory, helper: helper), before.device == device, let most = before.memory, most > memory ?? 0 { found.memory = most }
+        guard let data = try? JSONEncoder().encode(Kept(helper: helper, found: found)) else { return }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? data.write(to: Self.file(in: directory), options: .atomic)
+        // (A file that was written a moment ago may still be held by a program that looks at new files: once more, a little later.)
+        for attempt in 1...5 {
+            if (try? data.write(to: Self.file(in: directory), options: .atomic)) != nil { return }
+            Thread.sleep(forTimeInterval: 0.05 * Double(attempt))
+        }
     }
 
     /// What a helper of that name said the last time it loaded a model; `nil`: nothing is kept of it.
@@ -82,7 +107,11 @@ public struct LlamaAcceleration: Sendable, Equatable, Codable {
         var devices: [String] = []
         var said: [String] = []
         for line in lines {
-            if let name = device(in: line) { devices.append(name) }
+            if let name = device(in: line) {
+                // (The memory of the first: the one the model's layers go to first.)
+                if devices.isEmpty { result.memory = freeMemory(in: line) }
+                devices.append(name)
+            }
             if let (some, all) = layers(in: line) { result.offloaded = some; result.layers = all }
             if let features = features(in: line) { result.processor = features }
             if line.contains("no usable GPU") || line.contains("No devices found") { said.append("no graphics card it can use was found") }
@@ -93,6 +122,7 @@ public struct LlamaAcceleration: Sendable, Equatable, Codable {
         }
         result.offloaded = nil
         result.layers = nil
+        result.memory = nil
         if fellBack {
             result.why = "the helper for the graphics card did not start"
         } else if forGraphics {
@@ -112,6 +142,13 @@ public struct LlamaAcceleration: Sendable, Equatable, Codable {
         guard let open = rest.range(of: " ("), rest.hasSuffix(")") else { return rest.isEmpty ? nil : rest }
         let name = String(rest[open.upperBound...].dropLast()).trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? String(rest[..<open.lowerBound]) : name
+    }
+
+    /// "… - 5862 MiB free": what the device said it had free, in bytes.
+    static func freeMemory(in line: String) -> UInt64? {
+        guard let end = line.range(of: " MiB free", options: .backwards), let start = line.range(of: " - ", options: .backwards, range: line.startIndex..<end.lowerBound),
+              let megabytes = UInt64(line[start.upperBound..<end.lowerBound].trimmingCharacters(in: .whitespaces)), megabytes > 0 else { return nil }
+        return megabytes << 20
     }
 
     /// "load_tensors: offloaded 25/33 layers to GPU".

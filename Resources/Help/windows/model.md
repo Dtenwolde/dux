@@ -6,11 +6,11 @@ The SQL editor and the terminal work without a model.
 
 ## Which model {#which}
 
-{{app}} offers {{model.name}}, an open model under the {{model.licence}} licence. It is a download of {{model.download}} and needs about {{model.memory}} of memory while it runs.
+The smallest model that {{app}} offers is {{model.name}}, an open model under the {{model.licence}} licence. It is a download of {{model.download}} and needs about {{model.memory}} of memory while it runs.
 
-A model is offered on a computer with {{model.minimum}} of memory or more. The smallest model is the recommended one: it is the quickest, also on a computer where the model is computed on the processor. It gets queries wrong more often than the larger models, and its first answer in a conversation can still take a minute or more.
+A model is offered on a computer with {{model.minimum}} of memory or more. Which one is recommended depends on where the model is computed. On the processor, it is the smallest model: the only one that answers at a bearable pace there. It gets queries wrong more often than the larger models, and its first answer in a conversation can still take a minute or more. On a graphics card, it is the largest model that fits into the card's memory as a whole.
 
-The list shows every model this computer can run, with what each needs. The larger ones ({{model.larger}}) answer better and are marked {{says:Will be slow on this computer}}: on the processor, an answer can take minutes. You can download more than one and switch between them with {{ui:Use}}.
+The list shows every model this computer can run, with what each needs. The larger ones ({{model.larger}}) answer better. A model that would be computed on the processor, wholly or in part, is marked {{says:Will be slow on this computer}}: an answer can take minutes. Until a model has been loaded for the first time, {{app}} does not know whether a graphics card can be used; the larger models are then marked “May be slow on this computer”, and the advice is corrected as soon as a model has been loaded. You can download more than one and switch between them with {{ui:Use}}.
 
 ## Getting the model {#download}
 

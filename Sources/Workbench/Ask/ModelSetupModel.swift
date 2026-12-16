@@ -62,6 +62,8 @@ public final class ModelSetupModel {
 
         /// What is said of a model that will answer slowly here, in the place of its status until it is downloaded. (The same words on the Mac and on Windows: the help of both quotes them.)
         public static let slowWords = "Will be slow on this computer"
+        /// The same of a model of which it is not known: whether a graphics card takes it whole is found out when a model is loaded.
+        public static let maybeSlowWords = "May be slow on this computer"
 
         /// The sentence about what the model is good at. The catalogue's is written for a computer on which the
         /// whole model runs on a graphics processor; where this one does not, the sentence says what to expect here.
@@ -74,6 +76,8 @@ public final class ModelSetupModel {
                 return "Answers better than a smaller model, but slowly: \(AppName.display) computes models on the processor of this Mac, not on a graphics processor."
             case .partly:
                 return "Answers better than a smaller model, but slowly: it is larger than the memory of the graphics processor, so part of it is computed on the processor."
+            case .unknown:
+                return "Answers better than a smaller model, but slowly unless a graphics card can take all of it. \(AppName.display) finds that out when it loads a model."
             }
         }
 
@@ -116,7 +120,7 @@ public final class ModelSetupModel {
             switch state {
             case .notDownloaded:
                 if !fits { return "Needs more memory than this Mac has" }
-                if slow != nil { return Self.slowWords }
+                if let slow { return slow == .unknown ? Self.maybeSlowWords : Self.slowWords }
                 return ModelChoice.isBelowMinimum(entry) && !isRecommended ? "Below the recommended minimum: expect wrong answers" : ""
             case .downloading(let received, let total, let paused):
                 return (paused ? "Paused at " : "") + "\(ByteText.size(received)) of \(ByteText.size(total))"

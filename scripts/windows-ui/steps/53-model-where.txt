@@ -10,6 +10,8 @@ key Ctrl+Comma
 wait Page.Title 10 ^Settings$
 wait Models.Status.qwen3.5-4b 20 ^In use · will run on\b
 text Models.Status.qwen3.5-4b
+# (What the list says of a larger model goes by the same finding: it is written into the log before and after.)
+text Models.Summary.qwen3.5-9b
 # (The keyboard's way to a line brings the list into sight.)
 focus Setting.AskHideQueryLog
 key Shift+Tab
@@ -30,6 +32,7 @@ wait Page.Title 10 ^Settings$
 text Models.Status.qwen3.5-4b
 wait Models.Status.qwen3.5-4b 600 ^In use · runs on\b
 text Models.Status.qwen3.5-4b
+text Models.Summary.qwen3.5-9b
 focus Setting.AskHideQueryLog
 key Shift+Tab
 key Tab

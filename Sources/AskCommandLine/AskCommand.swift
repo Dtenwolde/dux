@@ -12,6 +12,8 @@
 //   --rows <n>          how many rows of a result to print (default 20)
 //   --steps <n>         the most statements the model may run for a question (default 8)
 //   --pipeline          the fixed pipeline (one statement, bound and repaired) instead of the agent
+//   --schema-characters <n>  the most characters of tables and columns the prompt tells the model; without it,
+//                       as many as the model's context has tokens (to measure a shorter prompt with)
 //   --json <file>       also write the conversation as JSON (for evaluation: every turn with its steps as the
 //                       model read them, the answer, the results with up to --json-rows rows (default 200), the proposals;
 //                       a step of the plot tool with the chart as it was asked for, a result that is shown as a chart
@@ -50,6 +52,7 @@ public enum AskCommand {
         var places: [String: String] = [:]
         var rows = 20, steps = 8
         var pipeline = false
+        var schemaCharacters: Int?
         var json: String?
         var jsonRows = 200
         var index = 0
@@ -62,6 +65,7 @@ public enum AskCommand {
             case "--steps": steps = next.flatMap(Int.init) ?? steps; index += 1
             case "--then": if let next { questions.append(next) }; index += 1
             case "--pipeline": pipeline = true
+            case "--schema-characters": schemaCharacters = next.flatMap(Int.init); index += 1
             case "--json": json = next; index += 1
             case "--json-rows": jsonRows = next.flatMap(Int.init) ?? jsonRows; index += 1
             case "--llama-server": places["DUCKDB_APP_LLAMA_SERVER"] = next; index += 1
@@ -78,7 +82,8 @@ public enum AskCommand {
             exit(2)
         }
         Task { @MainActor in
-            let code = await converse(questions, home: home, places: places, database: database, model: model, rows: rows, steps: steps, pipeline: pipeline, json: json, jsonRows: jsonRows)
+            let code = await converse(questions, home: home, places: places, database: database, model: model, rows: rows, steps: steps, pipeline: pipeline,
+                                      schemaCharacters: schemaCharacters, json: json, jsonRows: jsonRows)
             exit(code)
         }
         dispatchMain()
@@ -86,7 +91,7 @@ public enum AskCommand {
 
     @MainActor
     private static func converse(_ questions: [String], home: String, places: [String: String], database: String?, model: String?, rows: Int, steps: Int, pipeline: Bool,
-                                 json: String? = nil, jsonRows: Int = 200) async -> Int32 {
+                                 schemaCharacters: Int? = nil, json: String? = nil, jsonRows: Int = 200) async -> Int32 {
         var record: [[String: Any]] = []
         defer {
             if let json, let data = try? JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys]) {
@@ -141,6 +146,7 @@ public enum AskCommand {
             conversation.model = { entry }
             conversation.keepsResults = false
             conversation.maxToolCalls = steps
+            conversation.schemaCharacters = schemaCharacters
             // (The home in effect: DuckDB expands ~ with it, so the model must be told the same one.)
             conversation.homeDirectory = home
             conversation.attach(instance, syntax: engine.syntax, persistence: nil)

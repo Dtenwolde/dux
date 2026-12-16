@@ -210,7 +210,11 @@ final class Core {
         // Where the model computes, behind "In use" in the list: as the helper says it once it has loaded the
         // model, and until then (and after it has stopped) what is expected, said as an expectation.
         setup.expectation = LlamaRuntime.expectation(home: home, environment: environment)
-        runtime.assistant.helper.onAcceleration { [weak setup] found in
+        // The advice about the models (which one is recommended, which will be slow) goes by the same finding:
+        // a first loading that shows a graphics card in use, or a later one that shows none, changes it at once.
+        let learning = listed as? LlamaModelLibrary
+        runtime.assistant.helper.onAcceleration { [weak setup, weak learning, home, environment] found in
+            if found != nil { learning?.learn(compute: LlamaRuntime.compute(home: home, environment: environment)) }
             Task { @MainActor in setup?.runs(on: found?.words, again: found?.expected()) }
         }
     }
