@@ -214,6 +214,16 @@ $scenes += @(
   @{ steps = '56-advice-card-small.txt'; arguments = @(); environment = (Advice 'card-small' @{ found = @{ device = 'Proof Graphics Card'; offloaded = 25; layers = 33; processor = 'AVX2'; memory = 6146752512; model = 2740937888 } }) },
   @{ steps = '57-advice-card-middle.txt'; arguments = @(); environment = (Advice 'card-middle' @{ found = @{ device = 'Proof Graphics Card'; offloaded = 33; layers = 33; processor = 'AVX2'; memory = 12543066112; model = 2740937888 } }) }
 )
+# (Go to Definition into the sidebar: a database with more tables than the sidebar has rows in sight; the table that is
+# asked for stands below them.)
+$wide = New-Object System.Text.StringBuilder
+for ($i = 1; $i -le 60; $i++) { [void]$wide.Append(("CREATE TABLE log_{0:d2} AS SELECT range AS id, 'entry ' || range AS entry FROM range({1});`n" -f $i, ($i * 10))) }
+[void]$wide.Append("CREATE TABLE ships (name VARCHAR, tonnage INTEGER, launched DATE);`nINSERT INTO ships VALUES ('Halve Maen', 80, DATE '1608-01-01'), ('Batavia', 650, DATE '1628-10-29');`nCREATE VIEW tall_ships AS SELECT * FROM ships WHERE tonnage > 500;`n")
+[IO.File]::WriteAllText((Join-Path $data 'make-wide.sql'), $wide.ToString(), $utf8)
+Remove-Item -Force -LiteralPath (Join-Path $data 'wide.duckdb') -ErrorAction SilentlyContinue
+& $client (Join-Path $data 'wide.duckdb') -f (Join-Path $data 'make-wide.sql') | Out-Null
+if ($LASTEXITCODE -ne 0) { Write-Output 'prove: the data could not be made'; exit 2 }
+$scenes += @{ steps = '65-definition-sidebar.txt'; arguments = @((Join-Path $data 'wide.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-definition') } }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) {
   $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true }

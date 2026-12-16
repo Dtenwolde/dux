@@ -73,6 +73,32 @@ public struct SidebarOutline {
         return roots
     }
 
+    /// The row that was asked for from outside the tree (Go to Definition in the editor), and the how-manieth
+    /// asking it was: the window selects that row and brings it into sight once for each.
+    public private(set) var revealed: (path: [String], count: Int)?
+
+    /// Shows the table or view at this path (database, schema, name), as asked for from the editor: what it stands
+    /// in is opened; a filter that hides it is cleared (the person asked for this table, not for the filter).
+    /// The Mac's `SidebarViewController.reveal(path:)`. False, and nothing changed: the catalog has no such table.
+    public mutating func reveal(_ path: [String], in snapshot: CatalogSnapshot, current: CurrentNamespace?) -> Bool {
+        // (A row knows the row it stands in only while the tree is held: `roots` stays until the end.)
+        var roots = CatalogTree.roots(of: snapshot, filter: filter, current: current)
+        if node(at: path, in: roots) == nil, !filter.isEmpty {
+            let whole = CatalogTree.roots(of: snapshot, filter: "", current: current)
+            guard node(at: path, in: whole)?.isTableOrView == true else { return false }
+            setFilter("")
+            roots = whole
+        }
+        guard let found = node(at: path, in: roots), found.isTableOrView else { return false }
+        var above = found.parent
+        while let row = above {
+            expanded.formUnion(row.expansionPaths)
+            above = row.parent
+        }
+        revealed = (path, (revealed?.count ?? 0) + 1)
+        return true
+    }
+
     public func node(at path: [String], in roots: [CatalogNode]) -> CatalogNode? {
         func find(_ nodes: [CatalogNode]) -> CatalogNode? {
             for node in nodes {
@@ -148,6 +174,7 @@ public struct SidebarOutline {
     public func rows(_ roots: [CatalogNode]) -> [String: Any] {
         var out: [String: Any] = ["filter": filter, "nodes": roots.map(row)]
         if roots.isEmpty, !filter.isEmpty { out["notice"] = "No table or column matches “\(filter)”." }
+        if let revealed { out["select"] = ["path": revealed.path, "count": revealed.count] as [String: Any] }
         return out
     }
 

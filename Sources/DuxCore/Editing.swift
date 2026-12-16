@@ -393,8 +393,12 @@ extension Core {
             if edit != nil { assistant.completion.dismiss() }
             return Core.json(edit)
         case "definition":
-            guard let range = session.definition(at: selection.location) else { return [:] }
-            return Core.json(range)
+            // (A name the statement defines: that place. A table or a view of the catalog: the sidebar shows it.)
+            switch assistant.definition(at: selection.location) {
+            case .place(let range)?: return Core.json(NSRange(range))
+            case .table(let path)?: return revealInSidebar(path) ? ["sidebar": path] : [:]
+            case nil: return [:]
+            }
         case "fix":
             guard let fix = session.errorFix(at: selection.location) else { return [:] }
             var answer = flag("apply") ? Core.json(fix.edit) : [:]

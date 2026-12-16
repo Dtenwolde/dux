@@ -97,6 +97,11 @@ public final class EditorAssistant {
 
     // MARK: the session and its catalog
 
+    /// Go to Definition at a place of the text: inside the statement, or a table of the catalog (`QueryNavigation.definition`).
+    public func definition(at location: Int) -> DefinitionTarget? {
+        QueryNavigation.definition(at: location, in: session.snapshot, catalog: completion.catalog)
+    }
+
     /// The session previews run in, the catalog names are looked up in, and the engine's suggestions.
     public func attach(session: Session?, catalog: Catalog?, completion provider: Completion?) {
         completion.provider = provider

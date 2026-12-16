@@ -157,7 +157,12 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   top turns it off and on; Query > Live Preview (Ctrl+Shift+L) and the line "Preview queries while typing" of
   Settings are the same switch, and the rows and the time of a preview and whether remote files are previewed
   are the lines under it.
-- **The cursor's ways.** See the keys below. Files dragged into the text write what the Mac writes (`FROM
+- **The cursor's ways.** See the keys below. Go to Definition (F12) on a name the statement defines itself (a
+  CTE, an alias) selects the place where it is defined; on a table or a view of the catalog it shows that table
+  in the sidebar, as on the Mac (`QueryNavigation.definition`, which the Mac's editor asks too): the sidebar
+  comes when it was hidden, what the table stands in is opened, a filter that hides it is cleared
+  (`SidebarOutline.reveal`), and its row is selected and scrolled into sight. The keyboard stays in the editor
+  and no summary opens. Files dragged into the text write what the Mac writes (`FROM
   'path'` in an empty statement, the quoted path elsewhere); a table or a column dragged out of the sidebar
   writes its name.
 
@@ -818,8 +823,7 @@ once by hand on `main` and look at the signed installers it keeps.
 ## What the window does not show yet
 
 The Mac's window is ahead in places. In the editor: the markers in the margin that choose which part of a
-statement is previewed (a CTE, a subquery) and the bar that says which part it is; Go to Definition goes to a
-name's definition inside the statement, not to a table in the sidebar; and with "Preview remote files while
+statement is previewed (a CTE, a subquery) and the bar that says which part it is; and with "Preview remote files while
 typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
 and can allow it for the window. In Ask: the
 Column Explorer of a result ("Columns"), sources that open the
@@ -876,7 +880,8 @@ switches them off; 51 a map in an answer (points with a name and a size, a GEOME
 to place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
 in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
-part of the smallest model, a card that takes the next larger one whole); 5 is
+part of the smallest model, a card that takes the next larger one whole); 65 Go to Definition on a table, which
+the sidebar shows; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

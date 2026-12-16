@@ -203,6 +203,44 @@ private func list(_ value: Any?) -> [[String: Any]] { value as? [[String: Any]] 
         await model.close()
     }
 
+    /// Go to Definition from the editor: the table's row is the one to select, what it stands in is opened, and a
+    /// filter that hides it is cleared (one that shows it stays).
+    @Test func aTableAskedForFromTheEditorIsOpenedToAndSelected() async throws {
+        let (_, model) = try await mockWindow()
+        await model.waitForCatalog()
+        var outline = SidebarOutline()
+        var roots = outline.roots(of: model.catalog, current: nil)
+        #expect(outline.rows(roots)["select"] == nil)
+        // The person had shut the schema: it is opened again for the table.
+        outline.setExpanded(false, try #require(outline.node(at: ["memory", "sales"], in: roots)))
+        #expect(!outline.expanded.contains(["memory", "sales"]))
+        let found = outline.reveal(["memory", "sales", "orders"], in: model.catalog, current: nil)
+        #expect(found)
+        roots = outline.roots(of: model.catalog, current: nil)
+        var rows = outline.rows(roots)
+        var select = try #require(rows["select"] as? [String: Any])
+        #expect(select["path"] as? [String] == ["memory", "sales", "orders"] && select["count"] as? Int == 1)
+        let sales = try #require(list(list(rows["nodes"])[0]["children"]).first { $0["name"] as? String == "sales" })
+        #expect(sales["expanded"] as? Bool == true && list(sales["children"]).contains { $0["name"] as? String == "orders" })
+        // A filter that shows the table stays; one that hides it is cleared; asking again counts on.
+        outline.setFilter("order")
+        let shown = outline.reveal(["memory", "sales", "orders"], in: model.catalog, current: nil)
+        #expect(shown && outline.filter == "order")
+        outline.setFilter("signup")
+        let cleared = outline.reveal(["memory", "sales", "orders"], in: model.catalog, current: nil)
+        #expect(cleared && outline.filter.isEmpty)
+        roots = outline.roots(of: model.catalog, current: nil)
+        rows = outline.rows(roots)
+        select = try #require(rows["select"] as? [String: Any])
+        #expect(select["count"] as? Int == 3 && rows["filter"] as? String == "" && outline.node(at: ["memory", "sales", "orders"], in: roots) != nil)
+        // What the catalog does not have changes nothing; neither does a column or a schema.
+        let unknown = outline.reveal(["memory", "sales", "nothing"], in: model.catalog, current: nil)
+        let schema = outline.reveal(["memory", "sales"], in: model.catalog, current: nil)
+        #expect(!unknown && !schema)
+        #expect((outline.rows(roots)["select"] as? [String: Any])?["count"] as? Int == 3)
+        await model.close()
+    }
+
     @Test func theSummaryOfATableSaysWhatTheMacsDoes() async throws {
         let (_, model) = try await mockWindow()
         await model.waitForCatalog()

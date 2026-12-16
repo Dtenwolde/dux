@@ -26,7 +26,7 @@ A query that reads a file from the web is previewed too, unless you turn that of
 - **Documentation**: hold the pointer over a function, a table or a column to see what it is, or put the cursor in the name and press Shift+F1. Esc closes the card.
 - **Signatures**: inside the brackets of a function, a line shows its arguments, with the one you are typing in bold. Shift+Alt+Down and Shift+Alt+Up step through the function's other signatures.
 - **Errors** are underlined where they occur, with the message beside the line. When {{app}} knows a fix, {{menu:Query > Apply Fix}} applies it.
-- {{menu:Query > Rename…}} renames an alias or a common table expression everywhere in its statement. {{menu:Query > Go to Definition}} jumps to the place in the statement where the name under the cursor is defined.
+- {{menu:Query > Rename…}} renames an alias or a common table expression everywhere in its statement. {{menu:Query > Go to Definition}} jumps to the place in the statement where the name under the cursor is defined, and shows a table or a view in the sidebar.
 
 ## Results {#results}
 

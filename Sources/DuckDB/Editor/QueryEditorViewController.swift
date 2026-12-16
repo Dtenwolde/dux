@@ -1880,15 +1880,16 @@ final class QueryEditorViewController: NSViewController, QueryEditing, NSTextVie
 
     @discardableResult func goToDefinition() -> Bool {
         guard snapshotIsCurrent else { return false }
-        let caret = textView.selectedRange().location
-        if let symbol = QueryNavigation.symbol(at: caret, in: snapshot) {
-            textView.setSelectedRange(NSRange(symbol.definition))
-            textView.scrollRangeToVisible(NSRange(symbol.definition))
-            return true
+        switch QueryNavigation.definition(at: textView.selectedRange().location, in: snapshot, catalog: completionController.catalog) {
+        case .place(let range)?:
+            textView.setSelectedRange(NSRange(range))
+            textView.scrollRangeToVisible(NSRange(range))
+        case .table(let path)?:
+            // A table or a view: the window shows it.
+            delegate?.queryEditor(self, requestsRevealOfTable: path[2], schema: path[1], database: path[0])
+        case nil:
+            return false
         }
-        // A table or a view: the window shows it.
-        guard let found = NameLookup.table(at: caret, in: snapshot, catalog: completionController.catalog) else { return false }
-        delegate?.queryEditor(self, requestsRevealOfTable: found.table.name, schema: found.schema, database: found.database)
         return true
     }
 

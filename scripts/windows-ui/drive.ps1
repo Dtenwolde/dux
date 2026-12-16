@@ -695,6 +695,16 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         }
         Write-Output "ok: $rest is inside the window"
       }
+      'outside' {
+        # (In the tree of the window, perhaps, but not in sight: scrolled away, or not there at all.)
+        $found = Find $rest
+        if ($found) {
+          $box = $found.Current.BoundingRectangle
+          $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+          if (-not $box.IsEmpty -and $box.Width -gt 0 -and $box.Height -gt 0 -and $box.X -ge $r.L -and $box.Y -ge $r.T -and ($box.X + $box.Width) -le $r.R -and ($box.Y + $box.Height) -le $r.B) { throw "$rest is in sight, at $([int]$box.X),$([int]$box.Y)" }
+        }
+        Write-Output "ok: $rest is not in sight"
+      }
       'screen' {
         Start-Sleep -Milliseconds 400
         $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds

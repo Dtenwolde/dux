@@ -398,6 +398,26 @@ struct CoreTests {
         _ = core.call(["cmd": "hoverHide"])
         #expect(assist()["documentation"] == nil)
 
+        // Go to Definition on that table: no place in the text, the sidebar shows the table. It comes for it when it
+        // was hidden, opens what the table stands in and clears a filter that hid it. A column leads nowhere.
+        func sidebar() -> [String: Any] { core.state()["sidebar"] as? [String: Any] ?? [:] }
+        func rows(_ value: Any?) -> [[String: Any]] { (value as? [[String: Any]] ?? []).flatMap { [$0] + rows($0["children"]) } }
+        try await Fixture.wait("the table in the sidebar") { rows(sidebar()["nodes"]).contains { $0["name"] as? String == "ships" } }
+        if sidebar()["shown"] as? Bool == true { _ = core.call(["cmd": "sidebarToggle"]) }
+        _ = core.call(["cmd": "sidebarFilter", "text": "zzz"])
+        #expect(sidebar()["shown"] as? Bool == false && rows(sidebar()["nodes"]).isEmpty)
+        let before = (sidebar()["select"] as? [String: Any])?["count"] as? Int ?? 0
+        let led = core.call(["cmd": "definition", "start": table + 1, "length": 0])
+        #expect(led["start"] == nil && (led["sidebar"] as? [String])?.last == "ships")
+        let chosen = try #require(sidebar()["select"] as? [String: Any])
+        #expect(chosen["path"] as? [String] == led["sidebar"] as? [String] && chosen["count"] as? Int == before + 1)
+        #expect(sidebar()["shown"] as? Bool == true && sidebar()["filter"] as? String == "")
+        #expect(rows(sidebar()["nodes"]).contains { $0["path"] as? [String] == chosen["path"] as? [String] })
+        #expect((core.state()["summary"] as? [String: Any])?["selected"] as? Bool != true)
+        // (A function is neither a place in the statement nor a table: nothing happens.)
+        #expect(core.call(["cmd": "definition", "start": (text as NSString).range(of: "length").location + 1, "length": 0]).isEmpty)
+        #expect((sidebar()["select"] as? [String: Any])?["count"] as? Int == before + 1)
+
         // A name DuckDB does not know is marked while it is written, with the fix DuckDB proposes.
         set("select nme from ships", caret: 10)
         try await Fixture.wait("the live error") { ((view()["errors"] as? [[String: Any]])?.first?["fix"] as? String) == "Change to name" }
