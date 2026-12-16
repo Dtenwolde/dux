@@ -60,6 +60,7 @@ Every run leaves a card in the strip over the result. A click on a card shows th
 - Alt+Down and Alt+Up go to the next or the previous statement; {{menu:Query > Select Statement}} selects the one the cursor is in.
 - Shift+Alt+Right selects more by the statement's structure (the name, the expression, the clause, the statement), Shift+Alt+Left less again. Ctrl+Shift+\ goes to a bracket's partner.
 - {{menu:Edit > Find > Find…}} and {{menu:Edit > Find > Replace…}} open the find bar; F3 and Shift+F3 go to the next and the previous place.
+- {{menu:Edit > Find > Use Selection for Find}} ({{key:Edit > Find > Use Selection for Find}}) looks for what is selected without opening the find bar: select a name, press the key, and F3 goes to the next place it stands. The selection has to be inside one line.
 - {{menu:View > Bigger}} and {{menu:View > Smaller}} change the size of the text; {{menu:View > Default Size}} takes it back.
 
 ## Tabs {#tabs}

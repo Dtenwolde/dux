@@ -218,10 +218,10 @@ public final class PtyProcess: @unchecked Sendable {
     /// At a line editor's prompt the lines above go and the program is asked to draw its prompt again (Ctrl-L, which
     /// it answers by clearing the screen). A program that is busy reads no key: Ctrl-L would wait, and clear the
     /// screen when the program is next at its prompt, with what it had printed by then. The screen is cleared here
-    /// instead, and nothing is typed.
+    /// instead, and nothing is typed. (The rule is `TerminalClear`, which the window for Windows follows as well.)
     public static func clear(isRunning: Bool, readsKeysItself: Bool) -> (fed: String, typed: [UInt8]) {
-        if isRunning, readsKeysItself { return ("\u{1b}[3J", [0x0c]) }
-        return ("\u{1b}[3J\u{1b}[2J\u{1b}[H", [])
+        let way = TerminalClear.way(isRunning: isRunning, readsKeysItself: readsKeysItself)
+        return (way.fed, way.typed)
     }
 
     /// What was typed (or pasted): written to the program in order, without blocking the caller.

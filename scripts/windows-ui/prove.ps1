@@ -187,6 +187,11 @@ $scenes += @(
 )
 # (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
 $scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
+# (Two commands of the menu: what is selected becomes what Find looks for; the terminal's screen is cleared.)
+$scenes += @(
+  @{ steps = '58-find-selection.txt'; arguments = @() },
+  @{ steps = '59-terminal-clear.txt'; arguments = @() }
+)
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
 # (Started with -File, PowerShell gives "7,9" as one word.)

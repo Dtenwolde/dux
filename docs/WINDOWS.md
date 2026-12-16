@@ -176,6 +176,7 @@ only when the window does not have it (`textHave`, `textId`).
 | Tab, Shift+Tab | Move the selected lines in or out |
 | Alt+Down, Alt+Up | Go to the next or the previous statement |
 | Ctrl+F, Ctrl+H, F3, Shift+F3 | Find, replace, the next and the previous place |
+| Ctrl+F3 | Use Selection for Find: what is selected becomes what is looked for, and nothing else happens |
 | Ctrl+Plus, Ctrl+Minus, Ctrl+0 | Larger, smaller, the usual size of the letters |
 | Ctrl+Space | The list of suggestions, or away with it |
 | Alt+Enter, Ctrl+. | Apply the fix of the error the cursor is in |
@@ -237,6 +238,7 @@ Mac's only, not built yet (with what it waits for), or a place another part fill
 | F2, F12, Alt+Enter or Ctrl+. | Rename…, Go to Definition, Apply Fix (the editor's keys) | none, ⌃⌘J, ⌥↩ |
 | Ctrl+1, Ctrl+2, Ctrl+3 | Ask, SQL, Terminal | ⌘1 (Editor), ⌘2 (Terminal) |
 | Ctrl+I | Show or Hide Column Explorer | ⌘I |
+| Ctrl+Shift+K | Clear (the terminal's screen and the lines above it) | ⌘K |
 | F11 | Full Screen | the system's ⌃⌘F |
 
 The editor's keys are in the table of the section above; the menu names them and does not listen for them a
@@ -244,7 +246,22 @@ second time. `AppCommands.keyProblems()` (a test wants it empty) finds a key tha
 editor's taken for something else, and Ctrl+Alt with a letter; `AppCommands.editorKeys` is the list of the
 editor's keys it goes by. F1 is the help's and not the editor's: the editor asks what a name is with Shift+F1.
 Ctrl+Shift+E is kept free for the window of extensions. In the terminal the keys go to the client, except the
-modes' keys, F1, F10 and F11.
+modes' keys, F1, F10, F11 and Ctrl+Shift+K (Clear; Ctrl+K alone is the client's, which cuts the line with it).
+
+Use Selection for Find does what it does on the Mac: the selection (inside one line: the find field has one
+line) becomes the text of the find bar, which stays closed if it was; the keyboard and the selection stay. The
+first F3 after it is a step already and shows the bar with the count. Ctrl+F3 is the key because it is the key
+of "find what is selected" in Windows editors.
+
+Clear follows `TerminalClear` (`Sources/AppBasics`), the rule of the Mac's terminal: at its prompt the client is
+typed Ctrl-L and draws the prompt again; while a statement runs the client reads no key (Ctrl-L would wait and
+then take the result away), so the screen is emptied without it. Whether the client is at its prompt is read
+off its console, as the Mac reads it off the terminal: the client reads its keys itself there and gives the
+console back while it runs a statement. A pseudo-console's owner has two pipes and no console, so
+`PseudoConsole` joins the client's console for the moment of the question (`AttachConsole`) and leaves it again.
+The screen of a running client is the pseudo-console's first: it is emptied there, as `cls` does it, and the
+pseudo-console tells the window, which only forgets the lines above. Emptied in the window alone, the lines
+would come back with the next change of the window's size.
 
 Settings and the help are pages over the mode's view (`PageHost` in `MainWindow.xaml`; `SettingsPage.cs`,
 `HelpPage.cs`), with a way back at the top left, Esc and Alt+Left. About and the list of models from the menu are
@@ -736,8 +753,7 @@ and can allow it for the window. In Ask: the
 Column Explorer of a result ("Columns"), sources that open the
 documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
 distribution of a column's values.
-Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
-Use Selection for Find, Clear (the terminal's screen), and
+Of the Mac's menu bar this command is not in the menu yet (`AppCommands` says what it waits for):
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
 are not there, because what they are about is not: the font, the markers of a statement's parts, keeping results
 between launches.
@@ -780,7 +796,8 @@ Execution side, the earlier results, geometries and their maps); 37 statements t
 the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
 answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
 light and dark; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing to
-place, which stay rows with a sentence that says why); 5 is
+place, which stay rows with a sentence that says why); 58 Use Selection for Find; 59 Clear in the terminal, at
+the prompt and while a statement runs; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

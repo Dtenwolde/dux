@@ -175,6 +175,8 @@ public sealed partial class MainWindow
                 MenuFlyoutItem entry = ticks ? new ToggleMenuFlyoutItem { IsChecked = ticked.Contains(id) } : new MenuFlyoutItem();
                 entry.Text = title;
                 entry.IsEnabled = !grey.Contains(id) && (page == null || WorksOverPage(id));
+                // (As on the Mac: there has to be a selection to use.)
+                if (id == "edit.useSelection" && !editor.HasSelectionForFind) entry.IsEnabled = false;
                 var keys = string.Join(", ", item.Part("keys")!.Value.EnumerateArray().Select(k => k.GetString()));
                 if (keys.Length > 0) entry.KeyboardAcceleratorTextOverride = keys;
                 Ui.Name(entry, "Menu." + id, title);
@@ -243,6 +245,8 @@ public sealed partial class MainWindow
             case "edit.selectAll": box?.Focus(FocusState.Programmatic); box?.SelectAll(); break;
             case "edit.find": if (mode == "sql") editor.OpenFind(false); break;
             case "edit.replace": if (mode == "sql") editor.OpenFind(true); break;
+            case "edit.useSelection": if (mode == "sql") { editor.UseSelectionForFind(); editor.FocusBox(); } break;
+            case "view.clear": if (mode == "terminal") terminal.Clear(); break;
             case "query.run": if (RunText.Text != "Cancel") editor.Run(false); editor.FocusBox(); break;
             case "query.runAll": if (RunText.Text != "Cancel") editor.Run(true); editor.FocusBox(); break;
             case "query.cancel": Core.Call("cancel"); break;
