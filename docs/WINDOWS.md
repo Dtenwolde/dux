@@ -768,6 +768,9 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
   the pointer is moved and pressed and keys are struck as the system sees a mouse and a keyboard do it. Use it
   for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
   may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
+  What is read off the screen has to be on it whole: `forward` counts the painted pixels of a progress bar
+  there, so it moves the window until the whole bar is on the screen, not only its middle (a click on the
+  button beside a bar can leave the window with half of the bar beyond the screen's edge).
   `typefast` and `typekeys` hand a whole text to the system in one piece, as characters and as keys of the
   keyboard: it arrives as fast as the app takes it, and `squeezed` then looks for every character of it.
 
