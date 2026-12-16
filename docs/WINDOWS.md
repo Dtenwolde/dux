@@ -382,6 +382,17 @@ Things that were learned the hard way:
   what the window starts. The scenes play the model's answers from a file and start no helper, which is how
   this was missed: the scene with the model (5, `-Ask`) now fails when a window or a console comes up with the
   helper, ends the app outright and fails when the helper is still there afterwards.
+- The requests to the model's helper (`/health`, the streamed answer) do not go through `URLSession` on Windows
+  but over a socket of our own (`LlamaWire.swift`). `URLSession` watches its sockets with Dispatch sources, and
+  Dispatch for Windows (Swift 6.4.3) takes a socket's source apart unsafely: the system's thread pool can still
+  call Dispatch's callback for a socket whose wait Dispatch has closed. The process then ends inside
+  `dispatch.dll` or the thread pool: an access violation in `dispatch.dll`, or STATUS_INVALID_PARAMETER
+  (0xc000000d) from `SetThreadpoolWait`, depending on the version of Windows. Every request to the helper
+  ends with a socket being let go of while the other side may still send or close; it was one run in some
+  dozens of the tests of `AssistantLlamaTests`, and a program of a hundred lines that only makes, reads and
+  cancels Dispatch sources on sockets ends that way within a minute or two. The download of a model still uses
+  `URLSession` (one connection per download, where the helper has hundreds): anything new that talks to a
+  local server again and again should not.
 - A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
   The same goes for every other job that starts in that desktop session while a scene runs, a build as much as a
   scene: its console is in front for about half a second, and the keys that are struck meanwhile go to it. That
@@ -846,6 +857,9 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
   the pointer is moved and pressed and keys are struck as the system sees a mouse and a keyboard do it. Use it
   for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
   may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
+  What is read off the screen has to be on it whole: `forward` counts the painted pixels of a progress bar
+  there, so it moves the window until the whole bar is on the screen, not only its middle (a click on the
+  button beside a bar can leave the window with half of the bar beyond the screen's edge).
   `typefast` and `typekeys` hand a whole text to the system in one piece, as characters and as keys of the
   keyboard: it arrives as fast as the app takes it, and `squeezed` then looks for every character of it.
 
