@@ -227,6 +227,19 @@ at least 640 wide (`ExplorerOutline.isShown`: the
 window says how wide that place is, the core says whether the explorer is there). Its width is fixed; the Mac's
 can be dragged.
 
+A result of an answer has the same cards: "Columns" under its rows (`Ask.Columns.<place>`, offered by
+`AskOutline` when the rows are kept and the result is not a single value) opens a second `ColumnExplorer` in a
+flyout at the button (`TurnView.cs`, `DataView.ShowExplorer`), as the Mac's popover does: 290 wide and as high as
+its cards, to a limit (`ExplorerOutline.popoverWidth` and `popoverHeight`, which the Mac's popover is measured by
+too). The core keeps one `StatisticsModel` for it (`answerModel` in `ExplorerCore.swift`): `explorerOpen` with
+`"target":"ask:r3"` shows the result and starts computing, `explorer`, `explorerVisible` and `explorerRetry` with
+that target are about it, the event `explorer` with the target says that numbers arrived, and `explorerClose`
+(sent however the flyout closed) ends the computing. One is open at a time; a result that was run again is
+followed, and one whose rows went answers `gone`, which closes the flyout. A card that is chosen selects its
+column in the answer's rows when they are shown, and the column selected there is the card that is marked. This
+explorer does not depend on the setting or on the window's width. Its ids are `Ask.Explorer` and what follows it
+as beside the editor (`Ask.Explorer.Title`, `.Basis`, `.Card.<n>`, …).
+
 ### Around the modes: the menu, Settings, the help, About, the models
 
 A WinUI window has no menu bar. The Mac's commands are in one menu behind the button with the three dots at the
@@ -840,8 +853,7 @@ The Mac's window is ahead in places. In the editor: the markers in the margin th
 statement is previewed (a CTE, a subquery) and the bar that says which part it is; Go to Definition goes to a
 name's definition inside the statement, not to a table in the sidebar; and with "Preview remote files while
 typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
-and can allow it for the window. In Ask: the
-Column Explorer of a result ("Columns"), colours in the statements; conversations are moved a place at a time in their list, not dragged. In the sidebar: the summary's
+and can allow it for the window. In Ask: colours in the statements; conversations are moved a place at a time in their list, not dragged. In the sidebar: the summary's
 distribution of a column's values.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
 Use Selection for Find, Clear (the terminal's screen), and
@@ -894,7 +906,7 @@ switches them off; 51 a map in an answer (points with a name and a size, a GEOME
 to place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
 in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 60 the list of
 conversations (a name, a place up and down, the first question back); 61 the sources of an answer, each of which
-opens its passage of the documentation; 54 to 57 the
+opens its passage of the documentation; 62 the Column Explorer of an answer's result; 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
 part of the smallest model, a card that takes the next larger one whole); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never

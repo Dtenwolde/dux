@@ -130,6 +130,10 @@ public enum AskOutline {
             out["mapColumns"] = AskMaps.Request(geometry: map.geometry, longitude: map.longitude, latitude: map.latitude, label: map.label, size: map.size).arguments
         }
         out["columnsOffered"] = slot != nil && block.style != .value
+        if slot != nil, block.style != .value {
+            out["columnsTitle"] = ExplorerOutline.answerButton
+            out["columnsTip"] = ExplorerOutline.answerTip
+        }
         out["rerunOffered"] = !(slot != nil || block.style == .value && block.valueText != nil)
         // The statement: in sight over a table (it folds away), unless the open query log ends with it already; as the person left it.
         var showsSQL = block.style == .table

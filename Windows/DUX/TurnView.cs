@@ -444,6 +444,10 @@ internal sealed class DataView : StackPanel
     private bool showsChart, showsMap;
 
     public string Target => "ask:" + id;
+    /// <summary>"Columns" under the result, and the Column Explorer it opens in a flyout at itself.</summary>
+    private readonly Button columnsButton;
+    private Flyout? explorerFlyout;
+    private ColumnExplorer? explorer;
     public bool HasGrid => grid != null && card.Visibility == Visibility.Visible;
     public bool FocusGrid() => grid != null && grid.Focus(FocusState.Keyboard);
 
@@ -483,9 +487,63 @@ internal sealed class DataView : StackPanel
             if (map != null) mapHost.Height = mapHeight;
         };
         foreach (var view in new FrameworkElement[] { value, sqlRow, chartCard, mapCard, mapNotes, card, tools }) Children.Add(view);
+        columnsButton = Ui.Small("Columns", "\uE90D", "Ask.Columns." + place, ShowExplorer);
+        // (The answer goes, or is hidden with its conversation: so does its explorer.)
+        Unloaded += (_, _) => { if (!IsLoaded) explorerFlyout?.Hide(); };
     }
 
-    public void Forget() { shown = ""; chartFor = ""; }
+    public void Forget() { shown = ""; chartFor = ""; explorerFlyout?.Hide(); }
+
+    // MARK: the Column Explorer of the result
+
+    /// <summary>The Column Explorer of this result, in a flyout at "Columns": the statistics of its columns, computed
+    /// while it is open and for the rows it was opened on. A card that is chosen shows its column in the result's rows.</summary>
+    private void ShowExplorer()
+    {
+        explorerFlyout?.Hide();
+        var target = Target;
+        var opened = Core.Call("explorerOpen", ("target", target));
+        if (opened.Flag("gone")) return;
+        var view = new ColumnExplorer("Ask.Explorer", target) { Width = opened.Number("width"), Height = opened.Number("height") };
+        var flyout = new Flyout { Content = view, Placement = FlyoutPlacementMode.Bottom, ShouldConstrainToRootBounds = true };
+        var style = new Style(typeof(FlyoutPresenter));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 480.0));
+        style.Setters.Add(new Setter(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        style.Setters.Add(new Setter(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        flyout.FlyoutPresenterStyle = style;
+        view.Chosen += column =>
+        {
+            if (!HasGrid) return;
+            grid!.RevealColumn(column);
+            view.Highlight(grid.SelectedColumn);
+        };
+        view.Gone += () => flyout.Hide();
+        // (However it was closed: nothing more is computed for it.)
+        flyout.Closed += (_, _) =>
+        {
+            Core.Call("explorerClose", ("target", target));
+            if (ReferenceEquals(explorerFlyout, flyout)) { explorerFlyout = null; explorer = null; }
+        };
+        // (The cards are drawn when the list is in the window: the first numbers are shown then.)
+        view.Loaded += (_, _) =>
+        {
+            view.Show(opened);
+            // The column that is selected in the rows is the card that is marked, as beside the editor's result.
+            if (HasGrid) view.Highlight(grid!.SelectedColumn);
+        };
+        explorerFlyout = flyout;
+        explorer = view;
+        flyout.ShowAt(columnsButton);
+    }
+
+    /// <summary>The core said something about this result: numbers of its open explorer arrived, or the selection of its rows changed.</summary>
+    public void ExplorerHeard(JsonElement e)
+    {
+        if (explorer == null) return;
+        if (e.Text("event") == "explorer") explorer.Refresh();
+        else if (e.Text("event") == "grid" && HasGrid) explorer.Highlight(grid!.SelectedColumn);
+    }
 
 
     public void Update(JsonElement block)
@@ -584,6 +642,13 @@ internal sealed class DataView : StackPanel
             button.Click += (_, _) => Core.Call("askMap", ("id", result_id), ("on", !on));
             tools.Children.Add(button);
         }
+        if (block.Flag("columnsOffered"))
+        {
+            if (block.Text("columnsTitle") is { Length: > 0 } words) { Ui.Fill(columnsButton, words, "\uE90D"); AutomationProperties.SetName(columnsButton, words); }
+            ToolTipService.SetToolTip(columnsButton, block.Text("columnsTip") is { Length: > 0 } tip ? tip : null);
+            tools.Children.Add(columnsButton);
+        }
+        else explorerFlyout?.Hide();
         if (block.Flag("rerunOffered"))
         {
             var result_id = id;

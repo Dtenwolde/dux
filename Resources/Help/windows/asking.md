@@ -12,7 +12,7 @@ An answer is given up to {{ask.seconds}} seconds in all, and each statement in i
 
 - **The query log**: the statements that were run, each with what came back. It can be folded to one line, which opens with a click; {{menu:View > Hide Query Log in Ask}} chooses whether answers show it open or folded.
 - **Text**: what the model says about the result.
-- **Results**: each as a table below the sentence it belongs to. {{ui:Chart}} shows a result as a chart ([Charts](help:charts)); the buttons beside it show the statement, copy it, or open it in the SQL editor.
+- **Results**: each as a table below the sentence it belongs to. {{ui:Chart}} shows a result as a chart ([Charts](help:charts)), and {{ui:Columns}} shows statistics of each of its columns ([Column statistics](help:editor#columns)): click a column's card to select that column in the table. The buttons beside the statement show it, copy it, or open it in the SQL editor.
 
 The numbers in a table come from DuckDB and are exact. The sentences are written by the model and can be wrong: check them against the table.
 

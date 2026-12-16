@@ -194,6 +194,8 @@ $scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
 $scenes += @{ steps = '60-ask-conversations.txt'; arguments = @(); environment = $played }
 # (The sources of an answer: each opens its passage of the documentation beside the program.)
 $scenes += @{ steps = '61-ask-sources.txt'; arguments = @(); environment = $played }
+# (The Column Explorer of an answer's result, opened at "Columns" under its rows.)
+$scenes += @{ steps = '62-ask-columns.txt'; arguments = @(); environment = $played }
 # (The question before the last window closes with tables in memory: each of its answers, and it is asked once.)
 $scenes += @{ steps = '52-close-asks-once.txt'; arguments = @(); environment = $files }
 # (The advice in the list of models, by what the model's helper found: nothing yet, no graphics card, a card that

@@ -116,6 +116,9 @@ private func list(_ value: Any?) -> [[String: Any]] { value as? [[String: Any]] 
         let block = try #require(ask.turns[0].dataBlocks.first { $0.id == data["id"] as? String })
         #expect(result["target"] as? String == "ask:" + block.id && data["grid"] as? Bool == true && data["rerunOffered"] as? Bool == false)
         #expect(data["caption"] as? String == "\(block.isComplete ? "" : "first ")\(Words.count(block.rowCount)) rows")
+        // Its rows are kept: "Columns" is offered, in the Column Explorer's own words. A single value has none.
+        #expect(data["columnsOffered"] as? Bool == true && data["columnsTitle"] as? String == ExplorerOutline.answerButton && data["columnsTip"] as? String == ExplorerOutline.answerTip)
+        for value in blocks where value["style"] as? String == "value" { #expect(value["columnsOffered"] as? Bool == false && value["columnsTitle"] == nil) }
         // The statement is the log's last one and the log is open: folded, one click away. Folding the log shows it; the person's word stays.
         #expect(data["showsSQL"] as? Bool == false && data["sql"] as? String == block.sql)
         ask.setTraceExpanded(false, for: id)

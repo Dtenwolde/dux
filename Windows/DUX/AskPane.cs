@@ -183,6 +183,13 @@ internal sealed class AskPane : UserControl
         foreach (var data in turnViews.Values.SelectMany(t => t.Data)) if (data.Target == id) data.ShowChart(e);
     }
 
+    /// <summary>Something about a result of an answer that its open Column Explorer follows: its numbers, or the selection of its rows.</summary>
+    public void Explorer(JsonElement e)
+    {
+        var id = e.Text("target");
+        foreach (var data in turnViews.Values.SelectMany(t => t.Data)) if (data.Target == id) data.ExplorerHeard(e);
+    }
+
     /// <summary>The passage a source of an answer names has been read (or the documentation has none): its turn shows it.</summary>
     public void Passage(JsonElement e)
     {
