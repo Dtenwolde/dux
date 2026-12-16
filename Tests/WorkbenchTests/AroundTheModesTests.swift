@@ -199,7 +199,7 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(file[3]["group"] as? Bool == true && file[1]["group"] as? Bool == false)
         let edit = try #require(menus[2]["items"] as? [[String: Any]])
         let find = try #require(edit.last?["items"] as? [[String: Any]])
-        #expect(edit.last?["title"] as? String == "Find" && find.map { $0["id"] as? String } == ["edit.find", "edit.replace"])
+        #expect(edit.last?["title"] as? String == "Find" && find.map { $0["id"] as? String } == ["edit.find", "edit.replace", "edit.useSelection"])
         // The Column Explorer is in View, where the Mac has it, with a key the window listens for.
         let view = try #require(menus[4]["items"] as? [[String: Any]])
         #expect(view.map { $0["id"] as? String }.prefix(6) == ["view.ask", "view.editor", "view.terminal", "view.sidebar", "view.columnExplorer", "view.hideQueryLog"])
@@ -207,6 +207,10 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         // The window listens only for the keys nothing else in it has.
         func listens(_ id: String) -> Bool? { (menus.flatMap { $0["items"] as? [[String: Any]] ?? [] }).first { $0["id"] as? String == id }?["listens"] as? Bool }
         #expect(listens("app.settings") == true && listens("help.help") == true && listens("file.newTab") == false && listens("view.columnExplorer") == true)
+        // Use Selection for Find is the editor's own key, in the menu where Find is; Clear is a key the window
+        // listens for (with Shift: Ctrl+K alone is the client's in the terminal), where the Mac has the command.
+        #expect(AppCommands.command("edit.useSelection")?.windowsKeys == ["Ctrl+F3"] && AppCommands.editorKeys.contains("Ctrl+F3") && (find.last?["listens"] as? Bool) == false)
+        #expect(AppCommands.command("view.clear")?.windowsKeys == ["Ctrl+Shift+K"] && listens("view.clear") == true && view.contains { $0["id"] as? String == "view.clear" })
         // The updater's command has its place, which is empty until the updater is there.
         let app = try #require(menus[0]["items"] as? [[String: Any]])
         #expect(app.map { $0["id"] as? String } == ["app.about", "app.settings"])
@@ -217,6 +221,18 @@ private let windowsPages: [HelpTopic: HelpDocument] = {
         #expect(help.item("dux > Settings…")?.keys == "Ctrl+," && help.item("Query > Run")?.keys == "Ctrl+Enter, F5" && help.item("View > Appearance > Dark") != nil)
         #expect(help.item("File > Save Database…")?.keys == "Ctrl+S" && AppCommands.macMenu.item("File > Save Database…")?.keys == "⌘S")
         #expect(help.item("File > Save Database As…")?.keys == "Ctrl+Shift+S" && help.item("File > Reopen Closed Window") != nil && help.item("Query > Keep Result")?.keys == "Ctrl+D")
+        #expect(help.item("Edit > Find > Use Selection for Find")?.keys == "Ctrl+F3" && help.item("View > Clear")?.keys == "Ctrl+Shift+K")
+    }
+
+    /// View > Clear in a terminal, on both platforms: at its prompt the program is asked to clear the screen and
+    /// draw the prompt again (Ctrl-L), and only the lines above are forgotten by the window; a program that is
+    /// busy, or has ended, is typed nothing, and the window empties the screen itself.
+    @Test func clearAsksTheProgramAtItsPromptAndClearsTheScreenItselfOtherwise() {
+        #expect(TerminalClear.way(isRunning: true, readsKeysItself: true) == .byTheProgram)
+        #expect(TerminalClear.way(isRunning: true, readsKeysItself: false) == .byTheWindow)
+        #expect(TerminalClear.way(isRunning: false, readsKeysItself: false) == .byTheWindow && TerminalClear.way(isRunning: false, readsKeysItself: true) == .byTheWindow)
+        #expect(TerminalClear.byTheProgram.typed == [0x0c] && TerminalClear.byTheProgram.fed == "\u{1b}[3J")
+        #expect(TerminalClear.byTheWindow.typed.isEmpty && TerminalClear.byTheWindow.fed == "\u{1b}[3J\u{1b}[2J\u{1b}[H")
     }
 }
 

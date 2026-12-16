@@ -62,7 +62,7 @@ public enum AppCommands {
 
     /// The keys the SQL editor has for itself on Windows. No command of the menu may take one of them for something else.
     public static let editorKeys = ["Ctrl+Enter", "F5", "Ctrl+Shift+Enter", "Ctrl+Shift+F", "Shift+Alt+F", "Ctrl+/", "Alt+Up", "Alt+Down", "Ctrl+B",
-                                    "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F6", "Ctrl+F", "Ctrl+H", "F3", "Shift+F3", "Tab", "Shift+Tab", "Esc", "Ctrl+Break", "Ctrl+Space",
+                                    "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F6", "Ctrl+F", "Ctrl+H", "F3", "Shift+F3", "Ctrl+F3", "Tab", "Shift+Tab", "Esc", "Ctrl+Break", "Ctrl+Space",
                                     "Shift+F1", "F2", "F12", "Alt+Enter", "Ctrl+.", "Ctrl+Shift+\\", "Shift+Alt+Right", "Shift+Alt+Left", "Shift+Alt+Down", "Shift+Alt+Up",
                                     "Ctrl+Shift+Down", "Ctrl+Shift+Up"]
 
@@ -120,7 +120,9 @@ public enum AppCommands {
             AppCommand("edit.replace", nil, nil, own("Ctrl+H"), as: ["Edit", "Find", "Replace…"]),
             AppCommand("edit.findNext", ["Edit", "Find", "Find Next"], "⌘G", .system("F3 in the editor, and the arrow of its find bar.")),
             AppCommand("edit.findPrevious", ["Edit", "Find", "Find Previous"], "⇧⌘G", .system("Shift+F3 in the editor, and the arrow of its find bar.")),
-            AppCommand("edit.useSelection", ["Edit", "Find", "Use Selection for Find"], "⌘E", .notYet("The find bar of the editor does not take the selection yet.")),
+            // (Ctrl+F3 is the key of "find what is selected" in Windows editors; here, as on the Mac, it only takes
+            // the selection as what to look for, and F3 then goes to the next place.)
+            AppCommand("edit.useSelection", ["Edit", "Find", "Use Selection for Find"], "⌘E", own("Ctrl+F3")),
 
             // Query.
             AppCommand("query.run", ["Query", "Run"], "⌘↩", own("Ctrl+Enter", "F5")),
@@ -153,7 +155,8 @@ public enum AppCommands {
             AppCommand("view.bigger", ["View", "Bigger"], "⌘+", own("Ctrl+Plus"), group: true),
             AppCommand("view.smaller", ["View", "Smaller"], "⌘-", own("Ctrl+Minus")),
             AppCommand("view.defaultSize", ["View", "Default Size"], "⌘0", own("Ctrl+0")),
-            AppCommand("view.clear", ["View", "Clear"], "⌘K", .notYet("Clearing the terminal's screen from the menu is not built yet; .cls or Ctrl+L in the client does it.")),
+            // (Ctrl+K alone is the client's, as every Ctrl with a letter is in the terminal: it cuts the line there.)
+            AppCommand("view.clear", ["View", "Clear"], "⌘K", keys("Ctrl+Shift+K")),
             AppCommand("view.appearance.system", ["View", "Appearance", "System"], nil, plain, group: true),
             AppCommand("view.appearance.light", ["View", "Appearance", "Light"], nil, plain),
             AppCommand("view.appearance.dark", ["View", "Appearance", "Dark"], nil, plain),

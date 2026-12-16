@@ -453,6 +453,8 @@ final class Core {
             terminal?.type(text("text"))
         case "terminalKey":
             terminal?.key(text("key"), control: flag("control"))
+        case "terminalClear":
+            terminal?.clear()
         case "terminalScreen":
             return terminal?.screen(dark: flag("dark")) ?? ["columns": 0, "rows": 0, "lines": [] as [Any], "running": false]
         case "close":
