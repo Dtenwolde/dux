@@ -16,7 +16,9 @@ While you type, {{app}} runs the query you are writing and shows its first rows,
 
 A preview never changes anything. Only a single query is previewed: a statement that changes data, the database or a setting is checked but not run until you run it yourself, and a line tells you why. If the query needs a table that a statement above it creates and that statement has not been run yet, a button above the editor runs the statements above. A preview shows up to {{preview.rows}} rows and may take up to {{preview.time}}; you can change both in [Settings](help:settings#sql-editor).
 
-A query that reads a file from the web is previewed too, unless you turn that off with {{setting:SQL Editor > Preview remote files while typing}}. A preview never queries a database on a server.
+The preview can show one part of a query by itself: a common table expression, a subquery or one branch of a UNION. Put the cursor in the part and press Ctrl+Shift+Down, or hold Ctrl and click in it. The line under the editor says what the preview is of, and the part is tinted in the text; click a name in that line to preview that part, or the whole query. Ctrl+Shift+Up steps out again, and Esc goes back to the whole query. A part that uses columns of the query around it cannot be previewed alone.
+
+A query that reads a file from the web is previewed too, unless you turn that off with {{setting:SQL Editor > Preview remote files while typing}}. If that setting is {{ui:Ask first}}, a bar above the status line asks before anything is fetched: {{ui:Allow}} previews remote files in this window from then on, {{ui:Not Now}} leaves the query alone until you change it. A preview never queries a database on a server.
 
 {{menu:Query > Live Preview}} and the {{ui:Live}} button above the editor turn previews on and off. They are the same switch as {{setting:SQL Editor > Preview queries while typing}}.
 
@@ -26,7 +28,7 @@ A query that reads a file from the web is previewed too, unless you turn that of
 - **Documentation**: hold the pointer over a function, a table or a column to see what it is, or put the cursor in the name and press Shift+F1. Esc closes the card.
 - **Signatures**: inside the brackets of a function, a line shows its arguments, with the one you are typing in bold. Shift+Alt+Down and Shift+Alt+Up step through the function's other signatures.
 - **Errors** are underlined where they occur, with the message beside the line. When {{app}} knows a fix, {{menu:Query > Apply Fix}} applies it.
-- {{menu:Query > Rename…}} renames an alias or a common table expression everywhere in its statement. {{menu:Query > Go to Definition}} jumps to the place in the statement where the name under the cursor is defined.
+- {{menu:Query > Rename…}} renames an alias or a common table expression everywhere in its statement. {{menu:Query > Go to Definition}} jumps to the place in the statement where the name under the cursor is defined, and shows a table or a view in the sidebar.
 
 ## Results {#results}
 
@@ -81,4 +83,4 @@ Click the bars, or press Enter or Space with the keyboard on them, for the numbe
 
 ## The sidebar {#sidebar}
 
-The sidebar lists databases, schemas, tables, views and columns. Click a table to see its summary in a tab; double-click it, or press Enter, to query it. The right-click menu has more: query in a new tab, copy the name, copy a SELECT statement. Drag a name from the sidebar into the editor to insert it where you drop it.
+The sidebar lists databases, schemas, tables, views and columns. Click a table to see its summary in a tab: its columns, each with the share of missing values, the number of different values, the range, and a small drawing of how the values are distributed (a histogram for numbers and dates, the most frequent values for text), and its first rows. Double-click it, or press Enter, to query it. The right-click menu has more: query in a new tab, copy the name, copy a SELECT statement. Drag a name from the sidebar into the editor to insert it where you drop it.

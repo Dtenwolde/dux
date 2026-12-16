@@ -13,10 +13,11 @@ While Ask is in front, {{key:File > New Tab}} is the command {{ui:New Conversati
 | Ctrl+Space | Open or close the completion list |
 | Up, Down | Move in the completion list |
 | Tab or Enter | Accept the selected completion |
-| Esc | Close the completion list, a card with documentation, or the find bar |
+| Esc | Close the completion list, a card with documentation, or the find bar; go back to previewing the whole query |
 | Shift+F1 | Show documentation for the name under the cursor (F1 alone opens this help) |
 | Shift+Alt+Down, Shift+Alt+Up | The next or the previous signature of a function |
 | Shift+Alt+Right, Shift+Alt+Left | Select more by the statement's structure, or less again |
+| Ctrl+Shift+Down, Ctrl+Shift+Up | Preview the part of the query the cursor is in, or step out again |
 | Ctrl+Shift+\ | Go to the matching bracket |
 | Ctrl+/ | Turn the line into a comment, or a comment back into a line |
 | Alt+Down, Alt+Up | Go to the next or the previous statement |

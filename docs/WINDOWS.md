@@ -176,7 +176,31 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   top turns it off and on; Query > Live Preview (Ctrl+Shift+L) and the line "Preview queries while typing" of
   Settings are the same switch, and the rows and the time of a preview and whether remote files are previewed
   are the lines under it.
-- **The cursor's ways.** See the keys below. Files dragged into the text write what the Mac writes (`FROM
+- **A part of a statement.** The preview can be of one part of the statement: a CTE, a subquery, one branch of a
+  UNION, an item of a select list. Which part is `Workbench.PreviewTargeting`, the Mac editor's own, which the
+  `EditorAssistant` keeps beside the preview: Ctrl+Shift+Down steps in towards the cursor (the Mac's ⌃⌘↓),
+  Ctrl+Shift+Up out again, a click with Ctrl (the Mac's ⌘) takes the innermost part there, Esc goes back to the
+  whole statement. What was chosen stays while the cursor moves and while its statement is typed in, an edit
+  outside its statement gives it up, and it is kept with the tab. Under the text a line of crumbs says what the
+  preview is of ("Preview of whole query › totals"; `Sql.PreviewOf`, `Sql.Crumb.<n>`), each crumb a button; the
+  line is there while the statement has parts. The part is tinted in the text with a bar in the margin, and the
+  status line names it ("Preview of CTE totals · 4 rows"). A part that cannot run alone (it uses columns of the
+  query around it) falls back to the whole query, and the status line says so.
+- **A table's summary.** Each column's line ends with how its values are spread ("Distribution"): the histogram
+  of a number or a date, or the most frequent values of anything else as shares of one bar, where some value
+  occurs more than once. Which it is, and what it says in words (the name of `Summary.Distribution.<line>` and
+  its tooltip), is `ColumnSpread` in Workbench, which the Mac's view draws from too.
+- **Remote files.** With "Preview remote files while typing" at "Ask first" (Settings) a query that reads a file
+  from the web is not previewed and nothing is fetched: a bar over the status line asks ("Preview reads from
+  https://…", `Sql.Consent`), as on the Mac. "Allow" previews remote files in this window from now on (the
+  setting stays as it is: `PreviewPolicy.allowingRemotePreviews`, which the Mac's window asks too; the command is
+  `remoteConsent`); "Not Now" leaves the statement alone until it is edited (`QueryTabModel.consentDeclined`).
+- **The cursor's ways.** See the keys below. Go to Definition (F12) on a name the statement defines itself (a
+  CTE, an alias) selects the place where it is defined; on a table or a view of the catalog it shows that table
+  in the sidebar, as on the Mac (`QueryNavigation.definition`, which the Mac's editor asks too): the sidebar
+  comes when it was hidden, what the table stands in is opened, a filter that hides it is cleared
+  (`SidebarOutline.reveal`), and its row is selected and scrolled into sight. The keyboard stays in the editor
+  and no summary opens. Files dragged into the text write what the Mac writes (`FROM
   'path'` in an empty statement, the quoted path elsewhere); a table or a column dragged out of the sidebar
   writes its name.
 
@@ -205,6 +229,8 @@ only when the window does not have it (`textHave`, `textId`).
 | Ctrl+Shift+\ | Go to the bracket's partner |
 | Shift+Alt+Right, Shift+Alt+Left | Select more by the statement's structure, and less again |
 | Shift+Alt+Down, Shift+Alt+Up | The next and the previous signature of a function |
+| Ctrl+Shift+Down, Ctrl+Shift+Up | The preview steps into the statement, towards the cursor (a CTE, a subquery, a branch of a UNION alone), and out again |
+| Ctrl with a click | The innermost part of the statement there is previewed alone |
 
 No key is Ctrl+Alt with a letter: that is AltGr, which types characters on many keyboards. The Format button's
 menu has when the editor formats by itself (while typing, as on the Mac, unless chosen otherwise).
@@ -867,12 +893,10 @@ once by hand on `main` and look at the signed installers it keeps.
 
 ## What the window does not show yet
 
-The Mac's window is ahead in places. In the editor: the markers in the margin that choose which part of a
-statement is previewed (a CTE, a subquery) and the bar that says which part it is; Go to Definition goes to a
-name's definition inside the statement, not to a table in the sidebar; and with "Preview remote files while
-typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
-and can allow it for the window. In Ask: colours in the statements; conversations are moved a place at a time in their list, not dragged. In the sidebar: the summary's
-distribution of a column's values.
+The Mac's window is ahead in places. In the editor: the markers in the margin (the small eyes) and the hint
+beside a part under the pointer, which choose which part of a statement is previewed (the keys, a click with Ctrl
+and the crumbs do). In Ask: colours in the statements; conversations are moved a place at a time in their list,
+not dragged.
 Of the Mac's menu bar this command is not in the menu yet (`AppCommands` says what it waits for):
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
 are not there, because what they are about is not: the font, the markers of a statement's parts, keeping results
@@ -925,7 +949,10 @@ in memory (Cancel, Save Database As… with and without a file, and Close, which
 conversations (a name, a place up and down, the first question back); 61 the sources of an answer, each of which
 opens its passage of the documentation; 62 the Column Explorer of an answer's result; 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
-part of the smallest model, a card that takes the next larger one whole); 58 Use Selection for
+part of the smallest model, a card that takes the next larger one whole); 65 Go to Definition on a table, which
+the sidebar shows; 66 the preview of one part of a statement, and the crumbs that say which; 67 the bar that asks before a remote
+file is previewed (the file is served on this computer); 68 the distribution of a column's values in a table's
+summary; 58 Use Selection for
 Find; 59 Clear in the terminal, at the prompt and while a statement runs; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left

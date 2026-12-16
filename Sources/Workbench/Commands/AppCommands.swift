@@ -63,7 +63,8 @@ public enum AppCommands {
     /// The keys the SQL editor has for itself on Windows. No command of the menu may take one of them for something else.
     public static let editorKeys = ["Ctrl+Enter", "F5", "Ctrl+Shift+Enter", "Ctrl+Shift+F", "Shift+Alt+F", "Ctrl+/", "Alt+Up", "Alt+Down", "Ctrl+B",
                                     "Ctrl+Plus", "Ctrl+Minus", "Ctrl+0", "F6", "Ctrl+F", "Ctrl+H", "F3", "Shift+F3", "Ctrl+F3", "Tab", "Shift+Tab", "Esc", "Ctrl+Break", "Ctrl+Space",
-                                    "Shift+F1", "F2", "F12", "Alt+Enter", "Ctrl+.", "Ctrl+Shift+\\", "Shift+Alt+Right", "Shift+Alt+Left", "Shift+Alt+Down", "Shift+Alt+Up"]
+                                    "Shift+F1", "F2", "F12", "Alt+Enter", "Ctrl+.", "Ctrl+Shift+\\", "Shift+Alt+Right", "Shift+Alt+Left", "Shift+Alt+Down", "Shift+Alt+Up",
+                                    "Ctrl+Shift+Down", "Ctrl+Shift+Up"]
 
     /// The keys that other parts of the window have for themselves while the keyboard is in them (the plain
     /// arrows and letters aside): a page over the mode's view (Settings, the help), the result grid, a map.

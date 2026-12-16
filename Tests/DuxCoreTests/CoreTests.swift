@@ -152,6 +152,12 @@ struct CoreTests {
         #expect(summary()["title"] as? String == "main.sidebar_birds" && summary()["selected"] as? Bool == true)
         #expect((summary()["columns"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["id", "name", "weight"])
         #expect((summary()["facts"] as? String ?? "").hasPrefix("Table") && (summary()["facts"] as? String ?? "").contains("3 columns"), "\(summary()["facts"] ?? "")")
+        // At the end of a number's line, how its values are spread, once the profile has it.
+        func id() -> [String: Any] { (summary()["columns"] as? [[String: Any]])?.first ?? [:] }
+        try await Fixture.wait("the histogram of a number") { (id()["bars"] as? [Double])?.contains(1) == true }
+        let spread = id()["spread"] as? String ?? ""
+        #expect(spread.hasPrefix("Histogram from "), "\(spread)")
+        #expect((summary()["captions"] as? [String])?.last == "Distribution")
         _ = core.call(["cmd": "summaryClose"])
         #expect(core.state()["summary"] is NSNull)
 
@@ -397,6 +403,56 @@ struct CoreTests {
         #expect(documented?.contains("ships") == true)
         _ = core.call(["cmd": "hoverHide"])
         #expect(assist()["documentation"] == nil)
+
+        // Go to Definition on that table: no place in the text, the sidebar shows the table. It comes for it when it
+        // was hidden, opens what the table stands in and clears a filter that hid it. A column leads nowhere.
+        func sidebar() -> [String: Any] { core.state()["sidebar"] as? [String: Any] ?? [:] }
+        func rows(_ value: Any?) -> [[String: Any]] { (value as? [[String: Any]] ?? []).flatMap { [$0] + rows($0["children"]) } }
+        try await Fixture.wait("the table in the sidebar") { rows(sidebar()["nodes"]).contains { $0["name"] as? String == "ships" } }
+        if sidebar()["shown"] as? Bool == true { _ = core.call(["cmd": "sidebarToggle"]) }
+        _ = core.call(["cmd": "sidebarFilter", "text": "zzz"])
+        #expect(sidebar()["shown"] as? Bool == false && rows(sidebar()["nodes"]).isEmpty)
+        let before = (sidebar()["select"] as? [String: Any])?["count"] as? Int ?? 0
+        let led = core.call(["cmd": "definition", "start": table + 1, "length": 0])
+        #expect(led["start"] == nil && (led["sidebar"] as? [String])?.last == "ships")
+        let chosen = try #require(sidebar()["select"] as? [String: Any])
+        #expect(chosen["path"] as? [String] == led["sidebar"] as? [String] && chosen["count"] as? Int == before + 1)
+        #expect(sidebar()["shown"] as? Bool == true && sidebar()["filter"] as? String == "")
+        let shown = rows(sidebar()["nodes"]).contains(where: { $0["path"] as? [String] == chosen["path"] as? [String] })
+        #expect(shown)
+        #expect((core.state()["summary"] as? [String: Any])?["selected"] as? Bool != true)
+        // (A function is neither a place in the statement nor a table: nothing happens.)
+        #expect(core.call(["cmd": "definition", "start": (text as NSString).range(of: "length").location + 1, "length": 0]).isEmpty)
+        #expect((sidebar()["select"] as? [String: Any])?["count"] as? Int == before + 1)
+
+        // A part of a statement is previewed alone. The crumbs say what the preview is of: the whole query, and the
+        // CTE the cursor is in. One step in: the CTE's rows, the pane says so, the part is marked in the text.
+        set("with heavy as (select name from ships where tonnage > 100) select count(*) as n from heavy", caret: 25)
+        func preview() -> [String: Any]? { Fixture.sql(core)["preview"] as? [String: Any] }
+        func crumbs() -> [String] { (preview()?["crumbs"] as? [[String: Any]] ?? []).map { ($0["current"] as? Bool == true ? ">" : "") + ($0["title"] as? String ?? "") } }
+        func previewed() -> [String] { ((Fixture.sql(core)["result"] as? [String: Any])?["columns"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? [] }
+        try await Fixture.wait("the whole query's rows") { previewed() == ["n"] && crumbs() == [">whole query", "heavy"] }
+        #expect(preview()?["lead"] as? String == "Preview of" && preview()?["narrowed"] as? Bool == false && view()["part"] == nil)
+        #expect(core.call(["cmd": "previewStep", "inwards": true, "start": 25, "length": 0])["handled"] as? Bool == true)
+        try await Fixture.wait("the part's rows") { previewed() == ["name"] && crumbs() == ["whole query", ">heavy"] }
+        let narrowed = Fixture.sql(core)["status"] as? String ?? ""
+        #expect(narrowed.hasPrefix("Preview of CTE heavy"))
+        #expect(preview()?["narrowed"] as? Bool == true && preview()?["part"] as? [Int] == [15, 42] && view()["part"] as? [Int] == [15, 42])
+        let help = (preview()?["crumbs"] as? [[String: Any]])?.first?["help"] as? String ?? ""
+        #expect(help.contains("Ctrl+Shift+Down"))
+        // (Nothing further in.) Esc: the whole statement again. A crumb and a click with Ctrl choose the part too.
+        #expect(core.call(["cmd": "previewStep", "inwards": true, "start": 25, "length": 0])["handled"] as? Bool == false)
+        #expect(core.call(["cmd": "escape"])["handled"] as? Bool == true)
+        try await Fixture.wait("the whole query's rows again") { previewed() == ["n"] && preview()?["narrowed"] as? Bool == false }
+        _ = core.call(["cmd": "previewCrumb", "index": 1])
+        try await Fixture.wait("the part by its crumb") { previewed() == ["name"] }
+        #expect(core.call(["cmd": "previewStep", "inwards": false, "start": 25, "length": 0])["handled"] as? Bool == true)
+        try await Fixture.wait("a step out") { previewed() == ["n"] }
+        #expect(core.call(["cmd": "previewAt", "at": 30])["handled"] as? Bool == true)
+        try await Fixture.wait("the part by a click") { previewed() == ["name"] && crumbs() == ["whole query", ">heavy"] }
+        // A statement without parts has no crumbs.
+        set("from ships")
+        try await Fixture.wait("no crumbs") { preview() == nil && previewed() == ["name", "tonnage"] }
 
         // A name DuckDB does not know is marked while it is written, with the fix DuckDB proposes.
         set("select nme from ships", caret: 10)
@@ -661,6 +717,38 @@ struct CoreTests {
         }
         try await Fixture.wait("the text in the session's folder", seconds: 10) { isKept() }
         _ = core.call(["cmd": "closeTab"])
+    }
+    /// With "Preview remote files while typing" at "Ask first", a query on a remote file is not previewed: the
+    /// state has the question for the bar. "Not Now" leaves the statement alone until it is edited; "Allow" holds
+    /// for the window, whatever the setting says. (The address is this computer's, and nothing listens there.)
+    @Test func aRemoteFileIsPreviewedOnlyAfterTheBarWasAnswered() async throws {
+        let core = try Fixture.started()
+        _ = core.call(["cmd": "switchMode", "to": "sql"])
+        _ = core.call(["cmd": "newTab"])
+        defer { _ = core.call(["cmd": "closeTab"]) }
+        #expect(core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.remotePreviews, "value": "ask"])["done"] as? Bool == true)
+        defer { _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.remotePreviews, "value": "on"]) }
+        func consent() -> String? { Fixture.sql(core)["consent"] as? String }
+        func status() -> String { Fixture.sql(core)["status"] as? String ?? "" }
+        func write(_ text: String) {
+            _ = core.call(["cmd": "edit", "text": text, "start": (text as NSString).length, "length": 0])
+            _ = core.call(["cmd": "caret", "start": (text as NSString).length, "length": 0])
+        }
+        write("FROM 'http://127.0.0.1:9/none.csv'")
+        try await Fixture.wait("the question") { consent() == "Preview reads from http://…" }
+        #expect(status().hasPrefix("Not previewed yet: reads from http://") && status().contains("Ctrl+Enter"))
+        // Not Now: the bar goes, the line says why there is no preview; an edit asks again.
+        _ = core.call(["cmd": "remoteConsent", "allow": false])
+        #expect(consent() == nil)
+        #expect(status().hasPrefix("Not previewed: reads from http://, and remote previews ask first"))
+        write("FROM 'http://127.0.0.1:9/nothing.csv'")
+        try await Fixture.wait("the question again") { consent() != nil }
+        // Allow: remote files are previewed in this window from now on. (This one is not there: the preview fails.)
+        _ = core.call(["cmd": "remoteConsent", "allow": true])
+        try await Fixture.wait("the answer") { consent() == nil && !status().hasPrefix("Not previewed yet") }
+        write("FROM 'http://127.0.0.1:9/other.csv'")
+        try await Fixture.wait("no question for another remote file", seconds: 5) { !status().isEmpty }
+        #expect(consent() == nil && !status().hasPrefix("Not previewed yet"))
     }
 }
 #endif

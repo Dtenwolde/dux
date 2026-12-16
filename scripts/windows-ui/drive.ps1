@@ -49,6 +49,7 @@
 #   items <id> <seconds> <regex>     until the rows of a list match: their names, joined with " | ", the selected one after ">"
 #   selection <id> <regex>           fails unless the selection of a text box matches: "<start>:<length> <the text>"
 #   hoverat <id> <offset>            moves the real pointer onto the character at that place of a text box, and leaves it there
+#   ctrlclickat <id> <offset>        a real click, with Ctrl held, on the character at that place of a text box
 #   pointer <id>                     moves the real pointer to the element's middle
 #   dropfiles <id> <offset> <path>[|<path>...]
 #                                    drags files into a text box and lets them go on the character at that place: a real
@@ -100,6 +101,7 @@
 #   copies <number> [<seconds>]      fails unless so many copies of the app have a window (within the seconds)
 #   file <path> <seconds> [<regex>]  until the file is there (and its text matches); fails after the seconds
 #   nofile <path>                    fails if the file or folder is there
+#   nomatch <path> <regex>           fails if the file is there and its text matches
 #   registry <key> [<value name>]    fails unless the key (and the value in it) is in the registry; prints the value
 #   noregistry <key> [<value name>]  fails if it is
 #
@@ -698,6 +700,16 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         }
         Write-Output "ok: $rest is inside the window"
       }
+      'outside' {
+        # (In the tree of the window, perhaps, but not in sight: scrolled away, or not there at all.)
+        $found = Find $rest
+        if ($found) {
+          $box = $found.Current.BoundingRectangle
+          $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+          if (-not $box.IsEmpty -and $box.Width -gt 0 -and $box.Height -gt 0 -and $box.X -ge $r.L -and $box.Y -ge $r.T -and ($box.X + $box.Width) -le $r.R -and ($box.Y + $box.Height) -le $r.B) { throw "$rest is in sight, at $([int]$box.X),$([int]$box.Y)" }
+        }
+        Write-Output "ok: $rest is not in sight"
+      }
       'screen' {
         Start-Sleep -Milliseconds 400
         $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -1075,6 +1087,11 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if (-not $ok) { throw "$path is not there$(if ($pattern) { ", or does not say $pattern" })" }
         Write-Output "ok: $path is there"
       }
+      'nomatch' {
+        $path, $pattern = $rest -split ' ', 2
+        if ((Test-Path -LiteralPath $path) -and ([IO.File]::ReadAllText($path) -match $pattern)) { throw "$path says $pattern" }
+        Write-Output "ok: $path does not say $pattern"
+      }
       'nofile' {
         if (Test-Path -LiteralPath $rest) { throw "$rest is there" }
         Write-Output "ok: there is no $rest"
@@ -1135,7 +1152,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if ($seen -notmatch $pattern) { throw "the selection of $id does not match '$pattern'; it is: $seen" }
         Write-Output "ok: the selection of $id matches '$pattern'"
       }
-      { $_ -eq 'hoverat' -or $_ -eq 'dropfiles' } {
+      { $_ -eq 'hoverat' -or $_ -eq 'dropfiles' -or $_ -eq 'ctrlclickat' } {
         $id, $offset, $more = $rest -split ' ', 3
         $pattern = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
         $range = $pattern.DocumentRange.Clone()
@@ -1157,6 +1174,10 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           [Drive]::Move($x + 30, $y + 40); Start-Sleep -Milliseconds 150
           [Drive]::Move($x, $y)
           Start-Sleep -Milliseconds 300
+        } elseif ($word -eq 'ctrlclickat') {
+          [Drive]::Hold(0x11, $true)
+          try { Start-Sleep -Milliseconds 60; [Drive]::Click($x, $y) } finally { Start-Sleep -Milliseconds 60; [Drive]::Hold(0x11, $false) }
+          Start-Sleep -Milliseconds 400
         } else {
           # (As a folder's window gives them: with backslashes.)
           $said = [DriveDrag]::Files(@(($more -split '\|') | ForEach-Object { $_.Replace('/', '\') }), $x, $y)

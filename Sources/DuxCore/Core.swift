@@ -301,6 +301,8 @@ final class Core {
         // (Not over the result of a run of this very text: "not previewed, Ctrl+Enter to run" under "Table created".)
         if let note = editing.note(of: tab), !pane.isRunning, !tab.showsTheRunOfItsText { status = note }
         if let note = editing.note, !pane.isRunning { status = note }
+        // (The bar that asks about a remote file was answered "Not Now": the line no longer points at it.)
+        if !pane.isRunning, tab.consentDeclined, case .notPreviewable(let refusal) = tab.previewNote, case .remoteNeedsConsent = refusal { status = Words.refusal(refusal) }
         // The statement as it is now is not previewed (it changes something, the preview is paused, statements above it
         // have not been run): the rows that are there are those of the last preview. They say so, and are dimmed as
         // they are while a newer text is being previewed.
@@ -313,6 +315,9 @@ final class Core {
         }
         if older { status += (status.isEmpty ? "" : "  ·  ") + Core.olderRows }
         state["status"] = Core.keys(status)
+        if let preview = editing.preview(of: tab) { state["preview"] = preview }
+        // (A query reads a remote file and remote previews ask first: the bar that asks, with what it says.)
+        if !pane.isRunning, pane.remoteConsent != nil, let asks = pane.banner { state["consent"] = asks }
         state["dimmed"] = pane.isDimmed || older
         state["older"] = older
         if let pending = editing.pendingRun(of: tab), !pane.isRunning { state["pendingRun"] = pending.title }
