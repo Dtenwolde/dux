@@ -573,8 +573,6 @@ system's. Nothing about the computer as a whole is read anywhere.
   (100 MB/s) and are not taken out; the flyout's line and the bar's tip say "files and pipes". A mapped file's
   pages are no read operations: a model as its helper loads it is not in the count. Socket operations are
   counted by Windows as "other", which is not read.
-- **Network.** The app's own count (`TransferCounter`: the download of a model), as on the Mac. Windows has no
-  public way to ask for a process's network bytes either.
 - **Clock.** `QueryPerformanceCounter`.
 
 The arithmetic is the Mac's (`LoadModel`: smoothing, the last minute, when the bars make way for ticks, the
@@ -586,16 +584,16 @@ says `loadPause`, and the next reading starts afresh. With "Show the load of dux
 The window draws (`Windows/DUX/LoadBars.cs`): the bars are a quiet button (`Sql.Load`, `Ask.Load`; its item
 status is `bars` or `ticks`, with ` warning`), which takes Tab but not the keyboard when it is clicked. Over each
 bar is a place with the bar's tip, whose name for a screen reader is the bar's name and value (`Sql.Load.cpu`,
-`.memory`, `.transfer`). The marks are scaled, not resized, and move with a transition of a quarter of a second;
+`.memory`, `.disk`). The marks are scaled, not resized, and move with a transition of a quarter of a second;
 with the system's animation effects off there is no transition, no fade between ticks and bars, and the flyout
 comes without its animation. The colours are resources of the app per theme (`App.xaml`); in high contrast they
 are the system's (the text of a button, its grey, the highlight for the warning) on a button as the system
-draws one. The flyout (396 by 365) is inside the window, so a picture of the window has it: `Load.Title`, and
-for each of `cpu`, `memory`, `disk`, `network` the ids `Load.Row.`, `Load.Value.` (`Load.Warned.` while the
-warning is on), `Load.Note.` and `Load.History.` (an image by its name; the second line of a transfer is dashed).
+draws one. The flyout (396 by 292) is inside the window, so a picture of the window has it: `Load.Title`, and
+for each of `cpu`, `memory`, `disk` the ids `Load.Row.`, `Load.Value.` (`Load.Warned.` while the
+warning is on), `Load.Note.` and `Load.History.` (an image by its name; the second line of the disk's is dashed).
 
-For pictures and for the scene, `DUX_LOAD_SCENE` names a file: while it holds `idle`, `busy`, `memory` or
-`download`, the readings are that state of a made-up computer (`LoadExample`, ten cores and 16 GB) and nothing
+For pictures and for the scene, `DUX_LOAD_SCENE` names a file: while it holds `idle`, `busy` or `memory`,
+the readings are that state of a made-up computer (`LoadExample`, ten cores and 16 GB) and nothing
 of this one is read; with anything else in it, the real readings.
 
 ## Building

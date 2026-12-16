@@ -158,7 +158,7 @@ let portableTargets: [Target] = [
     .target(name: "Workbench", dependencies: ["DuckDBEngine", "Assistant", "VegaLite", "Geometry", "AppBasics", sha256Fallback], path: "Sources/Workbench", swiftSettings: engineSwift),
     // The runtime behind the Assistant contract: a local model run by llama.cpp's server as
     // a bundled helper on 127.0.0.1 (scripts/build-llama.sh). Foundation only.
-    .target(name: "AssistantLlama", dependencies: ["Assistant", "SystemLoad", sha256Fallback], path: "Sources/AssistantLlama"),
+    .target(name: "AssistantLlama", dependencies: ["Assistant", sha256Fallback], path: "Sources/AssistantLlama"),
     // SHA-256 where there is no CryptoKit (Linux, Windows): the three places that hash import it
     // there under CryptoKit's names. Our own few lines, no package; on the Mac it is only
     // built for its test, which holds it against CryptoKit.

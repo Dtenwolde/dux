@@ -1,7 +1,7 @@
 # The load of dux itself: three thin bars at the end of the SQL view's status line and under Ask's input. First the
 # real readings of this very program; then states that are made up (a file names them: nothing of the computer is
 # read meanwhile), so that the pictures show the same on every computer: no work (three ticks), a heavy query, most
-# of the memory in use (the one warm mark). A click, Enter and Space open the flyout with four rows and the last
+# of the memory in use (the one warm mark). A click, Enter and Space open the flyout with three rows and the last
 # minute of each. The setting in General takes the bars away from both places, and brings them back.
 size 1200 800
 mode SQL
@@ -9,7 +9,7 @@ wait Sql.Editor 30 .*
 wait Sql.Load 15 ^Load of dux$
 wait Sql.Load.cpu 15 ^Processor load of dux: .* of all cores: [0-9.]+ of \d+ cores?$
 wait Sql.Load.memory 15 ^Memory use of dux: .* of this computer’s memory: [0-9.]+ (MB|GB) of [0-9.]+ (MB|GB)$
-wait Sql.Load.transfer 15 ^Disk and network transfer of dux: Disk: reading [0-9.]+ [KM]B/s, writing [0-9.]+ [KM]B/s\. Model downloads: receiving 0 KB/s, sending 0 KB/s$
+wait Sql.Load.disk 15 ^Disk transfer of dux: Reading [0-9.]+ [KM]B/s, writing [0-9.]+ [KM]B/s$
 inside Sql.Load
 width Sql.Load 138 142
 inside Sql.Status
@@ -26,6 +26,7 @@ shell echo busy> {back}\load-scene.txt
 status Sql.Load 10 ^bars$
 wait Sql.Load.cpu 10 : 9\.\d of 10 cores$
 wait Sql.Load.memory 10 : 8\.6 GB of 16 GB$
+wait Sql.Load.disk 10 ^Disk transfer of dux: Reading [34]\d MB/s, writing [56]\.\d MB/s$
 shot load-busy-dark
 theme light
 wait Sql.EditorPaint 5 theme light
@@ -35,11 +36,11 @@ shell echo memory> {back}\load-scene.txt
 status Sql.Load 10 ^bars warning$
 wait Sql.Load.memory 10 : 13\.5 GB of 16 GB\. Warning: Using most of this computer’s memory$
 shot load-memory-light
-# The flyout: a real click opens it. Four rows, each with its number, its line and its history.
+# The flyout: a real click opens it. Three rows, each with its number, its line and its history.
 clickat Sql.Load
 wait Load.Title 5 ^Load of dux$
-count Load.Row. 4
-count Load.History. 4
+count Load.Row. 3
+count Load.History. 3
 wait Load.Row.cpu 5 ^Processor$
 wait Load.Value.cpu 5 ^6\.\d of 10 cores$
 wait Load.Note.cpu 5 ^dux and its helpers · of all cores$
@@ -49,13 +50,11 @@ wait Load.Note.memory 5 ^Using most of this computer’s memory$
 wait Load.Row.disk 5 ^Disk$
 wait Load.Value.disk 5 ^R 3\d MB/s · W 8\d MB/s$
 wait Load.Note.disk 5 ^dux and its helpers · files and pipes$
-wait Load.Row.network 5 ^Network$
-wait Load.Value.network 5 ^↓ 0 KB/s · ↑ 0 KB/s$
-wait Load.Note.network 5 ^Model downloads by dux only$
+absent Load.Row.network
 wait Load.History.cpu 5 ^Processor, last 60 seconds$
-wait Load.History.network 5 ^Network transfer, last 60 seconds$
+wait Load.History.disk 5 ^Disk transfer, last 60 seconds$
 inside Load.Title
-inside Load.History.network
+inside Load.History.disk
 width Load.History.cpu 129 131
 height Load.History.cpu 31 33
 shot load-flyout-light
@@ -76,16 +75,12 @@ gone Load.Title
 focus Sql.Load
 key Enter
 wait Load.Title 5 ^Load of dux$
-count Load.Row. 4
+count Load.Row. 3
 shot load-flyout-dark
 key Escape
 gone Load.Title
 theme light
 wait Sql.EditorPaint 5 theme light
-# A model arriving: the right half of the third bar.
-shell echo download> {back}\load-scene.txt
-wait Sql.Load.transfer 10 writing 1\d MB/s\. Model downloads: receiving 1\d MB/s, sending 0 KB/s$
-shot load-download-light
 # Under Ask's input: the same bars, with the same flyout.
 shell echo busy> {back}\load-scene.txt
 mode Ask
@@ -98,7 +93,7 @@ absent Sql.Load
 shot load-ask-light
 clickat Ask.Load
 wait Load.Title 5 ^Load of dux$
-count Load.Row. 4
+count Load.Row. 3
 wait Load.Value.cpu 5 ^9\.\d of 10 cores$
 shot load-ask-flyout-light
 key Escape

@@ -5,8 +5,8 @@
 //   processor   a track of 36 by 2; the fill is the app's processor time as a share of all cores
 //   memory      the same; the fill is the app's memory as a share of the computer's. It is the only mark that
 //               ever has a colour: a warm tint while the app holds most of the memory
-//   transfer    two halves of 16, disk on the left and network on the right, each with two hairlines: the upper
-//               one grows rightward with what is read (received), the lower one leftward with what is written (sent)
+//   disk        two hairlines of the same length: the upper one grows rightward with what is read, the lower
+//               one leftward with what is written
 //
 // Greys only, which follow the theme; in high contrast they are the system's colours. While the app does no
 // work the three tracks make way for three short ticks. A click (or Space, or Enter, with the keyboard on the
@@ -36,12 +36,12 @@ namespace Dux;
 internal sealed class LoadBars
 {
     // The size of the group and where its parts are, from its left edge.
-    public const double GroupWidth = 128, GroupHeight = 4, BarWidth = 36, HalfWidth = 16, TickWidth = 4;
-    private static readonly double[] BarOrigins = { 0, 46 }, HalfOrigins = { 92, 112 }, TickOrigins = { 16, 62, 108 };
+    public const double GroupWidth = 128, GroupHeight = 4, BarWidth = 36, TickWidth = 4;
+    private static readonly double[] BarOrigins = { 0, 46, 92 }, TickOrigins = { 16, 62, 108 };
     // Where one bar ends and the next begins, for the tips and for somebody who cannot see them.
     private static readonly double[] Thirds = { 0, 41, 87, 128 };
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(250), FadeIn = TimeSpan.FromMilliseconds(180), FadeOut = TimeSpan.FromMilliseconds(300);
-    public const double PanelWidth = 396, PanelHeight = 365;
+    public const double PanelWidth = 396, PanelHeight = 292;
 
     private const string Xmlns = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
 
@@ -64,8 +64,8 @@ internal sealed class LoadBars
     private readonly LoadMonitor monitor;
     private readonly Canvas bars, ticks;
     private readonly Rectangle cpuFill, memoryFill, memoryWarned;
-    // Disk read and write, network receive and send.
-    private readonly Rectangle[] transferFills = new Rectangle[4];
+    // Disk read and write.
+    private readonly Rectangle[] diskFills = new Rectangle[2];
     private readonly TextBlock[] spoken = new TextBlock[3];
     private readonly TextBlock[] tips = new TextBlock[3];
     private readonly Flyout flyout = new() { Placement = FlyoutPlacementMode.TopEdgeAlignedRight, ShouldConstrainToRootBounds = true };
@@ -84,11 +84,11 @@ internal sealed class LoadBars
         this.monitor = monitor;
         string Mark(string name, double left, double top, double width, double height, string brush, string more = "") =>
             $"<Rectangle x:Name='{name}' Canvas.Left='{left}' Canvas.Top='{top}' Width='{width}' Height='{height}' Fill='{{ThemeResource {brush}}}' {more} />";
-        var tracks = string.Concat(BarOrigins.Select((x, n) => Mark("Track" + n, x, 1, BarWidth, 2, "LoadTrackBrush")))
-            + string.Concat(HalfOrigins.SelectMany((x, n) => new[] { Mark("Upper" + n, x, 0, HalfWidth, 1, "LoadTrackBrush"), Mark("Lower" + n, x, 3, HalfWidth, 1, "LoadTrackBrush") }));
+        var tracks = string.Concat(BarOrigins.Take(2).Select((x, n) => Mark("Track" + n, x, 1, BarWidth, 2, "LoadTrackBrush")))
+            + Mark("Upper", BarOrigins[2], 0, BarWidth, 1, "LoadTrackBrush") + Mark("Lower", BarOrigins[2], 3, BarWidth, 1, "LoadTrackBrush");
         var fills = Mark("Cpu", BarOrigins[0], 1, BarWidth, 2, "LoadFillBrush") + Mark("Memory", BarOrigins[1], 1, BarWidth, 2, "LoadFillBrush")
             + Mark("MemoryWarned", BarOrigins[1], 1, BarWidth, 2, "LoadWarningBrush", "Visibility='Collapsed'")
-            + string.Concat(HalfOrigins.SelectMany((x, n) => new[] { Mark("Fill" + (n * 2), x, 0, HalfWidth, 1, "LoadFillBrush"), Mark("Fill" + (n * 2 + 1), x, 3, HalfWidth, 1, "LoadFillBrush") }));
+            + Mark("Fill0", BarOrigins[2], 0, BarWidth, 1, "LoadFillBrush") + Mark("Fill1", BarOrigins[2], 3, BarWidth, 1, "LoadFillBrush");
         var marks = string.Concat(TickOrigins.Select((x, n) => Mark("Tick" + n, x, 1, TickWidth, 1, "LoadTrackBrush")));
         // Over each bar a place that takes the pointer (for the bar's tip) and says the bar to a screen reader.
         var places = string.Concat(Enumerable.Range(0, 3).Select(n =>
@@ -107,14 +107,11 @@ internal sealed class LoadBars
         cpuFill = (Rectangle)View.FindName("Cpu");
         memoryFill = (Rectangle)View.FindName("Memory");
         memoryWarned = (Rectangle)View.FindName("MemoryWarned");
-        for (var n = 0; n < 4; n++)
-        {
-            transferFills[n] = (Rectangle)View.FindName("Fill" + n);
-            // (What is written and sent grows leftward from the half's right end.)
-            if (n % 2 == 1) transferFills[n].CenterPoint = new Vector3((float)HalfWidth, 0, 0);
-        }
+        for (var n = 0; n < 2; n++) diskFills[n] = (Rectangle)View.FindName("Fill" + n);
+        // (What is written grows leftward from the bar's right end.)
+        diskFills[1].CenterPoint = new Vector3((float)BarWidth, 0, 0);
         foreach (var fill in Fills) fill.Scale = new Vector3(0, 1, 1);
-        string[] names = { "cpu", "memory", "transfer" };
+        string[] names = { "cpu", "memory", "disk" };
         for (var n = 0; n < 3; n++)
         {
             spoken[n] = (TextBlock)View.FindName("Bar" + n);
@@ -145,7 +142,7 @@ internal sealed class LoadBars
         View.ActualThemeChanged += (_, _) => { if (flyout.IsOpen) flyout.Hide(); };
     }
 
-    private IEnumerable<Rectangle> Fills => new[] { cpuFill, memoryFill, memoryWarned }.Concat(transferFills);
+    private IEnumerable<Rectangle> Fills => new[] { cpuFill, memoryFill, memoryWarned }.Concat(diskFills);
 
     /// <summary>The presenter of the flyout at the panel's size: the panel brings its own inset.</summary>
     private static Style PresenterStyle()
@@ -206,8 +203,8 @@ internal sealed class LoadBars
         var memory = new Vector3(Share(reading, "memory"), 1, 1);
         memoryFill.Scale = memory;
         memoryWarned.Scale = memory;
-        string[] transfers = { "diskRead", "diskWrite", "networkReceive", "networkSend" };
-        for (var n = 0; n < 4; n++) transferFills[n].Scale = new Vector3(Share(reading, transfers[n]), 1, 1);
+        diskFills[0].Scale = new Vector3(Share(reading, "diskRead"), 1, 1);
+        diskFills[1].Scale = new Vector3(Share(reading, "diskWrite"), 1, 1);
         // The warning is a colour here and words for who cannot see it.
         var warned = reading.Flag("warning");
         memoryWarned.Visibility = warned ? Visibility.Visible : Visibility.Collapsed;
@@ -313,12 +310,12 @@ internal sealed class LoadHistory : Canvas
     }
 }
 
-/// <summary>The flyout's panel: what the three bars stand for, in numbers, with the last minute of each. Four rows
-/// (processor, memory, disk, network), each with its value at the last reading, a line that says what is measured,
+/// <summary>The flyout's panel: what the three bars stand for, in numbers, with the last minute of each. Three rows
+/// (processor, memory, disk), each with its value at the last reading, a line that says what is measured,
 /// and a small history.</summary>
 internal sealed class LoadDetail
 {
-    private const double Inset = 16, RowHeight = 73, Top = Inset + 22;
+    private const double Inset = 16, RowHeight = 73, Top = Inset + 22, Foot = Top + 3 * RowHeight + 5;
     public Canvas View { get; } = new() { Width = LoadBars.PanelWidth, Height = LoadBars.PanelHeight };
     private readonly TextBlock title = Line("BodyStrongTextBlockStyle", "TextFillColorPrimaryBrush");
     private readonly TextBlock window = Line("CaptionTextBlockStyle", "TextFillColorSecondaryBrush");
@@ -348,12 +345,12 @@ internal sealed class LoadDetail
         window.TextAlignment = TextAlignment.Right;
         AutomationProperties.SetAutomationId(window, "Load.Window");
         Place(window, Inset, Inset);
-        Place(legend, Inset, Top + 4 * RowHeight + 5);
+        Place(legend, Inset, Foot);
         before.Width = 60;
-        Place(before, LoadBars.PanelWidth - Inset - LoadHistory.PictureWidth, Top + 4 * RowHeight + 5);
+        Place(before, LoadBars.PanelWidth - Inset - LoadHistory.PictureWidth, Foot);
         now.Width = 60;
         now.TextAlignment = TextAlignment.Right;
-        Place(now, LoadBars.PanelWidth - Inset - 60, Top + 4 * RowHeight + 5);
+        Place(now, LoadBars.PanelWidth - Inset - 60, Foot);
     }
 
     private void AddRow(JsonElement row, int index)
