@@ -12,9 +12,13 @@ An answer is given up to {{ask.seconds}} seconds in all, and each statement in i
 
 - **The query log**: the statements that were run, each with what came back. It can be folded to one line, which opens with a click; {{menu:View > Hide Query Log in Ask}} chooses whether answers show it open or folded.
 - **Text**: what the model says about the result.
-- **Results**: each as a table below the sentence it belongs to. {{ui:Chart}} shows a result as a chart ([Charts](help:charts)); the buttons beside it show the statement, copy it, or open it in the SQL editor.
+- **Results**: each as a table below the sentence it belongs to. {{ui:Chart}} shows a result as a chart ([Charts](help:charts)), and {{ui:Columns}} shows statistics of each of its columns ([Column statistics](help:editor#columns)): click a column's card to select that column in the table. The buttons beside the statement show it, copy it, or open it in the SQL editor.
 
 The numbers in a table come from DuckDB and are exact. The sentences are written by the model and can be wrong: check them against the table.
+
+## Sources {#sources}
+
+When the model looked something up in the DuckDB documentation, the answer lists its {{ui:Sources}} below the text. Click a source to read the passage it refers to. The documentation is part of {{app}} and is read on this computer: nothing is fetched from the internet.
 
 ## Places on a map {#maps}
 
@@ -36,7 +40,11 @@ Click the pencil beside a question to edit it and ask again. The new answer repl
 
 ## Conversations {#conversations}
 
-While Ask is in front, {{menu:File > New Tab}} starts a new conversation. Earlier conversations are in the list at the top right. Conversations are kept with the window and are there again the next time you open it ([Your files](help:files#kept)).
+While Ask is in front, {{menu:File > New Tab}} starts a new conversation. With more than one, {{ui:Conversations}} under the question box lists them; click one to bring it in front. A conversation is named after its first question.
+
+Under the list are the commands for the conversation in front. {{ui:Rename…}} gives it a name of your own; {{menu:Query > Rename Query Tab…}} does the same while Ask is in front, where it reads {{ui:Rename Conversation…}}. Leave the name empty to call the conversation after its first question again. {{ui:Move Up}} and {{ui:Move Down}} change its place in the list. {{ui:Close This Conversation}} closes it.
+
+Conversations are kept with the window, with their names and their order, and are there again the next time you open it ([Your files](help:files#kept)).
 
 ## The start page {#start}
 

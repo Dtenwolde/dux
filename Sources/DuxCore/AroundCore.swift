@@ -44,18 +44,20 @@ extension Core {
         var disabled: [String] = ["duckdb.version"]
         if mode != "sql" {
             disabled += ["query.run", "query.runAll", "query.cancel", "query.livePreview", "query.format", "query.formatAll", "query.selectStatement",
-                         "query.rename", "query.definition", "query.applyFix", "query.renameTab", "query.nextTab", "query.previousTab",
+                         "query.rename", "query.definition", "query.applyFix", "query.nextTab", "query.previousTab",
                          "file.closeTab", "edit.find", "edit.replace", "view.bigger", "view.smaller", "view.defaultSize"]
         } else {
             if model.tabs.count < 2 { disabled += ["query.nextTab", "query.previousTab", "file.closeTab"] }
             if model.selectedTab?.isRunning != true { disabled.append("query.cancel") }
         }
-        if mode == "terminal" { disabled += ["file.newTab", "file.attach", "view.sidebar"] }
+        if mode == "terminal" { disabled += ["file.newTab", "file.attach", "view.sidebar", "query.renameTab"] }
         if model.closedTabs.isEmpty || mode == "terminal" { disabled.append("file.reopenTab") }
         if model.phase != .open { disabled.append("file.attach") }
         disabled += historyDisabled()
         if setup == nil { disabled.append("duckdb.models") }
         var titles: [String: String] = ["duckdb.version": "DuckDB " + (engine.libraryVersion.hasPrefix("v") ? String(engine.libraryVersion.dropFirst()) : engine.libraryVersion), "file.newTab": mode == "ask" ? "New Conversation" : "New Query Tab"]
+        // (As on the Mac: with a conversation in front the command names it.)
+        if mode == "ask" { titles["query.renameTab"] = "Rename Conversation…" }
         if let shown = sidebarState()["shown"] as? Bool { titles["view.sidebar"] = shown ? "Hide Sidebar" : "Show Sidebar" }
         let recent = filesMenu(disabled: &disabled, titles: &titles)
         explorer.menu(titles: &titles, disabled: &disabled)
@@ -78,8 +80,13 @@ extension Core {
             guard mode == "sql", count > 1 else { return ["done": false] }
             model.select((model.selectedIndex + (id == "query.nextTab" ? 1 : count - 1)) % count)
         case "query.renameTab":
-            guard let tab = model.selectedTab, let title = command["title"] as? String else { return ["done": false] }
-            model.rename(tab, to: title)
+            guard let title = command["title"] as? String, mode != "terminal" else { return ["done": false] }
+            if mode == "ask" {
+                model.rename(model.ask, to: title)
+            } else {
+                guard let tab = model.selectedTab else { return ["done": false] }
+                model.rename(tab, to: title)
+            }
         case "view.hideQueryLog":
             Core.outline.ask.hidesQueryLog.toggle()
         case "query.livePreview":

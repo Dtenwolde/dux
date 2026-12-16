@@ -23,8 +23,52 @@ internal sealed class TurnView : StackPanel
     private readonly string id;
     private readonly Dictionary<string, DataView> data = new();
     private string shown = "";
+    /// <summary>The buttons of the sources, by the passage each names: a passage that was read opens at its button.</summary>
+    private readonly Dictionary<string, Button> sourceButtons = new();
+    private Flyout? passageFlyout;
 
     public IEnumerable<DataView> Data => data.Values;
+
+    /// <summary>A passage of the documentation that a source of this turn asked for has been read: it opens beside the
+    /// source, as a flyout with its heading, its text and where it is from. Any click beside it, or Escape, closes it.</summary>
+    public void ShowPassage(JsonElement e)
+    {
+        if (e.Flag("missing") || !sourceButtons.TryGetValue(e.Text("id"), out var button) || !button.IsLoaded) return;
+        passageFlyout?.Hide();
+        var column = new StackPanel { Spacing = 8, Width = 420 };
+        var heading = new TextBlock { Text = e.Text("heading"), FontSize = 14, FontWeight = Ui.SemiBold, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        Ui.Name(heading, "Ask.Passage.Heading", e.Text("heading"));
+        column.Children.Add(heading);
+        var paragraphs = 0;
+        if (e.Part("blocks") is { ValueKind: JsonValueKind.Array } blocks)
+        {
+            foreach (var piece in blocks.EnumerateArray())
+            {
+                var said = Prose(piece);
+                AutomationProperties.SetAutomationId(said, "Ask.Passage.Text." + ++paragraphs);
+                // (A table of the documentation can be wider than the passage: it scrolls sideways in its place.)
+                if (piece.Text("kind") == "table") said = new ScrollViewer { Content = said, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled };
+                column.Children.Add(said);
+            }
+        }
+        var from = Ui.Caption(e.Text("source"), Ui.Tertiary);
+        AutomationProperties.SetAutomationId(from, "Ask.Passage.Source");
+        column.Children.Add(from);
+        var flyout = new Flyout
+        {
+            Placement = FlyoutPlacementMode.Top, ShouldConstrainToRootBounds = true,
+            Content = new ScrollViewer { Content = column, Padding = new Thickness(0, 0, 14, 0), MaxHeight = 520, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
+        };
+        var style = new Style(typeof(FlyoutPresenter));
+        style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 480.0));
+        style.Setters.Add(new Setter(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        flyout.FlyoutPresenterStyle = style;
+        flyout.Closed += (_, _) => { if (ReferenceEquals(passageFlyout, flyout)) passageFlyout = null; };
+        // (The flyout's colours are the theme's of the moment it was made.)
+        button.ActualThemeChanged += (_, _) => flyout.Hide();
+        passageFlyout = flyout;
+        flyout.ShowAt(button);
+    }
 
     /// <summary>Which turn of the conversation this is, from 1: it ends the names its parts have for screen readers and checks.</summary>
     public int Ordinal { get; set; } = 1;
@@ -41,6 +85,7 @@ internal sealed class TurnView : StackPanel
     public void Forget()
     {
         shown = "";
+        passageFlyout?.Hide();
         foreach (var view in data.Values) view.Forget();
     }
 
@@ -135,16 +180,24 @@ internal sealed class TurnView : StackPanel
 
         // The sources an answer cites.
         var sources = turn.Part("sources")!.Value;
+        // (An open passage stands at a source's button, which is made anew here.)
+        passageFlyout?.Hide();
+        sourceButtons.Clear();
         if (sources.GetArrayLength() > 0)
         {
-            Children.Add(Ui.Caption("Sources"));
+            // Each source opens its passage of the documentation on this computer, beside itself (ShowPassage).
+            var line = new StackPanel { Spacing = 4 };
+            line.Children.Add(Ui.Caption("Sources"));
+            var number = 0;
             foreach (var source in sources.EnumerateArray())
             {
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                line.Children.Add(Ui.Icon("\uE82D", 12, Ui.Secondary));
-                line.Children.Add(Ui.Caption(source.Text("title")));
-                Children.Add(line);
+                var passage = source.Text("id");
+                var button = Ui.Small(source.Text("title"), "\uE82D", "Ask.Source." + Ordinal + "." + ++number, () => Core.Call("askSource", ("id", passage), ("turn", id)), "Show this passage of the documentation");
+                button.HorizontalAlignment = HorizontalAlignment.Left;
+                sourceButtons[passage] = button;
+                line.Children.Add(button);
             }
+            Children.Add(line);
         }
 
         // Questions to go on with: a click asks one.
@@ -391,6 +444,10 @@ internal sealed class DataView : StackPanel
     private bool showsChart, showsMap;
 
     public string Target => "ask:" + id;
+    /// <summary>"Columns" under the result, and the Column Explorer it opens in a flyout at itself.</summary>
+    private readonly Button columnsButton;
+    private Flyout? explorerFlyout;
+    private ColumnExplorer? explorer;
     public bool HasGrid => grid != null && card.Visibility == Visibility.Visible;
     public bool FocusGrid() => grid != null && grid.Focus(FocusState.Keyboard);
 
@@ -430,9 +487,63 @@ internal sealed class DataView : StackPanel
             if (map != null) mapHost.Height = mapHeight;
         };
         foreach (var view in new FrameworkElement[] { value, sqlRow, chartCard, mapCard, mapNotes, card, tools }) Children.Add(view);
+        columnsButton = Ui.Small("Columns", "\uE90D", "Ask.Columns." + place, ShowExplorer);
+        // (The answer goes, or is hidden with its conversation: so does its explorer.)
+        Unloaded += (_, _) => { if (!IsLoaded) explorerFlyout?.Hide(); };
     }
 
-    public void Forget() { shown = ""; chartFor = ""; }
+    public void Forget() { shown = ""; chartFor = ""; explorerFlyout?.Hide(); }
+
+    // MARK: the Column Explorer of the result
+
+    /// <summary>The Column Explorer of this result, in a flyout at "Columns": the statistics of its columns, computed
+    /// while it is open and for the rows it was opened on. A card that is chosen shows its column in the result's rows.</summary>
+    private void ShowExplorer()
+    {
+        explorerFlyout?.Hide();
+        var target = Target;
+        var opened = Core.Call("explorerOpen", ("target", target));
+        if (opened.Flag("gone")) return;
+        var view = new ColumnExplorer("Ask.Explorer", target) { Width = opened.Number("width"), Height = opened.Number("height") };
+        var flyout = new Flyout { Content = view, Placement = FlyoutPlacementMode.Bottom, ShouldConstrainToRootBounds = true };
+        var style = new Style(typeof(FlyoutPresenter));
+        style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
+        style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 480.0));
+        style.Setters.Add(new Setter(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        style.Setters.Add(new Setter(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        flyout.FlyoutPresenterStyle = style;
+        view.Chosen += column =>
+        {
+            if (!HasGrid) return;
+            grid!.RevealColumn(column);
+            view.Highlight(grid.SelectedColumn);
+        };
+        view.Gone += () => flyout.Hide();
+        // (However it was closed: nothing more is computed for it.)
+        flyout.Closed += (_, _) =>
+        {
+            Core.Call("explorerClose", ("target", target));
+            if (ReferenceEquals(explorerFlyout, flyout)) { explorerFlyout = null; explorer = null; }
+        };
+        // (The cards are drawn when the list is in the window: the first numbers are shown then.)
+        view.Loaded += (_, _) =>
+        {
+            view.Show(opened);
+            // The column that is selected in the rows is the card that is marked, as beside the editor's result.
+            if (HasGrid) view.Highlight(grid!.SelectedColumn);
+        };
+        explorerFlyout = flyout;
+        explorer = view;
+        flyout.ShowAt(columnsButton);
+    }
+
+    /// <summary>The core said something about this result: numbers of its open explorer arrived, or the selection of its rows changed.</summary>
+    public void ExplorerHeard(JsonElement e)
+    {
+        if (explorer == null) return;
+        if (e.Text("event") == "explorer") explorer.Refresh();
+        else if (e.Text("event") == "grid" && HasGrid) explorer.Highlight(grid!.SelectedColumn);
+    }
 
 
     public void Update(JsonElement block)
@@ -531,6 +642,13 @@ internal sealed class DataView : StackPanel
             button.Click += (_, _) => Core.Call("askMap", ("id", result_id), ("on", !on));
             tools.Children.Add(button);
         }
+        if (block.Flag("columnsOffered"))
+        {
+            if (block.Text("columnsTitle") is { Length: > 0 } words) { Ui.Fill(columnsButton, words, "\uE90D"); AutomationProperties.SetName(columnsButton, words); }
+            ToolTipService.SetToolTip(columnsButton, block.Text("columnsTip") is { Length: > 0 } tip ? tip : null);
+            tools.Children.Add(columnsButton);
+        }
+        else explorerFlyout?.Hide();
         if (block.Flag("rerunOffered"))
         {
             var result_id = id;

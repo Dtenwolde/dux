@@ -3,6 +3,7 @@
 // are the ones of the Mac's views (Sources/DuckDB/Ask): what the start page offers, when the query log is open,
 // which statement stands unfolded over its result, when "Chart", "Columns" and "Run Again" are offered, what a
 // proposal says in each of its states, how the queue is headed.
+import Assistant
 import DuckDBEngine
 import Foundation
 
@@ -129,6 +130,10 @@ public enum AskOutline {
             out["mapColumns"] = AskMaps.Request(geometry: map.geometry, longitude: map.longitude, latitude: map.latitude, label: map.label, size: map.size).arguments
         }
         out["columnsOffered"] = slot != nil && block.style != .value
+        if slot != nil, block.style != .value {
+            out["columnsTitle"] = ExplorerOutline.answerButton
+            out["columnsTip"] = ExplorerOutline.answerTip
+        }
         out["rerunOffered"] = !(slot != nil || block.style == .value && block.valueText != nil)
         // The statement: in sight over a table (it folds away), unless the open query log ends with it already; as the person left it.
         var showsSQL = block.style == .table
@@ -218,5 +223,48 @@ public enum AskOutline {
         }
         if let queue = queue(of: conversation, appName: appName) { out["queue"] = queue }
         return out
+    }
+
+    // MARK: a source of an answer
+
+    /// Where a passage is from, under its text: which documentation, that it is read on this computer, its licence.
+    public static func passageSource(_ info: KnowledgePackInfo?) -> String {
+        "DuckDB \(info?.duckdbVersion ?? "") documentation, on this Mac" + ((info?.licence).map { " · \($0)" } ?? "")
+    }
+
+    /// A passage of the documentation as a source of an answer opens it: its heading, its text as prose, where it
+    /// is from (the Mac's popover of a source: the same three things in the same order).
+    public static func passage(_ passage: DocPassage, info: KnowledgePackInfo?) -> [String: Any] {
+        ["heading": passage.heading, "blocks": prose(passage.text), "source": passageSource(info)]
+    }
+
+    /// The passage a source names, read from the documentation on this computer; `nil` when it has none of that id
+    /// (or there is no documentation): the source then opens nothing.
+    public static func passage(_ id: String, in knowledge: KnowledgeSource?) async -> [String: Any]? {
+        guard let knowledge, let found = await knowledge.read(id) else { return nil }
+        return passage(found, info: await knowledge.info())
+    }
+
+    // MARK: the window's conversations
+
+    public static let renameTitle = "Rename Conversation"
+    /// Under the name's field: what the Mac's tab does with an empty name.
+    public static let renameWords = "Leave the name empty to call it after its first question again."
+
+    /// The window's conversations as a list, for a window that has no strip of tabs: each with its name, which one is
+    /// in front, which one works; and what can be done with the one in front, in the order of the list's menu.
+    /// (The Mac's strip renames by a double click and reorders by dragging; a list moves a place at a time.)
+    public static func conversations(of window: DatabaseWindowModel) -> [String: Any] {
+        let count = window.conversations.count, front = window.selectedConversation
+        let list = window.conversations.enumerated().map { index, one in
+            ["title": one.title, "current": index == front, "running": one.isRunning, "named": one.customTitle != nil] as [String: Any]
+        }
+        let menu: [[String: Any]] = [
+            ["id": "rename", "title": "Rename…", "enabled": true],
+            ["id": "moveUp", "title": "Move Up", "enabled": front > 0],
+            ["id": "moveDown", "title": "Move Down", "enabled": front < count - 1],
+            ["id": "close", "title": "Close This Conversation", "enabled": count > 1],
+        ]
+        return ["list": list, "menu": menu]
     }
 }
