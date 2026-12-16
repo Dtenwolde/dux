@@ -37,9 +37,12 @@ extension AskServices {
         // fixed pipeline (one statement, bound and repaired, no exploring).
         runtime.assistant.usesAgent = UserDefaults.standard.object(forKey: "AskAgent") as? Bool ?? true
         let services = AskServices(assistant: runtime.assistant, library: runtime.library, knowledge: documentation())
-        // Where the model computes, behind "In use" in the list, as the helper says it.
+        // Where the model computes, behind "In use" in the list: as the helper says it once it has loaded the
+        // model, and until then (and after it has stopped) what is expected, said as an expectation.
+        let expected = LlamaRuntime.expectation(home: Surroundings.home)
+        Task { @MainActor in services.setup?.expectation = expected }
         runtime.assistant.helper.onAcceleration { found in
-            Task { @MainActor in services.setup?.runs(on: found?.words) }
+            Task { @MainActor in services.setup?.runs(on: found?.words, again: found?.expected()) }
         }
         return services
     }

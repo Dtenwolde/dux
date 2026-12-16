@@ -432,7 +432,8 @@ extension Core {
         if !closeAnswers.contains("running"), mode != "terminal", model.runningCount > 0 {
             return ["kind": "running", "title": FileWords.runningTitle(count: model.runningCount), "text": FileWords.runningCloseText, "confirm": "Close"]
         }
-        guard closeChoice == nil, !closeAnswers.contains("window") else { return [:] }
+        // (An answer stands for this closing: "Close" to the tables in memory is not asked for a second time.)
+        guard closeChoice == nil, !closeAnswers.contains("window"), !closeAnswers.contains("tables") else { return [:] }
         let reference = session.window.database
         let holdsTables = CloseDecision.holdsTables(catalogShows: model.hasTables, isOpen: model.phase == .open, lastKnown: session.window.hasTables ?? false)
         let hasWork = model.hasText || model.conversations.contains { !$0.turns.isEmpty }
@@ -522,8 +523,10 @@ extension Core {
     }
 
     /// File > Save Database As…: the window's own database becomes a file of the person's, and the window goes on
-    /// on that file with its tabs.
-    func saveDatabase(to file: URL) {
+    /// on that file with its tabs. `thenClose`: it was chosen in the question before closing, so the window is
+    /// told to close once everything is in the file (not when the save fails, and not over a notice about what
+    /// the file could not take).
+    func saveDatabase(to file: URL, thenClose: Bool = false) {
         guard mode != "terminal", model.phase == .open, saving == nil else { return }
         let key = TabStore.key(forFile: file)
         if key != session.key, LiveWindow.isHeld(session.sessions.directory(for: key)) {
@@ -544,7 +547,7 @@ extension Core {
                 do { try await model.open() } catch { Log.line("open after save failed: \(error)") }
                 noteOpened(outcome.file)
                 if !outcome.notCarried.isEmpty { session.notice = "Saved, except: " + outcome.notCarried.joined(separator: " ") }
-                emit(["event": "saved", "path": outcome.file.path.replacingOccurrences(of: "/", with: "\\")])
+                emit(["event": "saved", "path": outcome.file.path.replacingOccurrences(of: "/", with: "\\"), "close": thenClose && outcome.notCarried.isEmpty])
             } catch {
                 saving = nil
                 if model.phase == .suspended { try? await model.resume() }
@@ -594,7 +597,7 @@ extension Core {
             return ["message": FileWords.saveMessage(title: model.title), "prompt": FileWords.savePrompt,
                     "name": FileWords.saveName(title: model.title, databaseName: model.databaseName, isScratch: scratch), "documents": scratch]
         case "saveDatabase":
-            saveDatabase(to: URL(fileURLWithPath: text("path")))
+            saveDatabase(to: URL(fileURLWithPath: text("path")), thenClose: flag("thenClose") ?? false)
         case "newDatabaseQuestion":
             return ["message": FileWords.newDatabaseMessage, "prompt": FileWords.newDatabasePrompt, "name": FileWords.newDatabaseName]
         case "newDatabase":

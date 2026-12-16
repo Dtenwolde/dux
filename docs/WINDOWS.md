@@ -310,7 +310,9 @@ what the Mac does with a file opened from the Finder while the app runs. Argumen
 (the window of that folder), `--terminal`, `--database <file>`.
 
 Closing the last window is what Quit is on the Mac: nothing is asked, and everything comes back, except when
-tables in memory would be lost (`CloseQuestion`, with Save Database As…). Closing one window of several is the
+tables in memory would be lost (`CloseQuestion`, with Save Database As…). An answer stands for that closing:
+Close closes without the question coming again, and Save Database As… closes the window once the database is in
+the file (it stays when no file is chosen or the save fails). Closing one window of several is the
 Mac's closing of a window: a database file's window goes without a question, its tabs stay with the file; for a
 scratch window the Mac's question (Keep for Later, Discard, Save Database As…). The closed windows are the
 folders that say so, the last ten. An empty scratch window leaves nothing behind.
@@ -380,6 +382,17 @@ Things that were learned the hard way:
   what the window starts. The scenes play the model's answers from a file and start no helper, which is how
   this was missed: the scene with the model (5, `-Ask`) now fails when a window or a console comes up with the
   helper, ends the app outright and fails when the helper is still there afterwards.
+- The requests to the model's helper (`/health`, the streamed answer) do not go through `URLSession` on Windows
+  but over a socket of our own (`LlamaWire.swift`). `URLSession` watches its sockets with Dispatch sources, and
+  Dispatch for Windows (Swift 6.4.3) takes a socket's source apart unsafely: the system's thread pool can still
+  call Dispatch's callback for a socket whose wait Dispatch has closed. The process then ends inside
+  `dispatch.dll` or the thread pool: an access violation in `dispatch.dll`, or STATUS_INVALID_PARAMETER
+  (0xc000000d) from `SetThreadpoolWait`, depending on the version of Windows. Every request to the helper
+  ends with a socket being let go of while the other side may still send or close; it was one run in some
+  dozens of the tests of `AssistantLlamaTests`, and a program of a hundred lines that only makes, reads and
+  cancels Dispatch sources on sockets ends that way within a minute or two. The download of a model still uses
+  `URLSession` (one connection per download, where the helper has hundreds): anything new that talks to a
+  local server again and again should not.
 - A job that drives the window must not open a console window of its own: it takes the keyboard away mid-scene.
   The same goes for every other job that starts in that desktop session while a scene runs, a build as much as a
   scene: its console is in front for about half a second, and the keys that are struck meanwhile go to it. That
@@ -666,9 +679,27 @@ How the helper is started, and what the log says about it:
 - *Where the model computes* is read from the helper's own lines once the model is loaded, never assumed from
   the build: `using device …`, `offloaded N/M layers to GPU`, `system_info: …`. The app writes it into the log in
   plain words (`the model runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers`, or
-  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models. A helper
+  `the model runs on the processor (AVX2)`) and shows the same behind "In use" in Settings, Models
+  (`In use · runs on the processor (AVX2)`). While no helper has the model loaded (before the first question,
+  and after the helper has stopped) the line says what is expected, as an expectation: `In use · will run on
+  the processor`, with the reason when the helper for graphics cards is there and cannot start; `will run on
+  <card>` when that helper found a card the last time it loaded a model (kept beside its log,
+  `llama-server.runs-on.json`, and for the model in use in the window's memory); and `will run on a graphics
+  card if one can be used, otherwise on the processor` before its first loading (`LlamaRuntime.expectation`). A helper
   for a graphics card that computes on the processor says why (no card it can use, none of the layers went
   there, or it did not start), and the helper's lines about it follow in the log.
+- *The advice about the models* (which one is "Recommended for this computer", which rows say "Will be slow on
+  this computer", and the sentence that says why) goes by the same finding, not by the build
+  (`LlamaRuntime.compute(home:)`, `LlamaAcceleration.compute`, `ModelChoice`). With the helper for graphics
+  cards, before its first loading nothing is known: the advice is the processor's, and the larger models say
+  "May be slow on this computer" and that the app finds out when it loads a model, not that there is no graphics
+  card. After a loading that used a card, the card's memory decides (what it said it had free, `- 5862 MiB
+  free`; the most it ever said is kept): a model that fits into nine tenths of it is whole on the card, and the
+  largest such model is the recommended one; a larger one is partly on the processor and says so. What was seen
+  of the model that was loaded is a fact about that model (25 of 33 layers is partly, whatever the memory says)
+  and a bound for the others; where the card did not say its memory, nothing is claimed of the larger models.
+  After a loading that found no card, the processor's advice is said as a fact. The list changes as soon as the
+  helper has said it, also while Settings is open (`LlamaModelLibrary.learn`).
 - *A model that the memory has room for three times* stays loaded for half an hour after the last question,
   others for five minutes: loading a model and reading the first prompt again are the slow part without a
   graphics card.
@@ -768,6 +799,9 @@ A scene is a text file of steps (`drive.ps1` lists them). Two kinds of input:
   the pointer is moved and pressed and keys are struck as the system sees a mouse and a keyboard do it. Use it
   for everything a person clicks or types into. The pointer cannot leave the screen, and a window of 1200 by 800
   may be larger than the screen: `drive.ps1` moves the window so that what is clicked is on it.
+  What is read off the screen has to be on it whole: `forward` counts the painted pixels of a progress bar
+  there, so it moves the window until the whole bar is on the screen, not only its middle (a click on the
+  button beside a bar can leave the window with half of the bar beyond the screen's edge).
   `typefast` and `typekeys` hand a whole text to the system in one piece, as characters and as keys of the
   keyboard: it arrives as fast as the app takes it, and `squeezed` then looks for every character of it.
 
@@ -780,7 +814,10 @@ Execution side, the earlier results, geometries and their maps); 37 statements t
 the status line; 39 a new window, and the sidebar that comes with its first table; 40 to 45 files and windows; 46 the rows of an
 answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
 light and dark; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing to
-place, which stay rows with a sentence that says why); 5 is
+place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
+in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 54 to 57 the
+advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
+part of the smallest model, a card that takes the next larger one whole); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
@@ -794,8 +831,8 @@ of their own (`DUX_SESSION`). Scene 45 needs the app installed and is run with
 double click does (`shell start`).
 
 The scenes of Ask and of the sidebar (10 to 14) run without a model: their answers are played from
-`ask-script.json`. `-Ask` adds the scene that asks the model on the computer a question (minutes without a
-graphics card).
+`ask-script.json`. `-Ask` adds the scenes with the model on the computer: 5 asks it a question, 53 looks at
+where Settings says the model computes, before it is loaded and after (minutes without a graphics card).
 
 `shot` is a picture of the window itself, whole at any size, without menus and tips (they are windows of their
 own); `screenshot` copies what is on the screen where the window is, with them. For a `screenshot` the window must

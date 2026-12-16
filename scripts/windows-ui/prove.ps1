@@ -7,8 +7,9 @@
 #
 #   -App     default: build\windows\DUX of this checkout
 #   -Shots   where the pictures go. Default: build\windows\shots
-#   -Ask     also asks a question (steps\5-ask.txt). It needs a model on this computer (the app's Ask mode offers
-#            the download) and takes minutes on a computer without a graphics card
+#   -Ask     also asks a question (steps\5-ask.txt), and looks at where Settings says the model computes
+#            (steps\53-model-where.txt). They need a model on this computer (the app's Ask mode offers the
+#            download; 53 the smallest of the list) and take minutes on a computer without a graphics card
 #   -Associations  also opens a database through what Windows has for it (steps\45-association.txt). It needs dux
 #            installed from the installer, and -App naming the installed folder
 #   -Only    only these scenes, by the numbers their files begin with: -Only 7,9
@@ -187,8 +188,36 @@ $scenes += @(
 )
 # (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
 $scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
+# (The question before the last window closes with tables in memory: each of its answers, and it is asked once.)
+$scenes += @{ steps = '52-close-asks-once.txt'; arguments = @(); environment = $files }
+# (The advice in the list of models, by what the model's helper found: nothing yet, no graphics card, a card that
+# took a part of the smallest model, and one that takes the next larger model whole. The computers are the scenes'.)
+$advised = @(
+  @{ id = 'largest'; name = 'Largest Model 35B'; file = 'largest-model.gguf'; bytes = 22016023168; memoryBytes = 24000000000; tier = 48; summary = 'The largest model of the scene.' },
+  @{ id = 'large'; name = 'Large Model 27B'; file = 'large-model.gguf'; bytes = 16740812704; memoryBytes = 20500000000; tier = 32; summary = 'A large model of the scene.' },
+  @{ id = 'middle'; name = 'Middle Model 9B'; file = 'middle-model.gguf'; bytes = 5680522464; memoryBytes = 7500000000; tier = 16; summary = 'The model of the scene that a card with 12 GB takes whole.' },
+  @{ id = 'small'; name = 'Small Model 4B'; file = 'small-model.gguf'; bytes = 2740937888; memoryBytes = 4800000000; tier = 8; summary = 'The smallest model of the scene.' }
+)
+foreach ($model in $advised) { $model.publisher = 'Proof'; $model.licence = 'Apache 2.0'; $model.source = 'this computer'; $model.sha256 = ('0' * 64) }
+function Advice([string]$name, [hashtable]$computer) {
+  $file = Join-Path $data "models-advice-$name.json"
+  $folder = Join-Path $data "fresh-advice-$name"
+  New-Item -ItemType Directory -Force -Path $folder | Out-Null
+  [IO.File]::WriteAllText($file, ((@{ address = "http://127.0.0.1:$port/"; memoryGB = 64; cores = 8; models = $advised } + $computer) | ConvertTo-Json -Depth 4), $utf8)
+  @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = $folder; DUX_MODEL_CATALOGUE = $file }
+}
+$scenes += @(
+  @{ steps = '54-advice-unknown.txt'; arguments = @(); environment = (Advice 'unknown' @{ compute = 'unknown' }) },
+  @{ steps = '55-advice-no-card.txt'; arguments = @(); environment = (Advice 'no-card' @{ found = @{ processor = 'AVX2'; why = 'no graphics card it can use was found' } }) },
+  @{ steps = '56-advice-card-small.txt'; arguments = @(); environment = (Advice 'card-small' @{ found = @{ device = 'Proof Graphics Card'; offloaded = 25; layers = 33; processor = 'AVX2'; memory = 6146752512; model = 2740937888 } }) },
+  @{ steps = '57-advice-card-middle.txt'; arguments = @(); environment = (Advice 'card-middle' @{ found = @{ device = 'Proof Graphics Card'; offloaded = 33; layers = 33; processor = 'AVX2'; memory = 12543066112; model = 2740937888 } }) }
+)
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
-if ($Ask) { $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true } }
+if ($Ask) {
+  $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true }
+  # (Where the model computes, in the list of Settings: what is expected before it is loaded, and what its helper says after.)
+  $scenes += @{ steps = '53-model-where.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state } }
+}
 # (Started with -File, PowerShell gives "7,9" as one word.)
 $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($Only.Count -gt 0) { $scenes = @($scenes | Where-Object { $Only -contains ($_.steps -split '-')[0] }) }

@@ -166,7 +166,7 @@ extension Core {
         case "about":
             return aboutState()
         case "models":
-            guard let setup else { return ["unavailable": unavailable ?? "This copy of \(Core.appName) has no model to ask: its window is the SQL editor and the terminal."] }
+            guard let setup else { return ["unavailable": unavailable ?? "Ask is not available in this copy of \(Core.appName). The SQL editor and the terminal work without it."] }
             return ModelsOutline.list(setup, platform: Core.platform, message: importProblem)
         case "modelAction":
             guard let setup else { return ["done": false] }
@@ -239,9 +239,10 @@ enum WindowsHelp {
 
     static func figures(home: String, environment: [String: String], duckdb: String) -> [String: String] {
         let entries = LlamaCatalogue.models.map(\.entry)
-        // The model a computer with the least memory that is offered one gets, with what this build's helper computes on.
+        // The model a computer with the least memory that is offered one gets where it is computed on the processor:
+        // the smallest, which every computer can be told about (what a graphics card takes differs from one to the next).
         let memory = UInt64(ModelChoice.minimumTier.rawValue) << 30
-        let hardware = ModelHardware(physicalMemory: memory, cores: ModelChoice.measuredCores, compute: LlamaRuntime.compute(environment: environment))
+        let hardware = ModelHardware(physicalMemory: memory, cores: ModelChoice.measuredCores, compute: .processor)
         let model = ModelChoice.recommended(among: entries, on: hardware)
         let archive = AskArchive.Limits()
         let support = LlamaRuntime.supportDirectory(home: home, environment: environment)
@@ -284,7 +285,10 @@ enum WindowsHelp {
 /// `{"address": "http://127.0.0.1:8123/", "memoryGB": 16, "models": [{"id", "name", "publisher", "licence", "summary",
 /// "bytes", "memoryBytes", "tier", "file", "sha256"}]}`. The library, its downloads and their checks are the real ones.
 /// The computer of such a list is one whose graphics processor takes whole models, whatever this one is, so that a
-/// scene shows the same on every machine; `"compute": "processor"` makes it one that computes on the processor.
+/// scene shows the same on every machine; `"compute": "processor"` makes it one that computes on the processor,
+/// `"compute": "unknown"` one whose helper for graphics cards has not loaded a model yet, and `"found": {"device": …,
+/// "offloaded": 25, "layers": 33, "memory": bytes, "model": bytes of the model's file}` one whose helper said that when
+/// it last loaded a model (`LlamaAcceleration`; without "device", no card). `"cores"`: the processor's, else this computer's.
 enum ScriptedModels {
     static func library(directory: URL, environment: [String: String]) -> LlamaModelLibrary? {
         guard let path = environment["DUX_MODEL_CATALOGUE"], !path.isEmpty, let data = FileManager.default.contents(atPath: path),
@@ -305,8 +309,17 @@ enum ScriptedModels {
         settings.retryDelay = 0
         settings.progressInterval = 0.1
         let memory = (object["memoryGB"] as? NSNumber).map { UInt64($0.intValue) << 30 } ?? ProcessInfo.processInfo.physicalMemory
-        let compute = object["compute"] as? String == "processor" ? ModelCompute.processor : ModelCompute.sharedGraphics
-        return LlamaModelLibrary(directory: directory, physicalMemory: memory, compute: compute, catalogue: models, downloadSettings: settings)
+        // ("compute": "processor", or "unknown": the helper for graphics cards has not loaded a model yet; "found":
+        // what that helper said when it last loaded one, as it keeps it; nothing: a graphics processor that takes
+        // every model.)
+        var compute = ModelCompute.sharedGraphics
+        if let found = object["found"], let data = try? JSONSerialization.data(withJSONObject: found), let said = try? JSONDecoder().decode(LlamaAcceleration.self, from: data) {
+            compute = LlamaRuntime.compute(build: .processor, graphics: .chosen, remembered: said)
+        } else if let named = object["compute"] as? String {
+            compute = named == "processor" ? .processor : (named == "unknown" ? .undetermined : .sharedGraphics)
+        }
+        let cores = (object["cores"] as? NSNumber)?.intValue ?? ProcessInfo.processInfo.activeProcessorCount
+        return LlamaModelLibrary(directory: directory, physicalMemory: memory, compute: compute, cores: cores, catalogue: models, downloadSettings: settings)
     }
 }
 #endif
