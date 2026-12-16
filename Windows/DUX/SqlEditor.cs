@@ -531,6 +531,7 @@ internal sealed class SqlEditor : UserControl
             case VirtualKey.F when alt && shift: e.Handled = true; Format(true); break;
             case VirtualKey.F when control: e.Handled = true; find.Open(false); break;
             case VirtualKey.H when control: e.Handled = true; find.Open(true); break;
+            case VirtualKey.F3 when control && !shift && !alt: e.Handled = true; find.UseSelection(); break;
             case VirtualKey.F3: e.Handled = true; find.Step(!shift); break;
             case VirtualKey.Escape when find.IsOpen: e.Handled = true; find.Close(); break;
             case VirtualKey.Escape: if (Core.Call("state").Part("sql")?.Flag("running") == true) { e.Handled = true; Core.Call("cancel"); } break;
@@ -723,6 +724,9 @@ internal sealed class SqlEditor : UserControl
 
     public void FocusBox() => Box.Focus(FocusState.Programmatic);
     public void OpenFind(bool replace) => find.Open(replace);
+    /// <summary>Edit > Find > Use Selection for Find (Ctrl+F3).</summary>
+    public void UseSelectionForFind() => find.UseSelection();
+    public bool HasSelectionForFind => FindBar.Findable(Box.SelectedText);
 
     // MARK: where things are
 
@@ -1137,12 +1141,30 @@ internal sealed class SqlEditor : UserControl
             return button;
         }
 
+        /// <summary>What of the editor's text the find field takes: a selection inside one line (the field has one line).</summary>
+        public static bool Findable(string selected) => selected.Length > 0 && selected.IndexOf('\r') < 0 && selected.IndexOf('\n') < 0;
+
+        /// <summary>Use Selection for Find, as on the Mac: what is selected becomes what is looked for, and nothing
+        /// else happens. The bar is not opened, the keyboard and the selection stay where they are; an open bar
+        /// shows the text and counts its places. F3 and Shift+F3 then go to the next place and the one before.</summary>
+        public void UseSelection()
+        {
+            var selected = editor.Box.SelectedText;
+            if (!Findable(selected)) return;
+            what.Text = selected;
+            given = !IsOpen;
+            if (IsOpen) Count();
+        }
+        /// <summary>The text to look for was given with Use Selection for Find while the bar was closed.</summary>
+        private bool given;
+
         public void Open(bool replace)
         {
             Visibility = Visibility.Visible;
             replaceRow.Visibility = replace ? Visibility.Visible : Visibility.Collapsed;
             var selected = editor.Box.SelectedText;
-            if (selected.Length > 0 && selected.IndexOf('\r') < 0) what.Text = selected;
+            if (Findable(selected)) what.Text = selected;
+            given = false;
             what.Focus(FocusState.Programmatic);
             what.SelectAll();
             Count();
@@ -1150,6 +1172,7 @@ internal sealed class SqlEditor : UserControl
 
         public void Close()
         {
+            given = false;
             Visibility = Visibility.Collapsed;
             editor.FocusBox();
         }
@@ -1171,7 +1194,15 @@ internal sealed class SqlEditor : UserControl
         /// <summary>The next place, or the one before, from where the selection is; around the ends.</summary>
         public void Step(bool forward)
         {
-            if (!IsOpen) { Open(false); return; }
+            if (!IsOpen)
+            {
+                if (!given || what.Text.Length == 0) { Open(false); return; }
+                // (After Use Selection for Find the first F3 is a step already, as on the Mac: the bar comes, to say
+                // which place of how many this is, and the keyboard stays in the text.)
+                Visibility = Visibility.Visible;
+                replaceRow.Visibility = Visibility.Collapsed;
+            }
+            given = false;
             var places = Places();
             if (places.Count == 0) { Count(); return; }
             int from = editor.Box.SelectionStart, index;

@@ -45,12 +45,13 @@ extension Core {
         if mode != "sql" {
             disabled += ["query.run", "query.runAll", "query.cancel", "query.livePreview", "query.format", "query.formatAll", "query.selectStatement",
                          "query.rename", "query.definition", "query.applyFix", "query.nextTab", "query.previousTab",
-                         "file.closeTab", "edit.find", "edit.replace", "view.bigger", "view.smaller", "view.defaultSize"]
+                         "file.closeTab", "edit.find", "edit.replace", "edit.useSelection", "view.bigger", "view.smaller", "view.defaultSize"]
         } else {
             if model.tabs.count < 2 { disabled += ["query.nextTab", "query.previousTab", "file.closeTab"] }
             if model.selectedTab?.isRunning != true { disabled.append("query.cancel") }
         }
-        if mode == "terminal" { disabled += ["file.newTab", "file.attach", "view.sidebar", "query.renameTab"] }
+        // (Clear is the terminal's, as on the Mac.)
+        if mode == "terminal" { disabled += ["file.newTab", "file.attach", "view.sidebar", "query.renameTab"] } else { disabled.append("view.clear") }
         if model.closedTabs.isEmpty || mode == "terminal" { disabled.append("file.reopenTab") }
         if model.phase != .open { disabled.append("file.attach") }
         disabled += historyDisabled()

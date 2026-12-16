@@ -10,9 +10,13 @@ Leaving the terminal ends the client. If something is still running there, you a
 
 ## Keys {#keys}
 
-Everything you type goes to the client. Ctrl+C interrupts a statement. Only the shortcuts for the three modes ({{key:View > Ask}}, {{key:View > SQL}}, {{key:View > Terminal}}), F1, F10 and F11 are still handled by the window.
+Everything you type goes to the client. Ctrl+C interrupts a statement. Only the shortcuts for the three modes ({{key:View > Ask}}, {{key:View > SQL}}, {{key:View > Terminal}}), F1, F10, F11 and {{key:View > Clear}} are still handled by the window.
 
 {{menu:File > New Terminal Window}} opens a new window that starts in the terminal. {{setting:General > Open new windows in}} in Settings chooses the mode in which every new window starts.
+
+## Clear {#clear}
+
+{{menu:View > Clear}} ({{key:View > Clear}}) empties the terminal: the screen and the lines scrolled above it. The client's prompt comes back at the top, and its history of statements is kept. A statement that is running goes on, and its result appears on the empty screen. The command is also in the menu that a right click in the terminal opens.
 
 ## The client's documentation {#documentation}
 

@@ -220,6 +220,11 @@ $scenes += @(
   @{ steps = '56-advice-card-small.txt'; arguments = @(); environment = (Advice 'card-small' @{ found = @{ device = 'Proof Graphics Card'; offloaded = 25; layers = 33; processor = 'AVX2'; memory = 6146752512; model = 2740937888 } }) },
   @{ steps = '57-advice-card-middle.txt'; arguments = @(); environment = (Advice 'card-middle' @{ found = @{ device = 'Proof Graphics Card'; offloaded = 33; layers = 33; processor = 'AVX2'; memory = 12543066112; model = 2740937888 } }) }
 )
+# (Two commands of the menu: what is selected becomes what Find looks for; the terminal's screen is cleared.)
+$scenes += @(
+  @{ steps = '58-find-selection.txt'; arguments = @() },
+  @{ steps = '59-terminal-clear.txt'; arguments = @() }
+)
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) {
   $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true }

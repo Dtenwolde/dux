@@ -72,6 +72,7 @@ Click the bars, or press Enter or Space with the keyboard on them, for the numbe
 - Alt+Down and Alt+Up go to the next or the previous statement; {{menu:Query > Select Statement}} selects the one the cursor is in.
 - Shift+Alt+Right extends the selection by the statement's structure (the name, the expression, the clause, the statement); Shift+Alt+Left shrinks it again. Ctrl+Shift+\ jumps to the matching bracket.
 - {{menu:Edit > Find > Find…}} and {{menu:Edit > Find > Replace…}} open the find bar; F3 and Shift+F3 go to the next and the previous match.
+- {{menu:Edit > Find > Use Selection for Find}} ({{key:Edit > Find > Use Selection for Find}}) searches for the selected text without opening the find bar: select a name, press the shortcut, and F3 goes to its next match. The selection has to be inside one line.
 - {{menu:View > Bigger}} and {{menu:View > Smaller}} change the size of the text; {{menu:View > Default Size}} resets it.
 
 ## Tabs {#tabs}
