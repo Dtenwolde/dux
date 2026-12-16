@@ -730,7 +730,9 @@ public actor LlamaHelper {
         #if canImport(Darwin)
         forGraphics = configuration.gpuLayers != 0
         #endif
-        let found = LlamaAcceleration.read(box.said, forGraphics: forGraphics, fellBack: usesPlain)
+        var found = LlamaAcceleration.read(box.said, forGraphics: forGraphics, fellBack: usesPlain)
+        // (Which model the layers are of, by the size of its file: the advice about the other models goes by it.)
+        found.model = ((try? FileManager.default.attributesOfItem(atPath: model.resolvingSymlinksInPath().path))?[.size] as? NSNumber)?.int64Value
         acceleration = found
         box.note("the model \(found.words)")
         if forGraphics, !found.usesGraphics {

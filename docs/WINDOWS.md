@@ -677,6 +677,18 @@ How the helper is started, and what the log says about it:
   card if one can be used, otherwise on the processor` before its first loading (`LlamaRuntime.expectation`). A helper
   for a graphics card that computes on the processor says why (no card it can use, none of the layers went
   there, or it did not start), and the helper's lines about it follow in the log.
+- *The advice about the models* (which one is "Recommended for this computer", which rows say "Will be slow on
+  this computer", and the sentence that says why) goes by the same finding, not by the build
+  (`LlamaRuntime.compute(home:)`, `LlamaAcceleration.compute`, `ModelChoice`). With the helper for graphics
+  cards, before its first loading nothing is known: the advice is the processor's, and the larger models say
+  "May be slow on this computer" and that the app finds out when it loads a model, not that there is no graphics
+  card. After a loading that used a card, the card's memory decides (what it said it had free, `- 5862 MiB
+  free`; the most it ever said is kept): a model that fits into nine tenths of it is whole on the card, and the
+  largest such model is the recommended one; a larger one is partly on the processor and says so. What was seen
+  of the model that was loaded is a fact about that model (25 of 33 layers is partly, whatever the memory says)
+  and a bound for the others; where the card did not say its memory, nothing is claimed of the larger models.
+  After a loading that found no card, the processor's advice is said as a fact. The list changes as soon as the
+  helper has said it, also while Settings is open (`LlamaModelLibrary.learn`).
 - *A model that the memory has room for three times* stays loaded for half an hour after the last question,
   others for five minutes: loading a model and reading the first prompt again are the slow part without a
   graphics card.
@@ -789,7 +801,9 @@ the status line; 39 a new window, and the sidebar that comes with its first tabl
 answer, which grow with what is folded out under them; 47 the window's icons under the system's two settings for
 light and dark; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing to
 place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
-in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 5 is
+in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 54 to 57 the
+advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
+part of the smallest model, a card that takes the next larger one whole); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
