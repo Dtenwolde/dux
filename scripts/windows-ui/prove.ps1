@@ -186,6 +186,8 @@ $scenes += @(
   @{ steps = '48-download-list.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-list'); DUX_MODEL_CATALOGUE = $small }; server = $true },
   @{ steps = '49-download-ask.txt'; arguments = @(); environment = @{ DUX_WINDOW_STATE = $state; LOCALAPPDATA = (Join-Path $data 'fresh-ask'); DUX_MODEL_CATALOGUE = $small }; server = $true }
 )
+# (The load bars: the real readings first, then made-up states that the scene names in a file, for the pictures.)
+$scenes += @{ steps = '50-load-bars.txt'; arguments = @(); environment = $played + @{ DUX_LOAD_SCENE = (Join-Path $data 'load-scene.txt') } }
 # (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
 $scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
 # (The question before the last window closes with tables in memory: each of its answers, and it is asked once.)
@@ -229,7 +231,8 @@ foreach ($scene in $scenes) {
   $steps = Join-Path $data $scene.steps
   [IO.File]::WriteAllText($steps, ([IO.File]::ReadAllText((Join-Path $here "steps\$($scene.steps)"), $utf8)).Replace('{data}', $slashed).Replace('{back}', $data).Replace('{app}', $App), $utf8)
   # (What a scene sets in the environment is the app's alone: it is taken back after the start.)
-  $set = @{ DUX_SETTINGS = $apart }
+  # (No browser from a scene: a key that lands on a link of the Help menu would leave its window on the desktop.)
+  $set = @{ DUX_SETTINGS = $apart; DUX_NO_BROWSER = '1' }
   if ($scene.environment) { foreach ($name in $scene.environment.Keys) { $set[$name] = $scene.environment[$name] } }
   # (What a window keeps between launches is kept in a folder of the scene's own, not in the person's: a scene
   # begins without the windows and tabs of the scene before it, unless it says which scene's it goes on with.)

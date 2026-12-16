@@ -40,6 +40,9 @@ public sealed partial class MainWindow : Window
     private string mode = "", tabsShown = "";
     private string sqlKey = "", sqlChartFor = "", textId = "";
     private readonly List<KeyboardAccelerator> editorKeys = new();
+    // The load of dux itself: the bars at the status line's end and under Ask's input (LoadBars.cs).
+    private readonly LoadMonitor loadMonitor;
+    private readonly LoadBars sqlLoad, askLoad;
 
     public MainWindow(string[] arguments)
     {
@@ -58,6 +61,11 @@ public sealed partial class MainWindow : Window
         // (What the status line could not show in its two lines is under the pointer.)
         SqlStatus.IsTextTrimmedChanged += (line, _) => ToolTipService.SetToolTip(line, line.IsTextTrimmed ? line.Text : null);
         SqlView.SizeChanged += (_, _) => FitEditor();
+        loadMonitor = new LoadMonitor(this);
+        sqlLoad = loadMonitor.Bars("Sql.Load");
+        askLoad = loadMonitor.Bars("Ask.Load");
+        SqlLoadHost.Content = sqlLoad.View;
+        askPane.SetLoad(askLoad.View);
         AskView.Children.Add(askPane);
         askPane.OpenRequested += ChooseFile;
         SummaryHost.Children.Add(summaryPane);
@@ -137,6 +145,9 @@ public sealed partial class MainWindow : Window
             ShowMode(state.Text("mode"));
             RenderTabs(state);
             RenderSql(state.Part("sql")!.Value);
+            // (Before Ask is shown: the line under its input is there for the bars alone, too.)
+            var showsLoad = state.Part("around")?.Flag("showsLoad") ?? false;
+            askPane.ShowsLoad = showsLoad;
             askPane.Show(state.Part("ask")!.Value);
             RenderSidebar(state);
             RenderAround(state);
@@ -145,6 +156,10 @@ public sealed partial class MainWindow : Window
             var banner = state.Part("terminal")!.Value.Text("banner");
             TerminalBanner.Message = banner;
             TerminalBanner.IsOpen = banner.Length > 0;
+            // The bars are read for while their place is in sight: the SQL view's status line, Ask's foot.
+            sqlLoad.Sight(mode == "sql" && !summaryShown);
+            askLoad.Sight(mode == "ask");
+            loadMonitor.Setting(showsLoad);
         }
         finally { rendering = false; }
     }
@@ -460,6 +475,7 @@ public sealed partial class MainWindow : Window
         // The database is closed and the model's helper stopped first; the core says when that is done.
         args.Cancel = true;
         closed = true;
+        loadMonitor.End();
         Placement.Save(this, handle);
         foreach (var map in System.Linq.Enumerable.ToList(MapWindow.Open)) map.Close();
         SidebarPane.Save(sidebarWidth, sidebarDecided, !sidebarShown);

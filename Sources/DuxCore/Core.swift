@@ -67,6 +67,8 @@ final class Core {
     lazy var traces = TraceCore(core: self)
     /// The Column Explorer beside the editor's result (ExplorerCore.swift).
     lazy var explorer = ExplorerCore(core: self)
+    /// The load of the app itself, for the bars in the status line and under Ask's input (LoadCore.swift).
+    lazy var load = LoadCore(environment: environment)
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -442,7 +444,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) ?? explorer.command(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) ?? explorer.command(name, command) ?? loadCommand(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]
@@ -595,9 +597,9 @@ final class Core {
             case .queryTabs, .newWindow:
                 mode = "sql"
                 for item in plan.forAsk {
-                    var isFolder: ObjCBool = false
-                    FileManager.default.fileExists(atPath: item.path, isDirectory: &isFolder)
-                    newTab(text: OpenPlan.query(for: item, isFolder: isFolder.boolValue), title: item.lastPathComponent, run: true)
+                    var isDirectory: ObjCBool = false
+                    let isFolder = FileManager.default.fileExists(atPath: item.path, isDirectory: &isDirectory) && isDirectory.boolValue
+                    newTab(text: OpenPlan.query(for: item, isFolder: isFolder), title: item.lastPathComponent, run: true)
                 }
             }
         }
@@ -638,7 +640,7 @@ final class Core {
         }
         guard machine.begin(to) else { return }
         changed()
-        Task { @MainActor in
+        Task { @MainActor [self] in
             if to == .terminal {
                 // A database file goes to the client: the editor's instance closes first. One in memory stays.
                 await model.suspend()
@@ -690,8 +692,9 @@ final class Core {
 enum Log {
     static let file: FileHandle? = {
         guard let path = ProcessInfo.processInfo.environment["DUX_LOG"], !path.isEmpty else { return nil }
-        // (Every window is a program of its own: each adds its lines to the one file.)
-        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        // (Every window is a program of its own: each adds its lines to the one file. Whether this one made the
+        // file is not asked: the next line says whether there is one to write to.)
+        if !FileManager.default.fileExists(atPath: path) { _ = FileManager.default.createFile(atPath: path, contents: nil) }
         let handle = FileHandle(forWritingAtPath: path)
         handle?.seekToEndOfFile()
         return handle

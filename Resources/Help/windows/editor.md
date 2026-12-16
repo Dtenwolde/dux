@@ -44,6 +44,18 @@ A preview is replaced as you go on typing. {{menu:Query > Keep Result}} keeps th
 
 Every run adds a card to the strip above the result. Click a card to see that result again; Esc in the grid goes back to the latest one. {{menu:Query > Show Older Result}}, {{menu:Query > Show Newer Result}} and {{menu:Query > Show Latest Result}} step through them. A card's menu runs its statement again, copies its SQL, puts it into the editor, pins the result (a pinned result stays when the others are cleared) or removes it. {{menu:Query > Clear Results}} removes all results except the pinned ones. Earlier results are kept as long as the window is open.
 
+## The status line and the load bars {#load}
+
+The line at the foot of the SQL view says what is shown: whether it is a preview or a run, how many rows and columns it has and how long it took, or why a statement is not previewed.
+
+At its right end are three thin bars. They show how hard {{app}} itself is working, and nothing else on this computer: this window's program and the helper programs it started, such as the model and the DuckDB client of the terminal. While {{app}} is not working, the bars are three short ticks. The same bars are under the input in Ask. Every window shows its own load.
+
+- The first bar is the **processor**: the processor time {{app}} uses, against all cores of this computer. A full bar means every core is busy with {{app}}.
+- The second bar is **memory**: the memory {{app}} has taken for itself, against all the memory of this computer. It turns to a warm colour while {{app}} holds more than {{load.warning}} of it. That is the only colour the bars ever have.
+- The third bar is **transfer**, in two halves. The left half is the disk: the upper line grows to the right with what {{app}} reads, the lower line grows to the left with what it writes. Each is full at {{load.disk-rate}}. Windows counts here everything a program reads and writes, so the little that passes between {{app}} and its helpers is in it too; a model that its helper loads is read in a way that Windows does not count. The right half is the network in the same way, full at {{load.network-rate}}. Windows does not tell an app how much it moved over the network, so this half shows only what {{app}} counts itself, which is the download of a model. Remote files that a query reads are not counted.
+
+Click the bars, or press Enter or Space with the keyboard on them, for the numbers and the last {{load.minute}} of each. Rest the pointer on a bar to read its value. The bars move smoothly from one reading to the next, {{load.per-second}} times a second; with animation effects switched off in the settings of Windows they are set without moving. In a high-contrast theme they have the theme's colours. Nothing is measured while the window is minimized or shows no bars, and what is measured is not stored or sent anywhere. {{setting:General > Show the load of dux}} switches the bars off ([Settings](help:settings#general)).
+
 ## Column statistics {#columns}
 
 {{menu:View > Show Column Explorer}}, or {{ui:Columns}} above the editor, opens a panel beside the result with one card for each column: how many values are missing, how many are distinct, the range, the most common values and a small histogram. Click a card to select its column. The panel needs room: it is hidden while the window is narrow and comes back when you make the window wider.

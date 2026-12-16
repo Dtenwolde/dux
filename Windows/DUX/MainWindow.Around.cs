@@ -279,6 +279,8 @@ public sealed partial class MainWindow
     internal static async void Browse(string address)
     {
         if (!address.StartsWith("https://")) return;
+        // (A scene that works the window by its keys opens no browser on the desktop it shares: the address is written down.)
+        if (Environment.GetEnvironmentVariable("DUX_NO_BROWSER") is { Length: > 0 }) { App.Say("browse: " + address); return; }
         try { await Launcher.LaunchUriAsync(new Uri(address)); } catch (Exception) { }
     }
 

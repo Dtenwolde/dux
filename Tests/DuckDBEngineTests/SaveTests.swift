@@ -138,7 +138,7 @@ import DuckDBEngineMock
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let held = folder.appendingPathComponent("busy.duckdb")
         let process = Process()
-        process.executableURL = try #require(KeptResults.helper)
+        process.executableURL = KeptResults.helper
         // (It has the database open until this test ends it: with twenty seconds, it had gone by itself before a
         // busy machine got to the save, and the file was replaced, rightly.)
         process.arguments = ["--engine-check", "--exit-while-busy", folder.path, "3600000", "halt"]

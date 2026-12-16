@@ -46,6 +46,10 @@ focused Setting.ConfirmBeforeClosing
 is Setting.ConfirmBeforeClosing on
 key Space
 is Setting.ConfirmBeforeClosing off
+# The load bars of the status line are shown as it comes (scene 50 switches them off).
+key Tab
+focused Setting.ShowLoadIndicator
+is Setting.ShowLoadIndicator on
 # (This copy was not installed: it does not update itself, and its switch says so.)
 enabled Setting.SUEnableAutomaticChecks no
 # The Ask section: the list of models with nothing downloaded, the query log's switch, the unpacked files.

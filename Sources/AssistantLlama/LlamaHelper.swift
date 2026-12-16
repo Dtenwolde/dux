@@ -306,7 +306,8 @@ private final class ProcessBox: @unchecked Sendable {
             let before = url.deletingPathExtension().appendingPathExtension("previous.log")
             try? manager.removeItem(at: before)
             try? manager.moveItem(at: url, to: before)
-            manager.createFile(atPath: url.path, contents: nil)
+            // (Whether that made the file is not asked: the next line says whether there is one to write to.)
+            _ = manager.createFile(atPath: url.path, contents: nil)
             file = FileHandle(forWritingAtPath: url.path)
             room = 1_000_000
             write(header.map { "[app] \($0)\n" }.joined())
@@ -370,18 +371,18 @@ private final class ProcessBox: @unchecked Sendable {
 private enum LlamaHelpers {
     static let lock = NSLock()
     nonisolated(unsafe) static var boxes: [ProcessBox] = []
-    nonisolated(unsafe) static var registered = false
+    /// What hears that the app leaves, from the first helper on (kept: it listens for as long as the process is there).
+    nonisolated(unsafe) static var listening: NSObjectProtocol?
     /// The process is leaving: no helper is started any more.
     nonisolated(unsafe) static var leaving = false
 
     static func add(_ box: ProcessBox) {
         lock.withLock {
             boxes.append(box)
-            guard !registered else { return }
-            registered = true
+            guard listening == nil else { return }
             atexit { LlamaHelpers.killAll() }
             // The app says so before it leaves (the name is AppKit's; this target is Foundation only).
-            NotificationCenter.default.addObserver(forName: Notification.Name("NSApplicationWillTerminateNotification"), object: nil, queue: nil) { _ in LlamaHelpers.killAll() }
+            listening = NotificationCenter.default.addObserver(forName: Notification.Name("NSApplicationWillTerminateNotification"), object: nil, queue: nil) { _ in LlamaHelpers.killAll() }
         }
     }
     static func killAll() {

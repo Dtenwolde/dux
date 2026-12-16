@@ -10,6 +10,7 @@ import AssistantLlama
 import ClientIdentity
 import DuckDBEngine
 import Foundation
+import SystemLoad
 import Workbench
 
 extension Core {
@@ -29,7 +30,7 @@ extension Core {
 
     /// What every part of the window follows: the appearance that was chosen.
     func aroundState() -> [String: Any] {
-        ["appearance": Core.outline.app.appearance.rawValue, "confirmClose": Core.outline.app.confirmClose]
+        ["appearance": Core.outline.app.appearance.rawValue, "confirmClose": Core.outline.app.confirmClose, "showsLoad": Core.outline.app.showsLoad]
     }
 
     // MARK: the menu
@@ -246,6 +247,7 @@ enum WindowsHelp {
         let model = ModelChoice.recommended(among: entries, on: hardware)
         let archive = AskArchive.Limits()
         let support = LlamaRuntime.supportDirectory(home: home, environment: environment)
+        let load = LoadTuning()
         var values: [String: String] = [
             "app": Core.appName,
             "version": UserAgent.version.map { "version " + $0 } ?? "this build",
@@ -269,6 +271,12 @@ enum WindowsHelp {
             "text.default": String(Int(AppSettings.defaultFontSize)),
             "text.smallest": String(Int(AppSettings.fontSizes.lowerBound)),
             "text.largest": String(Int(AppSettings.fontSizes.upperBound)),
+            // The load bars.
+            "load.disk-rate": LoadWords.rate(load.diskReferenceRate),
+            "load.network-rate": LoadWords.rate(load.networkReferenceRate),
+            "load.minute": "\(Int((Double(load.historyCapacity) * load.sampleInterval).rounded())) seconds",
+            "load.per-second": Words.count(Int((1 / load.sampleInterval).rounded())),
+            "load.warning": "\(Int((load.warningShare * 100).rounded()))%",
             "folder.support": shown(support, environment: environment),
             "folder.caches": shown(support.appendingPathComponent("Cache", isDirectory: true), environment: environment),
             "duckdb.version": duckdb.hasPrefix("v") ? String(duckdb.dropFirst()) : duckdb,

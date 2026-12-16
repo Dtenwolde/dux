@@ -82,6 +82,8 @@
 #                                    after a pause, or a download that broke off, it goes on from where it was.
 #                                    Prints what it saw. The bar is read off the screen: the window is moved until
 #                                    the bar is on it whole
+#   status <id> <seconds> <regex>    until what the element says of its state beside its name matches (UI Automation's item
+#                                    status: the load bars say `bars` or `ticks`, and ` warning`); fails after the seconds
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
 #                                    into it with real key strokes and Enter chooses it
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
@@ -110,7 +112,9 @@
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
 # Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
-# Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon. (`ids <prefix>` prints the ones on screen.)
+# Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon; Sql.Load and Ask.Load (the load bars) with .cpu, .memory
+# and .transfer, and in their flyout Load.Title and Load.Row.<cpu|memory|disk|network>, Load.Value., Load.Warned.,
+# Load.Note. and Load.History. of the same four. (`ids <prefix>` prints the ones on screen.)
 # App.More (the menu; in it Menu.<a menu's name> and Menu.<a command's id>), and in its dux menu Update.Check, Update.Automatic, Update.Off, Update.Version; in the dialog of an update
 # Update.Text, Update.Notes, Update.Status, Update.Problem, and its buttons PrimaryButton, SecondaryButton, CloseButton.
 # Exits 0 when every step did what it says, 1 otherwise (the step is named).
@@ -683,6 +687,8 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'inside' {
         $box = (Element $rest).Current.BoundingRectangle
+        # (An element that is scrolled away has no place at all: said so, not as a number that is none.)
+        if ($box.IsEmpty) { throw "$rest is not inside the window: it is not in sight (scrolled away, or hidden)" }
         $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
         if ($box.Width -le 0 -or $box.Height -le 0 -or $box.X -lt $r.L -or $box.Y -lt $r.T -or ($box.X + $box.Width) -gt $r.R -or ($box.Y + $box.Height) -gt $r.B) {
           throw "$rest is not inside the window: it is at $([int]$box.X),$([int]$box.Y) $([int]$box.Width)x$([int]$box.Height), the window at $($r.L),$($r.T) $($r.R - $r.L)x$($r.B - $r.T)"
@@ -773,6 +779,10 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       'wheel' {
         $id, $notches, $with = $rest -split ' '
         $x, $y = Reach $id
+        # (The wheel turns in the window under the pointer: another program's window that lies there is put behind,
+        # as for a click, and one that stays is said.)
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { [Drive]::Raise($main); Start-Sleep -Milliseconds 200 }
+        if ([Drive]::OwnerAt($x, $y) -ne [uint32]$process.Id) { throw "$id is covered by another program's window, or not on the screen: the wheel would turn there" }
         if ($with -eq 'Ctrl') { [Drive]::Hold(0x11, $true); Start-Sleep -Milliseconds 60 }
         try { [Drive]::Wheel($x, $y, [int]$notches) } finally { if ($with -eq 'Ctrl') { Start-Sleep -Milliseconds 120; [Drive]::Hold(0x11, $false) } }
         Start-Sleep -Milliseconds 700
@@ -940,6 +950,17 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         $h = [int](Element $id).Current.BoundingRectangle.Height
         if ($h -lt [int]$least -or $h -gt [int]$most) { throw "$id is $h pixels high, not $least to $most" }
         Write-Output "ok: $id is $h pixels high"
+      }
+      'status' {
+        $id, $seconds, $pattern = $rest -split ' ', 3
+        $until = (Get-Date).AddSeconds([double]$seconds); $seen = ''
+        while ($true) {
+          try { $seen = (Element $id).Current.ItemStatus } catch { $seen = '' }
+          if ($seen -match $pattern) { break }
+          if ((Get-Date) -gt $until) { throw "after $seconds s the status of $id does not match '$pattern'; it is: $seen" }
+          Start-Sleep -Milliseconds 300
+        }
+        Write-Output "ok: the status of $id matches '$pattern'"
       }
       'is' {
         # A switch, a ticked command of a menu, or one choice of several: whether it is on.

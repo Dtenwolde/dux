@@ -68,7 +68,14 @@ public enum LoadWords {
         guard let read = reading.diskRead.bytesPerSecond, let write = reading.diskWrite.bytesPerSecond else { return notMeasured }
         return "R \(rate(read)) · W \(rate(write))"
     }
+    /// On Windows the system counts what a process reads and writes whatever it is on: files above all, and pipes.
+    #if os(Windows)
+    public static let diskNote = "\(subject) · files and pipes"
+    static let diskTip = "what \(subject) read (top) and wrote (bottom) through files and pipes"
+    #else
     public static let diskNote = subject
+    static let diskTip = "what \(subject) read from (top) and wrote to (bottom) storage"
+    #endif
 
     /// "↓ 12 MB/s · ↑ 0 KB/s"
     public static func networkValue(_ reading: LoadReading) -> String {
@@ -121,7 +128,7 @@ public enum LoadWords {
                 + (reading.memoryWarning ? "\n\(memoryNote(reading))." : "") + " Click for details."
         case .transfer:
             return "Disk: \(diskValue(reading)). Network: \(networkValue(reading)).\n"
-                + "Left: what \(subject) read from (top) and wrote to (bottom) storage; full at 100 MB/s. "
+                + "Left: \(diskTip); full at 100 MB/s. "
                 + "Right: model downloads by dux; full at 25 MB/s. Other network use is not counted. Click for details."
         }
     }
