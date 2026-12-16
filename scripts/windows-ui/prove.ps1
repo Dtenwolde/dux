@@ -190,6 +190,8 @@ $scenes += @(
 $scenes += @{ steps = '50-load-bars.txt'; arguments = @(); environment = $played + @{ DUX_LOAD_SCENE = (Join-Path $data 'load-scene.txt') } }
 # (A map in an answer: points with a name and a size, a GEOMETRY column, and rows with nothing to place.)
 $scenes += @{ steps = '51-ask-map.txt'; arguments = @(); environment = $played }
+# (The list of the window's conversations: the one in front is given a name and moved up and down.)
+$scenes += @{ steps = '60-ask-conversations.txt'; arguments = @(); environment = $played }
 # (The question before the last window closes with tables in memory: each of its answers, and it is asked once.)
 $scenes += @{ steps = '52-close-asks-once.txt'; arguments = @(); environment = $files }
 # (The advice in the list of models, by what the model's helper found: nothing yet, no graphics card, a card that

@@ -576,6 +576,47 @@ struct CoreTests {
         #expect(blocks().last?["map"] as? Bool == false)
     }
 
+    /// The window's list of conversations: the one in front is named and moved by commands, the menu says what
+    /// is possible, and with Ask in front "Rename Query Tab…" is "Rename Conversation…" and names the conversation.
+    @Test func aConversationIsRenamedAndMovedInTheList() async throws {
+        let core = try Fixture.started()
+        func ask() -> [String: Any] { core.state()["ask"] as? [String: Any] ?? [:] }
+        func titles() -> [String] { (ask()["conversations"] as? [[String: Any]] ?? []).compactMap { $0["title"] as? String } }
+        func front() -> Int { (ask()["conversations"] as? [[String: Any]] ?? []).firstIndex { $0["current"] as? Bool == true } ?? -1 }
+        func offered() -> [String] { (ask()["conversationMenu"] as? [[String: Any]] ?? []).filter { $0["enabled"] as? Bool == true }.compactMap { $0["id"] as? String } }
+        let before = core.model.conversations.count, was = core.model.selectedConversation, mode = core.mode
+        defer {
+            // (The one core is every test's: the conversations made here go again.)
+            while core.model.conversations.count > before { _ = core.model.closeConversation(at: core.model.conversations.count - 1) }
+            core.model.selectConversation(was)
+            _ = core.call(["cmd": "switchMode", "to": mode])
+        }
+        core.model.selectConversation(before - 1)
+        _ = core.model.newConversation()
+        let last = core.model.newConversation()
+        #expect(titles().count == before + 2 && front() == before + 1 && ask()["renameTitle"] as? String == "Rename Conversation")
+        #expect(offered() == ["rename", "moveUp", "close"])
+        // A name; a place up, and it is still the one in front; down again, and no further.
+        _ = core.call(["cmd": "askRename", "title": "  Towns "])
+        #expect(titles().last == "Towns" && last.customTitle == "Towns")
+        #expect(core.call(["cmd": "askMove", "by": -1])["moved"] == nil)
+        #expect(front() == before && titles()[before] == "Towns" && core.model.ask === last && offered() == ["rename", "moveUp", "moveDown", "close"])
+        #expect(core.call(["cmd": "askMove", "by": 1])["moved"] == nil && front() == before + 1)
+        #expect(core.call(["cmd": "askMove", "by": 1])["moved"] as? Bool == false && front() == before + 1 && titles().last == "Towns")
+        // An empty name is the conversation's own again.
+        _ = core.call(["cmd": "askRename", "title": ""])
+        #expect(titles().last == "New Conversation" && last.customTitle == nil)
+        // The menu's command, by what is in front.
+        _ = core.call(["cmd": "switchMode", "to": "ask"])
+        var menu = core.call(["cmd": "menu"])
+        #expect((menu["titles"] as? [String: String])?["query.renameTab"] == "Rename Conversation…" && (menu["disabled"] as? [String])?.contains("query.renameTab") == false)
+        #expect(core.call(["cmd": "command", "id": "query.renameTab", "title": "Rivers"])["done"] as? Bool == true)
+        #expect(titles().last == "Rivers")
+        _ = core.call(["cmd": "switchMode", "to": "sql"])
+        menu = core.call(["cmd": "menu"])
+        #expect((menu["titles"] as? [String: String])?["query.renameTab"] == nil && (menu["disabled"] as? [String])?.contains("query.renameTab") == false)
+    }
+
     /// What is typed is written to the window's folder of the session soon after, so that a process that is ended
     /// from outside loses nothing; and a window without a file says that it is one.
     @Test func whatIsTypedIsKeptForTheNextLaunch() async throws {

@@ -38,7 +38,8 @@ internal sealed class AskPane : UserControl
     /// <summary>Whether the load bars are shown (the setting): the line under the field is then there for them alone, too.</summary>
     public bool ShowsLoad { get; set; }
     private Button newButton = null!;
-    private JsonElement? conversations;
+    private JsonElement? conversations, conversationMenu;
+    private string renameTitle = "", renameWords = "";
     private readonly Dictionary<string, TurnView> turnViews = new();
     /// <summary>The cards of the models that can be downloaded, while Ask has none: by the model's id.</summary>
     private readonly Dictionary<string, CardParts> modelCards = new();
@@ -193,7 +194,8 @@ internal sealed class AskPane : UserControl
         }
     }
 
-    /// <summary>The window's conversations, the one in front ticked; choosing one brings it in front, and each can be closed.</summary>
+    /// <summary>The window's conversations, the one in front ticked; choosing one brings it in front. Under them what
+    /// the core offers for the one in front: a name, a place up or down in the list, closing it.</summary>
     private void ShowConversations()
     {
         if (conversations is not { ValueKind: JsonValueKind.Array } list) return;
@@ -202,17 +204,54 @@ internal sealed class AskPane : UserControl
         foreach (var one in list.EnumerateArray())
         {
             var at = index++;
-            var item = new ToggleMenuFlyoutItem { Text = one.Text("title") + (one.Flag("running") ? "  ·  working" : ""), IsChecked = one.Flag("current") };
+            var item = new ToggleMenuFlyoutItem { Text = one.Text("title") + (one.Flag("running") ? "  \u00B7  working" : ""), IsChecked = one.Flag("current") };
             AutomationProperties.SetAutomationId(item, "Ask.Conversation." + (at + 1));
             item.Click += (_, _) => Core.Call("askSelect", ("index", at));
             menu.Items.Add(item);
         }
         menu.Items.Add(new MenuFlyoutSeparator());
-        var close = new MenuFlyoutItem { Text = "Close This Conversation" };
-        AutomationProperties.SetAutomationId(close, "Ask.Conversation.Close");
-        close.Click += (_, _) => Core.Call("askClose");
-        menu.Items.Add(close);
+        if (conversationMenu is { ValueKind: JsonValueKind.Array } offered)
+        {
+            foreach (var one in offered.EnumerateArray())
+            {
+                var id = one.Text("id");
+                var item = new MenuFlyoutItem { Text = one.Text("title"), IsEnabled = one.Flag("enabled") };
+                AutomationProperties.SetAutomationId(item, "Ask.Conversation." + char.ToUpperInvariant(id[0]) + id.Substring(1));
+                item.Click += (_, _) =>
+                {
+                    switch (id)
+                    {
+                        // (A dialog opens when the menu has closed.)
+                        case "rename": DispatcherQueue.TryEnqueue(RenameConversation); break;
+                        case "moveUp": Core.Call("askMove", ("by", -1)); break;
+                        case "moveDown": Core.Call("askMove", ("by", 1)); break;
+                        case "close": Core.Call("askClose"); break;
+                    }
+                };
+                if (id == "close") menu.Items.Add(new MenuFlyoutSeparator());
+                menu.Items.Add(item);
+            }
+        }
         menu.ShowAt(conversationsButton);
+    }
+
+    /// <summary>Asks for the name of the conversation in front. An empty name gives it its first question back.</summary>
+    public async void RenameConversation()
+    {
+        if (conversations is not { ValueKind: JsonValueKind.Array } list || XamlRoot == null) return;
+        var current = list.EnumerateArray().FirstOrDefault(one => one.Flag("current"));
+        if (current.ValueKind != JsonValueKind.Object) return;
+        var name = new TextBox { Text = current.Text("title"), SelectionStart = 0 };
+        Ui.Name(name, "Ask.Rename.Name", "Name of the conversation");
+        name.Loaded += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); };
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(name);
+        if (renameWords.Length > 0) content.Children.Add(Ui.Caption(renameWords));
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, RequestedTheme = Ui.Theme, Title = renameTitle, Content = content, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        ContentDialogResult answer;
+        try { answer = await dialog.ShowAsync(); } catch (Exception) { return; }
+        if (answer == ContentDialogResult.Primary) Core.Call("askRename", ("title", name.Text));
+        FocusInput();
     }
 
     public void Show(JsonElement ask)
@@ -229,6 +268,9 @@ internal sealed class AskPane : UserControl
         editingRow.Visibility = editing != null && !running ? Visibility.Visible : Visibility.Collapsed;
         modelLine.Text = ask.Text("model");
         conversations = ask.Part("conversations");
+        conversationMenu = ask.Part("conversationMenu");
+        renameTitle = ask.Text("renameTitle");
+        renameWords = ask.Text("renameWords");
         var several = conversations is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() > 1;
         var asked = ask.Part("turns") is { ValueKind: JsonValueKind.Array } all && all.GetArrayLength() > 0;
         conversationsButton.Visibility = several ? Visibility.Visible : Visibility.Collapsed;

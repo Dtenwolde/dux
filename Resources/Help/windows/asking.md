@@ -36,7 +36,11 @@ Click the pencil beside a question to edit it and ask again. The new answer repl
 
 ## Conversations {#conversations}
 
-While Ask is in front, {{menu:File > New Tab}} starts a new conversation. Earlier conversations are in the list at the top right. Conversations are kept with the window and are there again the next time you open it ([Your files](help:files#kept)).
+While Ask is in front, {{menu:File > New Tab}} starts a new conversation. With more than one, {{ui:Conversations}} under the question box lists them; click one to bring it in front. A conversation is named after its first question.
+
+Under the list are the commands for the conversation in front. {{ui:Rename…}} gives it a name of your own; {{menu:Query > Rename Query Tab…}} does the same while Ask is in front, where it reads {{ui:Rename Conversation…}}. Leave the name empty to call the conversation after its first question again. {{ui:Move Up}} and {{ui:Move Down}} change its place in the list. {{ui:Close This Conversation}} closes it.
+
+Conversations are kept with the window, with their names and their order, and are there again the next time you open it ([Your files](help:files#kept)).
 
 ## The start page {#start}
 

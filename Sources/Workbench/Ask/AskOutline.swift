@@ -219,4 +219,27 @@ public enum AskOutline {
         if let queue = queue(of: conversation, appName: appName) { out["queue"] = queue }
         return out
     }
+
+    // MARK: the window's conversations
+
+    public static let renameTitle = "Rename Conversation"
+    /// Under the name's field: what the Mac's tab does with an empty name.
+    public static let renameWords = "Leave the name empty to call it after its first question again."
+
+    /// The window's conversations as a list, for a window that has no strip of tabs: each with its name, which one is
+    /// in front, which one works; and what can be done with the one in front, in the order of the list's menu.
+    /// (The Mac's strip renames by a double click and reorders by dragging; a list moves a place at a time.)
+    public static func conversations(of window: DatabaseWindowModel) -> [String: Any] {
+        let count = window.conversations.count, front = window.selectedConversation
+        let list = window.conversations.enumerated().map { index, one in
+            ["title": one.title, "current": index == front, "running": one.isRunning, "named": one.customTitle != nil] as [String: Any]
+        }
+        let menu: [[String: Any]] = [
+            ["id": "rename", "title": "Rename…", "enabled": true],
+            ["id": "moveUp", "title": "Move Up", "enabled": front > 0],
+            ["id": "moveDown", "title": "Move Down", "enabled": front < count - 1],
+            ["id": "close", "title": "Close This Conversation", "enabled": count > 1],
+        ]
+        return ["list": list, "menu": menu]
+    }
 }

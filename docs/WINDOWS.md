@@ -89,6 +89,16 @@ waits), `AskStart` (the start page), `SidebarOutline` (the tree of databases, it
 and `SidebarCore.swift` put them into the state and take the commands; the views are `AskPane.cs`,
 `TurnView.cs`, `SidebarPane.cs` and `SummaryPane.cs`.
 
+A window's conversations are a list here, not a strip of tabs: "Conversations" under the question's field, shown
+when there is more than one. Under the list's names stand the commands for the one in front, which
+`AskOutline.conversations` makes with the list: "Rename…" (a dialog; an empty name gives the conversation its first
+question back, the Mac's rule), "Move Up" and "Move Down" (a place at a time, where the Mac's tab is dragged;
+`moveConversationInFront` in `Sources/Workbench/Ask/AskWindow.swift`, and the conversation stays in front), and
+"Close This Conversation". The commands are `askRename` and `askMove`. With Ask in front the Query menu's "Rename
+Query Tab…" reads "Rename Conversation…" and names the conversation, as on the Mac. Names and order are kept with
+the window. The ids are `Ask.Conversation.<n>` (a line of the list), `Ask.Conversation.Rename`, `.MoveUp`,
+`.MoveDown`, `.Close`, and `Ask.Rename.Name` (the dialog's field).
+
 The editor's result has two sides, as on the Mac: a switch at its head ("Results | Execution", kept with the tab)
 shows its rows, or how the statement that is shown was run. The Execution side (`Windows/DUX/ExecutionView.cs`)
 draws what `Sources/DuxCore/TraceCore.swift` describes (the command `execution`) from `Workbench`'s
@@ -823,7 +833,7 @@ name's definition inside the statement, not to a table in the sidebar; and with 
 typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
 and can allow it for the window. In Ask: the
 Column Explorer of a result ("Columns"), sources that open the
-documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
+documentation, colours in the statements; conversations are moved a place at a time in their list, not dragged. In the sidebar: the summary's
 distribution of a column's values.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
 Use Selection for Find, Clear (the terminal's screen), and
@@ -874,7 +884,8 @@ answer, which grow with what is folded out under them; 47 the window's icons und
 light and dark; 50 the load bars in the status line and under Ask's input, their flyout, and the setting that
 switches them off; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing
 to place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
-in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 54 to 57 the
+in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 60 the list of
+conversations (a name, a place up and down, the first question back); 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
 part of the smallest model, a card that takes the next larger one whole); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
