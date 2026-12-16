@@ -243,6 +243,28 @@
      "say": "Most customers are in Germany:\n\n{{result:$last}}"
     }
    ]
+  },
+  {
+   "words": [
+    "semicolons"
+   ],
+   "steps": [
+    {
+     "call": "read_documentation",
+     "arguments": {
+      "id": "data/csv/overview#1"
+     }
+    },
+    {
+     "call": "read_documentation",
+     "arguments": {
+      "id": "data/csv/overview#2"
+     }
+    },
+    {
+     "say": "Name the delimiter when you read the file {{doc:data/csv/overview#1}}:\n\n```sql\nSELECT * FROM read_csv('cities.csv', delim = ';');\n```\n\nMost of the time you do not have to: DuckDB works the delimiter out from a sample of the file {{doc:data/csv/overview#2}}."
+    }
+   ]
   }
  ],
  "fallback": [

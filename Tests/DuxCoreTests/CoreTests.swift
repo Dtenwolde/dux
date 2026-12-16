@@ -576,6 +576,31 @@ struct CoreTests {
         #expect(blocks().last?["map"] as? Bool == false)
     }
 
+    /// A source of an answer is opened by its passage's id: the passage comes as an event, in the words of the
+    /// shared outline, with "this computer" where the Mac says "this Mac"; an id the documentation does not
+    /// have says so, and nothing opens.
+    @Test func aSourceOfAnAnswerOpensItsPassage() async throws {
+        let core = try Fixture.started()
+        let conversation = core.model.ask
+        let before = conversation.knowledge
+        defer { conversation.knowledge = before }
+        conversation.knowledge = InMemoryKnowledgeSource()
+        events.removeAll()
+        #expect(core.call(["cmd": "askSource", "id": "csv/options", "turn": "t1"]).isEmpty)
+        try await Fixture.wait("the passage") { events.contains { $0["event"] as? String == "askSource" } }
+        let passage = try #require(events.first { $0["event"] as? String == "askSource" })
+        #expect(passage["id"] as? String == "csv/options" && passage["turn"] as? String == "t1" && passage["missing"] == nil)
+        #expect(passage["heading"] as? String == "Reading CSV Files › Options")
+        #expect(passage["source"] as? String == "DuckDB 2.0.1 documentation, on this computer · Sample texts, part of the app's sources.")
+        let runs = ((passage["blocks"] as? [[String: Any]])?.first?["runs"] as? [[String: Any]] ?? []).compactMap { $0["s"] as? String }.joined()
+        #expect(runs.hasPrefix("Options of read_csv are given by name"))
+        events.removeAll()
+        _ = core.call(["cmd": "askSource", "id": "no/such", "turn": "t1"])
+        try await Fixture.wait("the answer about a passage that is not there") { events.contains { $0["event"] as? String == "askSource" } }
+        let none = try #require(events.first { $0["event"] as? String == "askSource" })
+        #expect(none["missing"] as? Bool == true && none["heading"] == nil)
+    }
+
     /// The window's list of conversations: the one in front is named and moved by commands, the menu says what
     /// is possible, and with Ask in front "Rename Query Tab…" is "Rename Conversation…" and names the conversation.
     @Test func aConversationIsRenamedAndMovedInTheList() async throws {

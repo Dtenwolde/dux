@@ -3,6 +3,7 @@
 // are the ones of the Mac's views (Sources/DuckDB/Ask): what the start page offers, when the query log is open,
 // which statement stands unfolded over its result, when "Chart", "Columns" and "Run Again" are offered, what a
 // proposal says in each of its states, how the queue is headed.
+import Assistant
 import DuckDBEngine
 import Foundation
 
@@ -218,6 +219,26 @@ public enum AskOutline {
         }
         if let queue = queue(of: conversation, appName: appName) { out["queue"] = queue }
         return out
+    }
+
+    // MARK: a source of an answer
+
+    /// Where a passage is from, under its text: which documentation, that it is read on this computer, its licence.
+    public static func passageSource(_ info: KnowledgePackInfo?) -> String {
+        "DuckDB \(info?.duckdbVersion ?? "") documentation, on this Mac" + ((info?.licence).map { " · \($0)" } ?? "")
+    }
+
+    /// A passage of the documentation as a source of an answer opens it: its heading, its text as prose, where it
+    /// is from (the Mac's popover of a source: the same three things in the same order).
+    public static func passage(_ passage: DocPassage, info: KnowledgePackInfo?) -> [String: Any] {
+        ["heading": passage.heading, "blocks": prose(passage.text), "source": passageSource(info)]
+    }
+
+    /// The passage a source names, read from the documentation on this computer; `nil` when it has none of that id
+    /// (or there is no documentation): the source then opens nothing.
+    public static func passage(_ id: String, in knowledge: KnowledgeSource?) async -> [String: Any]? {
+        guard let knowledge, let found = await knowledge.read(id) else { return nil }
+        return passage(found, info: await knowledge.info())
     }
 
     // MARK: the window's conversations

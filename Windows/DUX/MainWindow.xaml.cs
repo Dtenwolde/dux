@@ -122,6 +122,7 @@ public sealed partial class MainWindow : Window
             case "explorer": ExplorerHeard(e); break;
             case "chart": if (e.Text("target").StartsWith("ask:")) askPane.Chart(e); else ShowChart(e); break;
             case "askMapPanel": case "askMap": askPane.Map(e); break;
+            case "askSource": askPane.Passage(e); break;
             case "alert": Alert(e.Text("title"), e.Text("text")); break;
             // (Saved from the question before closing: the closing goes on. The database is a file now.)
             case "saved": Render(); if (e.Flag("close")) CloseAsThePersonDoes(); break;

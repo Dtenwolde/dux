@@ -16,6 +16,10 @@ An answer is given up to {{ask.seconds}} seconds in all, and each statement in i
 
 The numbers in a table come from DuckDB and are exact. The sentences are written by the model and can be wrong: check them against the table.
 
+## Sources {#sources}
+
+When the model looked something up in the DuckDB documentation, the answer lists its {{ui:Sources}} below the text. Click a source to read the passage it refers to. The documentation is part of {{app}} and is read on this computer: nothing is fetched from the internet.
+
 ## Places on a map {#maps}
 
 Ask where things are, for example "where are our stations?" or "show the delivery areas on a map", and the answer shows the rows on a map of the world. {{app}} draws the map itself from map data that is part of the app: nothing is downloaded while you look at it.

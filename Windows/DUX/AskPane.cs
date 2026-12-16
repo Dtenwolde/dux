@@ -183,6 +183,12 @@ internal sealed class AskPane : UserControl
         foreach (var data in turnViews.Values.SelectMany(t => t.Data)) if (data.Target == id) data.ShowChart(e);
     }
 
+    /// <summary>The passage a source of an answer names has been read (or the documentation has none): its turn shows it.</summary>
+    public void Passage(JsonElement e)
+    {
+        if (turnViews.TryGetValue(e.Text("turn"), out var view)) view.ShowPassage(e);
+    }
+
     /// <summary>The map of a result: its panel is there (or the sentence that says why it is not), or its switch brought none.</summary>
     public void Map(JsonElement e)
     {

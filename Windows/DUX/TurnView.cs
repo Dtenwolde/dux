@@ -23,8 +23,52 @@ internal sealed class TurnView : StackPanel
     private readonly string id;
     private readonly Dictionary<string, DataView> data = new();
     private string shown = "";
+    /// <summary>The buttons of the sources, by the passage each names: a passage that was read opens at its button.</summary>
+    private readonly Dictionary<string, Button> sourceButtons = new();
+    private Flyout? passageFlyout;
 
     public IEnumerable<DataView> Data => data.Values;
+
+    /// <summary>A passage of the documentation that a source of this turn asked for has been read: it opens beside the
+    /// source, as a flyout with its heading, its text and where it is from. Any click beside it, or Escape, closes it.</summary>
+    public void ShowPassage(JsonElement e)
+    {
+        if (e.Flag("missing") || !sourceButtons.TryGetValue(e.Text("id"), out var button) || !button.IsLoaded) return;
+        passageFlyout?.Hide();
+        var column = new StackPanel { Spacing = 8, Width = 420 };
+        var heading = new TextBlock { Text = e.Text("heading"), FontSize = 14, FontWeight = Ui.SemiBold, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        Ui.Name(heading, "Ask.Passage.Heading", e.Text("heading"));
+        column.Children.Add(heading);
+        var paragraphs = 0;
+        if (e.Part("blocks") is { ValueKind: JsonValueKind.Array } blocks)
+        {
+            foreach (var piece in blocks.EnumerateArray())
+            {
+                var said = Prose(piece);
+                AutomationProperties.SetAutomationId(said, "Ask.Passage.Text." + ++paragraphs);
+                // (A table of the documentation can be wider than the passage: it scrolls sideways in its place.)
+                if (piece.Text("kind") == "table") said = new ScrollViewer { Content = said, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled };
+                column.Children.Add(said);
+            }
+        }
+        var from = Ui.Caption(e.Text("source"), Ui.Tertiary);
+        AutomationProperties.SetAutomationId(from, "Ask.Passage.Source");
+        column.Children.Add(from);
+        var flyout = new Flyout
+        {
+            Placement = FlyoutPlacementMode.Top, ShouldConstrainToRootBounds = true,
+            Content = new ScrollViewer { Content = column, Padding = new Thickness(0, 0, 14, 0), MaxHeight = 520, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
+        };
+        var style = new Style(typeof(FlyoutPresenter));
+        style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 480.0));
+        style.Setters.Add(new Setter(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+        flyout.FlyoutPresenterStyle = style;
+        flyout.Closed += (_, _) => { if (ReferenceEquals(passageFlyout, flyout)) passageFlyout = null; };
+        // (The flyout's colours are the theme's of the moment it was made.)
+        button.ActualThemeChanged += (_, _) => flyout.Hide();
+        passageFlyout = flyout;
+        flyout.ShowAt(button);
+    }
 
     /// <summary>Which turn of the conversation this is, from 1: it ends the names its parts have for screen readers and checks.</summary>
     public int Ordinal { get; set; } = 1;
@@ -41,6 +85,7 @@ internal sealed class TurnView : StackPanel
     public void Forget()
     {
         shown = "";
+        passageFlyout?.Hide();
         foreach (var view in data.Values) view.Forget();
     }
 
@@ -135,16 +180,24 @@ internal sealed class TurnView : StackPanel
 
         // The sources an answer cites.
         var sources = turn.Part("sources")!.Value;
+        // (An open passage stands at a source's button, which is made anew here.)
+        passageFlyout?.Hide();
+        sourceButtons.Clear();
         if (sources.GetArrayLength() > 0)
         {
-            Children.Add(Ui.Caption("Sources"));
+            // Each source opens its passage of the documentation on this computer, beside itself (ShowPassage).
+            var line = new StackPanel { Spacing = 4 };
+            line.Children.Add(Ui.Caption("Sources"));
+            var number = 0;
             foreach (var source in sources.EnumerateArray())
             {
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                line.Children.Add(Ui.Icon("\uE82D", 12, Ui.Secondary));
-                line.Children.Add(Ui.Caption(source.Text("title")));
-                Children.Add(line);
+                var passage = source.Text("id");
+                var button = Ui.Small(source.Text("title"), "\uE82D", "Ask.Source." + Ordinal + "." + ++number, () => Core.Call("askSource", ("id", passage), ("turn", id)), "Show this passage of the documentation");
+                button.HorizontalAlignment = HorizontalAlignment.Left;
+                sourceButtons[passage] = button;
+                line.Children.Add(button);
             }
+            Children.Add(line);
         }
 
         // Questions to go on with: a click asks one.

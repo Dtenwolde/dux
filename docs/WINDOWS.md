@@ -89,6 +89,15 @@ waits), `AskStart` (the start page), `SidebarOutline` (the tree of databases, it
 and `SidebarCore.swift` put them into the state and take the commands; the views are `AskPane.cs`,
 `TurnView.cs`, `SidebarPane.cs` and `SummaryPane.cs`.
 
+The sources of an answer (the passages of the documentation it cites) are buttons under its text. A click asks
+the core for the passage (`askSource`), which reads it from the documentation pack beside the program
+(`Assistant\docs.duckdb`, the one the model looks things up in) and tells it as the event `askSource`: the heading,
+the text as prose and where it is from, made by `AskOutline.passage`, whose line about the documentation the Mac's
+popover shows too. The window shows it in a flyout at the source (`TurnView.ShowPassage`); nothing leaves the
+computer, and no browser is opened. Answers played from a file (`DUX_ASK_SCRIPT`) read the same pack. The ids are
+`Ask.Source.<turn>.<n>` and, of the open passage, `Ask.Passage.Heading`, `Ask.Passage.Text.<n>` and
+`Ask.Passage.Source`.
+
 A window's conversations are a list here, not a strip of tabs: "Conversations" under the question's field, shown
 when there is more than one. Under the list's names stand the commands for the one in front, which
 `AskOutline.conversations` makes with the list: "Rename…" (a dialog; an empty name gives the conversation its first
@@ -832,8 +841,7 @@ statement is previewed (a CTE, a subquery) and the bar that says which part it i
 name's definition inside the statement, not to a table in the sidebar; and with "Preview remote files while
 typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
 and can allow it for the window. In Ask: the
-Column Explorer of a result ("Columns"), sources that open the
-documentation, colours in the statements; conversations are moved a place at a time in their list, not dragged. In the sidebar: the summary's
+Column Explorer of a result ("Columns"), colours in the statements; conversations are moved a place at a time in their list, not dragged. In the sidebar: the summary's
 distribution of a column's values.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
 Use Selection for Find, Clear (the terminal's screen), and
@@ -885,7 +893,8 @@ light and dark; 50 the load bars in the status line and under Ask's input, their
 switches them off; 51 a map in an answer (points with a name and a size, a GEOMETRY column, and rows with nothing
 to place, which stay rows with a sentence that says why); 52 the question before the last window closes with tables
 in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 60 the list of
-conversations (a name, a place up and down, the first question back); 54 to 57 the
+conversations (a name, a place up and down, the first question back); 61 the sources of an answer, each of which
+opens its passage of the documentation; 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
 part of the smallest model, a card that takes the next larger one whole); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
