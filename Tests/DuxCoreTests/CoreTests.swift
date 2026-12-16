@@ -152,6 +152,11 @@ struct CoreTests {
         #expect(summary()["title"] as? String == "main.sidebar_birds" && summary()["selected"] as? Bool == true)
         #expect((summary()["columns"] as? [[String: Any]])?.compactMap { $0["name"] as? String } == ["id", "name", "weight"])
         #expect((summary()["facts"] as? String ?? "").hasPrefix("Table") && (summary()["facts"] as? String ?? "").contains("3 columns"), "\(summary()["facts"] ?? "")")
+        // At the end of a number's line, how its values are spread, once the profile has it.
+        func id() -> [String: Any] { (summary()["columns"] as? [[String: Any]])?.first ?? [:] }
+        try await Fixture.wait("the histogram of a number") { (id()["bars"] as? [Double])?.contains(1) == true }
+        #expect((id()["spread"] as? String ?? "").hasPrefix("Histogram from "), "\(id()["spread"] ?? "")")
+        #expect((summary()["captions"] as? [String])?.last == "Distribution")
         _ = core.call(["cmd": "summaryClose"])
         #expect(core.state()["summary"] is NSNull)
 

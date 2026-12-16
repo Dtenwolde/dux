@@ -82,4 +82,4 @@ Click the bars, or press Enter or Space with the keyboard on them, for the numbe
 
 ## The sidebar {#sidebar}
 
-The sidebar lists databases, schemas, tables, views and columns. Click a table to see its summary in a tab; double-click it, or press Enter, to query it. The right-click menu has more: query in a new tab, copy the name, copy a SELECT statement. Drag a name from the sidebar into the editor to insert it where you drop it.
+The sidebar lists databases, schemas, tables, views and columns. Click a table to see its summary in a tab: its columns, each with the share of missing values, the number of different values, the range, and a small drawing of how the values are distributed (a histogram for numbers and dates, the most frequent values for text), and its first rows. Double-click it, or press Enter, to query it. The right-click menu has more: query in a new tab, copy the name, copy a SELECT statement. Drag a name from the sidebar into the editor to insert it where you drop it.

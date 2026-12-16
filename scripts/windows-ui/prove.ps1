@@ -230,6 +230,10 @@ $scenes += @{ steps = '66-preview-part.txt'; arguments = @() }
 # of this scene says when it was first asked for.)
 Copy-Item -LiteralPath (Join-Path $data 'cities.csv') -Destination (Join-Path $served 'towns.csv')
 $scenes += @{ steps = '67-remote-consent.txt'; arguments = @(); server = $true; log = (Join-Path $data 'remote-server.log') }
+# (The distribution of a column's values in a table's summary.)
+# (A copy of the shop as it was made: scenes before this one change its tables.)
+Copy-Item -Force -LiteralPath (Join-Path $data 'shop.duckdb') -Destination (Join-Path $data 'spread.duckdb')
+$scenes += @{ steps = '68-summary-distribution.txt'; arguments = @((Join-Path $data 'spread.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-distribution') } }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) {
   $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true }

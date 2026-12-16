@@ -255,6 +255,44 @@ private func list(_ value: Any?) -> [[String: Any]] { value as? [[String: Any]] 
         #expect((summary["captions"] as? [String])?.prefix(2) == ["Name", "Type"])
         #expect(summary["rowsState"] as? String == "ready" && (summary["result"] as? [String: Any])?["target"] as? String == "summary")
         #expect((summary["rowsTitle"] as? String ?? "").hasSuffix("rows") && summary["definition"] != nil && summary["definitionOpen"] as? Bool == false)
+        // At the end of each line, how the column's values are spread, where the profile says.
+        #expect((summary["captions"] as? [String])?.last == "Distribution")
+        for (column, card) in zip(columns, model.summary.statistics.cards) {
+            let spread = ColumnSpread(card)
+            #expect(column["spread"] as? String == spread?.spoken)
+            switch spread?.kind {
+            case .bars(let bars): #expect(column["bars"] as? [Double] == bars && column["shares"] == nil)
+            case .shares(let shares): #expect(column["shares"] as? [Double] == shares && column["bars"] == nil)
+            case nil: #expect(column["bars"] == nil && column["shares"] == nil)
+            }
+        }
         await model.close()
+    }
+
+    /// The drawing at the end of a column's line: the histogram of a number or a date, the most frequent values of
+    /// anything else where some value occurs more than once, and nothing where there is nothing to say.
+    @Test func howAColumnsValuesAreSpread() {
+        func summary(_ rows: Int) -> ColumnSummary { ColumnSummary(column: 0, rowCount: rows, nullCount: 0, approximateDistinctCount: 4, minimum: "1", maximum: "9") }
+        let number = ResultColumn(name: "n", typeName: "BIGINT", typeClass: .number), text = ResultColumn(name: "t", typeName: "VARCHAR", typeClass: .text)
+        // Not profiled yet: nothing.
+        #expect(ColumnSpread(ColumnCard(index: 0, column: number)) == nil)
+        var card = ColumnCard(index: 0, column: number, summary: summary(10))
+        #expect(ColumnSpread(card) == nil)
+        // A number: its bins, 1 for the fullest; the words name the ends and where most values are.
+        card.histogram = ColumnHistogram(column: 0, bins: [.init(upperBound: 3, label: "3", count: 2), .init(upperBound: 6, label: "6", count: 8), .init(upperBound: 9, label: "9", count: 0)])
+        #expect(ColumnSpread(card)?.kind == .bars([0.25, 1, 0]))
+        #expect(ColumnSpread(card)?.spoken == "Histogram from 1 to 9; most values in bin 2 of 3")
+        // The most frequent values of a number say nothing here (the Mac's rule): it has its histogram or nothing.
+        card.histogram = nil
+        card.topValues = ColumnTopValues(column: 0, entries: [.init(value: "1", count: 6), .init(value: "2", count: 4)], otherCount: 0)
+        #expect(ColumnSpread(card) == nil)
+        // A text: the five most frequent values as shares of the rows; NULL is one of them.
+        var words = ColumnCard(index: 0, column: text, summary: summary(20))
+        words.topValues = ColumnTopValues(column: 0, entries: [("a", 8), ("b", 4), (nil, 2), ("d", 2), ("e", 1), ("f", 1)].map { .init(value: $0.0, count: $0.1) }, otherCount: 2)
+        #expect(ColumnSpread(words)?.kind == .shares([0.4, 0.2, 0.1, 0.1, 0.05]))
+        #expect(ColumnSpread(words)?.spoken == "Most frequent: a 40%, b 20%, NULL 10%, d 10%, e 5.0%")
+        // Every value once: nothing to say.
+        words.topValues = ColumnTopValues(column: 0, entries: [.init(value: "a", count: 1), .init(value: "b", count: 1)], otherCount: 18)
+        #expect(ColumnSpread(words) == nil)
     }
 }

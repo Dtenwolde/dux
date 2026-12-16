@@ -217,6 +217,38 @@ public struct SidebarOutline {
     }
 }
 
+/// The small drawing at the end of a column's line in a table's summary: how its values are spread. Of a number
+/// or a date the histogram; of anything else the most frequent values as shares of one bar, where some value occurs
+/// more than once. The Mac's view and the window of Windows draw what this says.
+public struct ColumnSpread: Equatable {
+    public enum Kind: Equatable {
+        /// Each bin's height, 1 for the fullest.
+        case bars([Double])
+        /// The most frequent values (five at most), each as its share of the rows; the rest of the bar is all others.
+        case shares([Double])
+    }
+    public var kind: Kind
+    /// What the drawing says, in words (for a screen reader, and as its tooltip).
+    public var spoken: String
+
+    public init?(_ card: ColumnCard) {
+        guard let summary = card.summary else { return nil }
+        if let histogram = card.histogram, !histogram.bins.isEmpty {
+            let most = max(1, histogram.bins.map(\.count).max() ?? 1)
+            kind = .bars(histogram.bins.map { Double($0.count) / Double(most) })
+            let ends = card.histogramEnds
+            let peak = histogram.bins.firstIndex { $0.count == most } ?? 0
+            spoken = "Histogram from \(ends[0]) to \(ends[1]); most values in bin \(peak + 1) of \(histogram.bins.count)"
+        } else if card.column.typeClass != .number, card.column.typeClass != .temporal, let top = card.topValues, ColumnCardOutline.isTelling(top), summary.rowCount > 0 {
+            let entries = top.entries.prefix(5)
+            kind = .shares(entries.map { Double($0.count) / Double(summary.rowCount) })
+            spoken = "Most frequent: " + entries.map { "\(CellText.oneLine($0.value ?? "NULL")) \(Words.percent(Double($0.count) / Double(summary.rowCount)))" }.joined(separator: ", ")
+        } else {
+            return nil
+        }
+    }
+}
+
 /// The summary of a table or view (TableSummaryModel), in the words of the Mac's view of it.
 @MainActor
 public enum SummaryOutline {
@@ -264,9 +296,16 @@ public enum SummaryOutline {
                 row["distinct"] = model.exactDistinct[column.name].map(Words.compact) ?? (summary.isDistinctCountExact ? "" : "≈ ") + Words.compact(summary.approximateDistinctCount)
                 if let low = card?.minimumText, let high = card?.maximumText { row["values"] = low == high ? low : "\(low) – \(high)" }
             }
+            if let spread = card.flatMap(ColumnSpread.init) {
+                switch spread.kind {
+                case .bars(let bars): row["bars"] = bars
+                case .shares(let shares): row["shares"] = shares
+                }
+                row["spread"] = spread.spoken
+            }
             return row
         }
-        out["captions"] = ["Name", "Type"] + (hasComments ? ["Comment"] : []) + ["NULLs", "Distinct", "Values"]
+        out["captions"] = ["Name", "Type"] + (hasComments ? ["Comment"] : []) + ["NULLs", "Distinct", "Values", "Distribution"]
         switch model.profileState {
         case .ready: out["basis"] = "profile of " + model.profileBasis
         case .loading: out["basis"] = "reading…"

@@ -167,6 +167,10 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   line is there while the statement has parts. The part is tinted in the text with a bar in the margin, and the
   status line names it ("Preview of CTE totals · 4 rows"). A part that cannot run alone (it uses columns of the
   query around it) falls back to the whole query, and the status line says so.
+- **A table's summary.** Each column's line ends with how its values are spread ("Distribution"): the histogram
+  of a number or a date, or the most frequent values of anything else as shares of one bar, where some value
+  occurs more than once. Which it is, and what it says in words (the name of `Summary.Distribution.<line>` and
+  its tooltip), is `ColumnSpread` in Workbench, which the Mac's view draws from too.
 - **Remote files.** With "Preview remote files while typing" at "Ask first" (Settings) a query that reads a file
   from the web is not previewed and nothing is fetched: a bar over the status line asks ("Preview reads from
   https://…", `Sql.Consent`), as on the Mac. "Allow" previews remote files in this window from now on (the
@@ -843,8 +847,7 @@ The Mac's window is ahead in places. In the editor: the markers in the margin (t
 beside a part under the pointer, which choose which part of a statement is previewed (the keys, a click with Ctrl
 and the crumbs do). In Ask: the
 Column Explorer of a result ("Columns"), sources that open the
-documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
-distribution of a column's values.
+documentation, renaming and reordering conversations, colours in the statements.
 Of the Mac's menu bar these commands are not in the menu yet (`AppCommands` says what each waits for):
 Use Selection for Find, Clear (the terminal's screen), and
 Extensions…. Find Next and Find Previous are the editor's keys only (F3, Shift+F3). Of the Mac's settings these
@@ -898,7 +901,8 @@ in memory (Cancel, Save Database As… with and without a file, and Close, which
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
 part of the smallest model, a card that takes the next larger one whole); 65 Go to Definition on a table, which
 the sidebar shows; 66 the preview of one part of a statement, and the crumbs that say which; 67 the bar that asks before a remote
-file is previewed (the file is served on this computer); 5 is
+file is previewed (the file is served on this computer); 68 the distribution of a column's values in a table's
+summary; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded
