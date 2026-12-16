@@ -267,8 +267,11 @@ jobs:
               foreach ($p in $all) { if ($p.ParentProcessId -eq $parent -and -not $mine.ContainsKey($p.ProcessId)) { $mine[$p.ProcessId] = $p; $queue.Enqueue($p.ProcessId) } }
             }
             foreach ($p in $all) { if ($p.ExecutablePath -and $p.ExecutablePath.StartsWith($workspace, [StringComparison]::OrdinalIgnoreCase)) { $mine[$p.ProcessId] = $p } }
+            # (For the summary page, which names the test process that did not end by this list:
+            # scripts/windows-test-report.ps1. The output of the tests does not have it.)
+            [IO.File]::AppendAllLines($stopped, [string[]]@($mine.Values | Sort-Object CreationDate | ForEach-Object { "process`t{0}`t{1}`t{2:HH:mm:ss}`t{3}`t{4}" -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate, $_.ThreadCount, $_.Name }))
             $say = { param($text) [Console]::Out.WriteLine($text) }
-            & $say "::error::The tests did not end within $minutes minutes. They are stopped; the summary page names the tests that had no result."
+            & $say "::error::The tests did not end within $minutes minutes. They are stopped; the summary page names the test process that did not end."
             & $say "##[group]What was running when the time was up (the last of these that is a test process is where the tests stopped)"
             foreach ($p in ($mine.Values | Sort-Object CreationDate)) {
               $command = "$($p.CommandLine)"
