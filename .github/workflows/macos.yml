@@ -430,4 +430,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_COMMIT: ${{ github.sha }}
+          # "Latest" is one mark for both platforms: it is set when the files for Windows are on the
+          # release too; when they are not yet, the Windows workflow sets it after putting them there.
+          PUBLISH_MARK_LATEST: with-windows
         run: release/publish-github.sh dist

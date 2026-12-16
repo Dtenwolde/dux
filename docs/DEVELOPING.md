@@ -1403,6 +1403,11 @@ there with other content is never replaced. Files of another platform in the sam
 are not touched; a workflow of another platform that makes the same release must also make
 it with `--latest=false`, or the feed address serves a release without a feed until this
 job is done.
+`PUBLISH_MARK_LATEST=with-windows` makes this script wait in the same way for the Windows
+feed (`dux-update-windows.json`): the release is marked only when it is there, and
+otherwise `release/publish-github-windows.sh` marks it when it has put the Windows files
+there. `PUBLISH_MARK_LATEST=no` never marks it (`gh release edit <tag> --latest` does, by
+hand, when everything on the release was looked at).
 
 A signed run of `main` makes a *snapshot*: `release-macos.json` says `"snapshot": true`, the
 version and build are those of the last release, and `release/publish-github.sh` refuses
@@ -1455,8 +1460,14 @@ in the lock, or differs from it, stops the build. The same script works on a dev
 1. Raise `APP_VERSION` in `release/release.env` (`0.1.0` to `0.1.1`, `0.2.0`, ...: what
    changed for people decides which number moves) and raise `APP_BUILD` by one (`18` to
    `19`; never set it back, also not when the first number of the version goes up).
-2. Write `release/notes/<APP_VERSION>.md` (plain text; shown in Sparkle's window). Without
-   one the notes say which DuckDB is inside and link to DuckDB's release page.
+   The window for Windows states the version once more, because its build reads it there:
+   `<Version>` in `Windows/DUX/DUX.csproj` and `version` in `Windows/DUX/app.manifest`
+   (`X.Y.Z.0`). Set both to the same `APP_VERSION`; `release/tests` fails while they differ,
+   and the Windows workflow refuses a tag. `APP_BUILD` is the fourth number of the Windows
+   program and installer, and what an installed copy there compares.
+2. Write `release/notes/<APP_VERSION>.md` (plain text; shown in Sparkle's window, in the
+   update's window on Windows, and on the release's page: one file for both platforms).
+   Without one the notes say which DuckDB is inside and link to DuckDB's release page.
 3. Commit, run `release/release-local.sh`. It first asks the published feed what the last
    release was (`release/check-published.sh`) and stops if the build is not above it or the
    version has been released before; `RELEASE_WITHOUT_FEED_CHECK=1` goes on when the feed
