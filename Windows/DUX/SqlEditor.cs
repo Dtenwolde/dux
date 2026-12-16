@@ -36,6 +36,14 @@ internal sealed class SqlEditor : UserControl
     private readonly Canvas gutter = new(), under = new(), over = new();
     private readonly Grid area = new();
     private readonly Rectangle lineBand = new(), statementBar = new() { RadiusX = 1.25, RadiusY = 1.25, Width = 2.5 };
+    // The part of a statement that is previewed alone (a CTE, a subquery, a branch): tinted in the text, with a bar
+    // of its own in the margin; and the line of crumbs under the text that says what the preview is of.
+    private readonly Rectangle partBand = new() { RadiusX = 3, RadiusY = 3 }, partBar = new() { RadiusX = 1.25, RadiusY = 1.25, Width = 2.5 };
+    private readonly StackPanel crumbBar = new() { Orientation = Orientation.Horizontal, Height = 28, Padding = new Thickness(14, 0, 12, 0), Spacing = 2, Visibility = Visibility.Collapsed, BorderThickness = new Thickness(0, 1, 0, 0) };
+    private readonly TextBlock crumbSummary = new() { Opacity = 0, Width = 1, Height = 1, IsHitTestVisible = false };
+    private string crumbsShown = "";
+    /// <summary>A part of a statement was chosen for the preview: Esc goes back to the whole statement.</summary>
+    public bool PartChosen { get; private set; }
     private readonly Rectangle bracketA = new(), bracketB = new();
     // A run's error and the live preview's: each a wavy line under its place and DuckDB's words beside the line.
     private sealed class ErrorVisual
@@ -122,6 +130,12 @@ internal sealed class SqlEditor : UserControl
         root.Children.Add(gutter);
         Grid.SetColumn(area, 1);
         root.Children.Add(area);
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(crumbBar, 1);
+        Grid.SetColumnSpan(crumbBar, 2);
+        AutomationProperties.SetAutomationId(crumbSummary, "Sql.PreviewOf");
+        root.Children.Add(crumbBar);
         Content = root;
 
         Box.AcceptsReturn = true;
@@ -142,7 +156,8 @@ internal sealed class SqlEditor : UserControl
                                     "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
             Box.Resources[key] = clear;
 
-        foreach (var shape in new FrameworkElement[] { lineBand, bracketA, bracketB }) { shape.Visibility = Visibility.Collapsed; under.Children.Add(shape); }
+        foreach (var shape in new FrameworkElement[] { partBand, lineBand, bracketA, bracketB }) { shape.Visibility = Visibility.Collapsed; under.Children.Add(shape); }
+        partBar.Visibility = Visibility.Collapsed;
         under.IsHitTestVisible = false;
         // (Only the error's note takes the pointer, for its tool tip; the letters painted here let it through to the box.)
         for (var i = 0; i < errors.Length; i++)
@@ -155,6 +170,7 @@ internal sealed class SqlEditor : UserControl
         AutomationProperties.SetAutomationId(paintSummary, "Sql.EditorPaint");
         AutomationProperties.SetAutomationId(markSummary, "Sql.RunMarks");
         gutter.Children.Add(statementBar);
+        gutter.Children.Add(partBar);
         gutter.Children.Add(paintSummary);
         gutter.Children.Add(markSummary);
         statementBar.Visibility = Visibility.Collapsed;
@@ -213,6 +229,13 @@ internal sealed class SqlEditor : UserControl
         // (Also the moves the box has taken for itself: it handles them while it shows its I-beam.)
         Box.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => PointerAt(e.GetCurrentPoint(area).Position)), true);
         Box.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler((_, _) => PointerAt(null)), true);
+        // A click with Ctrl: the innermost part of the statement there is previewed alone (the Mac's click with ⌘).
+        Box.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (!Down(VirtualKey.Control) || Down(VirtualKey.Shift) || Down(VirtualKey.Menu) || Box.SelectionLength != 0) return;
+            var at = text.Length > 0 ? CharacterAt(e.GetCurrentPoint(area).Position) : -1;
+            if (at >= 0) Core.Call("previewAt", ("at", at));
+        }), true);
         area.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => PointerAt(e.GetCurrentPoint(area).Position)), true);
         // A file dropped into the text writes its path, the way the statement there needs it.
         Box.AllowDrop = true;
@@ -287,6 +310,9 @@ internal sealed class SqlEditor : UserControl
         lineBand.Fill = Tint(foregroundColor, dark ? 0.07 : 0.05);
         bracketA.Fill = bracketB.Fill = Tint(foregroundColor, dark ? 0.22 : 0.14);
         statementBar.Fill = Tint(keywordColor, dark ? 0.75 : 0.6);
+        partBand.Fill = Tint(keywordColor, dark ? 0.16 : 0.10);
+        partBar.Fill = new SolidColorBrush(keywordColor);
+        crumbBar.BorderBrush = Tint(foregroundColor, dark ? 0.14 : 0.10);
         foreach (var error in errors)
         {
             error.Squiggle.Stroke = errorBrush;
@@ -515,6 +541,12 @@ internal sealed class SqlEditor : UserControl
                 e.Handled = true;
                 if (Core.Call("expand", Selection().Append(("shrink", (object?)(e.Key == VirtualKey.Left))).ToArray()) is var wider && wider.Part("start") != null) Box.Select(wider.Number("start"), wider.Number("length"));
                 break;
+            // Ctrl+Shift+Down: the preview steps into the statement, towards the cursor (a CTE, a subquery, a branch
+            // alone); Ctrl+Shift+Up steps out again.
+            case VirtualKey.Down when control && shift && !alt: case VirtualKey.Up when control && shift && !alt:
+                e.Handled = true;
+                Core.Call("previewStep", Selection().Append(("inwards", (object?)(e.Key == VirtualKey.Down))).ToArray());
+                break;
             case VirtualKey.Down when alt && shift: case VirtualKey.Up when alt && shift:
                 e.Handled = true;
                 Core.Call("signatureCycle", ("forward", e.Key == VirtualKey.Down));
@@ -533,7 +565,11 @@ internal sealed class SqlEditor : UserControl
             case VirtualKey.H when control: e.Handled = true; find.Open(true); break;
             case VirtualKey.F3: e.Handled = true; find.Step(!shift); break;
             case VirtualKey.Escape when find.IsOpen: e.Handled = true; find.Close(); break;
-            case VirtualKey.Escape: if (Core.Call("state").Part("sql")?.Flag("running") == true) { e.Handled = true; Core.Call("cancel"); } break;
+            case VirtualKey.Escape:
+                if (Core.Call("state").Part("sql")?.Flag("running") == true) { e.Handled = true; Core.Call("cancel"); }
+                // (A part of a statement is previewed: back to the whole statement.)
+                else if (PartChosen && Core.Call("escape").Flag("handled")) { e.Handled = true; Assist(); }
+                break;
             case VirtualKey.Pause when control: case VirtualKey.Cancel: e.Handled = true; Core.Call("cancel"); break;
             case VirtualKey.Down when alt: case VirtualKey.Up when alt:
                 e.Handled = true;
@@ -602,6 +638,45 @@ internal sealed class SqlEditor : UserControl
         FocusBox();
         if (chosen != ContentDialogResult.Primary || name.Text.Trim().Length == 0 || name.Text == old) return;
         if (Core.Call("rename", ("start", start), ("length", length), ("name", name.Text.Trim())).Part("edit") is JsonElement edit) Apply(edit, "command", "");
+    }
+
+    // MARK: what the preview is of
+
+    /// <summary>The line of crumbs under the text: "Preview of", the whole query, and the parts of the statement that hold
+    /// the cursor; the one that is previewed stands out. A click on a crumb previews that. Not there while the
+    /// statement has no parts.</summary>
+    public void Preview(JsonElement? preview)
+    {
+        var raw = preview?.GetRawText() ?? "";
+        if (raw == crumbsShown) return;
+        crumbsShown = raw;
+        PartChosen = preview?.Flag("narrowed") == true;
+        crumbBar.Children.Clear();
+        crumbBar.Visibility = preview == null ? Visibility.Collapsed : Visibility.Visible;
+        if (preview is not JsonElement shown) return;
+        var said = new StringBuilder(shown.Text("lead"));
+        crumbBar.Children.Add(crumbSummary);
+        crumbBar.Children.Add(new TextBlock { Text = shown.Text("lead"), VerticalAlignment = VerticalAlignment.Center, FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 0, 4, 0) });
+        var index = 0;
+        foreach (var crumb in shown.Part("crumbs")!.Value.EnumerateArray())
+        {
+            var place = index++;
+            if (place > 0) crumbBar.Children.Add(new TextBlock { Text = "\u203A", VerticalAlignment = VerticalAlignment.Center, FontSize = 13, Opacity = 0.5 });
+            var title = crumb.Text("title");
+            var words = new TextBlock { Text = title, FontSize = 12, FontWeight = crumb.Flag("strong") ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal };
+            var button = new Button
+            {
+                Content = words, Padding = new Thickness(6, 2, 6, 3), MinHeight = 0, MinWidth = 0, BorderThickness = new Thickness(0), IsEnabled = crumb.Flag("enabled"),
+                Background = new SolidColorBrush(Colors.Transparent), VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetAutomationId(button, "Sql.Crumb." + place);
+            AutomationProperties.SetName(button, title + (crumb.Flag("current") ? ", previewed" : "") + (crumb.Text("unavailable") is { Length: > 0 } why ? ", " + why : ""));
+            ToolTipService.SetToolTip(button, crumb.Text("help"));
+            button.Click += (_, _) => { Core.Call("previewCrumb", ("index", place)); FocusBox(); };
+            crumbBar.Children.Add(button);
+            said.Append(place == 0 ? " " : " \u203A ").Append(crumb.Flag("current") ? "[" + title + "]" : title);
+        }
+        crumbSummary.Text = said.ToString();
     }
 
     // MARK: the list of suggestions, the signature, the card
@@ -903,6 +978,28 @@ internal sealed class SqlEditor : UserControl
             else statementBar.Visibility = Visibility.Collapsed;
         }
         else statementBar.Visibility = Visibility.Collapsed;
+        // The part of a statement that is previewed alone: on one line the piece itself, over several their lines.
+        var part = view.Part("part")?.EnumerateArray().Select(v => v.GetInt32()).ToArray();
+        partBand.Visibility = partBar.Visibility = Visibility.Collapsed;
+        if (part != null && tops.Count > 0 && !highContrast)
+        {
+            int first = LineOf(part[0]), last = LineOf(part[0] + part[1]);
+            int a = Math.Max(topLine, first), b = Math.Min(lastLine, last);
+            if (a <= b && tops.ContainsKey(a) && tops.ContainsKey(b))
+            {
+                partBand.Visibility = partBar.Visibility = Visibility.Visible;
+                double left = 0, width = area.ActualWidth;
+                if (first == last && part[1] > 0)
+                {
+                    Rect from0 = Place(part[0]), to0 = Place(part[0] + part[1] - 1, true);
+                    left = from0.X - 2; width = Math.Max(4, to0.X - from0.X + 4);
+                }
+                partBand.Width = width; partBand.Height = tops[b] + height - tops[a];
+                Canvas.SetLeft(partBand, left); Canvas.SetTop(partBand, tops[a]);
+                partBar.Height = partBand.Height;
+                Canvas.SetLeft(partBar, gutter.Width - 8); Canvas.SetTop(partBar, tops[a]);
+            }
+        }
         foreach (var mark in marks) gutter.Children.Remove(mark);
         marks.Clear();
         var said = new StringBuilder();

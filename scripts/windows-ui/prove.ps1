@@ -224,6 +224,8 @@ Remove-Item -Force -LiteralPath (Join-Path $data 'wide.duckdb') -ErrorAction Sil
 & $client (Join-Path $data 'wide.duckdb') -f (Join-Path $data 'make-wide.sql') | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Output 'prove: the data could not be made'; exit 2 }
 $scenes += @{ steps = '65-definition-sidebar.txt'; arguments = @((Join-Path $data 'wide.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-definition') } }
+# (The live preview of one part of a statement, and the crumbs that say which.)
+$scenes += @{ steps = '66-preview-part.txt'; arguments = @() }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) {
   $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true }

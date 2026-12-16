@@ -227,6 +227,7 @@ public sealed partial class MainWindow : Window
         RunIcon.Glyph = running ? "\uE71A" : "\uE768";
         AutomationProperties.SetName(RunButton, running ? "Cancel" : "Run");
         SqlStatus.Text = sql.Text("status");
+        editor.Preview(sql.Part("preview"));
         // Statements above the one that is previewed have not been run: a button runs them.
         var pending = running ? "" : sql.Text("pendingRun");
         RunPendingButton.Content = pending;

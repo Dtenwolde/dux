@@ -49,6 +49,7 @@
 #   items <id> <seconds> <regex>     until the rows of a list match: their names, joined with " | ", the selected one after ">"
 #   selection <id> <regex>           fails unless the selection of a text box matches: "<start>:<length> <the text>"
 #   hoverat <id> <offset>            moves the real pointer onto the character at that place of a text box, and leaves it there
+#   ctrlclickat <id> <offset>        a real click, with Ctrl held, on the character at that place of a text box
 #   pointer <id>                     moves the real pointer to the element's middle
 #   dropfiles <id> <offset> <path>[|<path>...]
 #                                    drags files into a text box and lets them go on the character at that place: a real
@@ -1142,7 +1143,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         if ($seen -notmatch $pattern) { throw "the selection of $id does not match '$pattern'; it is: $seen" }
         Write-Output "ok: the selection of $id matches '$pattern'"
       }
-      { $_ -eq 'hoverat' -or $_ -eq 'dropfiles' } {
+      { $_ -eq 'hoverat' -or $_ -eq 'dropfiles' -or $_ -eq 'ctrlclickat' } {
         $id, $offset, $more = $rest -split ' ', 3
         $pattern = (Element $id).GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
         $range = $pattern.DocumentRange.Clone()
@@ -1164,6 +1165,10 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           [Drive]::Move($x + 30, $y + 40); Start-Sleep -Milliseconds 150
           [Drive]::Move($x, $y)
           Start-Sleep -Milliseconds 300
+        } elseif ($word -eq 'ctrlclickat') {
+          [Drive]::Hold(0x11, $true)
+          try { Start-Sleep -Milliseconds 60; [Drive]::Click($x, $y) } finally { Start-Sleep -Milliseconds 60; [Drive]::Hold(0x11, $false) }
+          Start-Sleep -Milliseconds 400
         } else {
           # (As a folder's window gives them: with backslashes.)
           $said = [DriveDrag]::Files(@(($more -split '\|') | ForEach-Object { $_.Replace('/', '\') }), $x, $y)

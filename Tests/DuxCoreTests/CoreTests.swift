@@ -418,6 +418,33 @@ struct CoreTests {
         #expect(core.call(["cmd": "definition", "start": (text as NSString).range(of: "length").location + 1, "length": 0]).isEmpty)
         #expect((sidebar()["select"] as? [String: Any])?["count"] as? Int == before + 1)
 
+        // A part of a statement is previewed alone. The crumbs say what the preview is of: the whole query, and the
+        // CTE the cursor is in. One step in: the CTE's rows, the pane says so, the part is marked in the text.
+        set("with heavy as (select name from ships where tonnage > 100) select count(*) as n from heavy", caret: 25)
+        func preview() -> [String: Any]? { Fixture.sql(core)["preview"] as? [String: Any] }
+        func crumbs() -> [String] { (preview()?["crumbs"] as? [[String: Any]] ?? []).map { ($0["current"] as? Bool == true ? ">" : "") + ($0["title"] as? String ?? "") } }
+        func previewed() -> [String] { ((Fixture.sql(core)["result"] as? [String: Any])?["columns"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? [] }
+        try await Fixture.wait("the whole query's rows") { previewed() == ["n"] && crumbs() == [">whole query", "heavy"] }
+        #expect(preview()?["lead"] as? String == "Preview of" && preview()?["narrowed"] as? Bool == false && view()["part"] == nil)
+        #expect(core.call(["cmd": "previewStep", "inwards": true, "start": 25, "length": 0])["handled"] as? Bool == true)
+        try await Fixture.wait("the part's rows") { previewed() == ["name"] && crumbs() == ["whole query", ">heavy"] }
+        #expect((Fixture.sql(core)["status"] as? String ?? "").hasPrefix("Preview of CTE heavy"))
+        #expect(preview()?["narrowed"] as? Bool == true && preview()?["part"] as? [Int] == [15, 42] && view()["part"] as? [Int] == [15, 42])
+        #expect(((preview()?["crumbs"] as? [[String: Any]])?.first?["help"] as? String ?? "").contains("Ctrl+Shift+Down"))
+        // (Nothing further in.) Esc: the whole statement again. A crumb and a click with Ctrl choose the part too.
+        #expect(core.call(["cmd": "previewStep", "inwards": true, "start": 25, "length": 0])["handled"] as? Bool == false)
+        #expect(core.call(["cmd": "escape"])["handled"] as? Bool == true)
+        try await Fixture.wait("the whole query's rows again") { previewed() == ["n"] && preview()?["narrowed"] as? Bool == false }
+        _ = core.call(["cmd": "previewCrumb", "index": 1])
+        try await Fixture.wait("the part by its crumb") { previewed() == ["name"] }
+        #expect(core.call(["cmd": "previewStep", "inwards": false, "start": 25, "length": 0])["handled"] as? Bool == true)
+        try await Fixture.wait("a step out") { previewed() == ["n"] }
+        #expect(core.call(["cmd": "previewAt", "at": 30])["handled"] as? Bool == true)
+        try await Fixture.wait("the part by a click") { previewed() == ["name"] && crumbs() == ["whole query", ">heavy"] }
+        // A statement without parts has no crumbs.
+        set("from ships")
+        try await Fixture.wait("no crumbs") { preview() == nil && previewed() == ["name", "tonnage"] }
+
         // A name DuckDB does not know is marked while it is written, with the fix DuckDB proposes.
         set("select nme from ships", caret: 10)
         try await Fixture.wait("the live error") { ((view()["errors"] as? [[String: Any]])?.first?["fix"] as? String) == "Change to name" }

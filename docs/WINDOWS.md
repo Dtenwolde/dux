@@ -157,6 +157,16 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   top turns it off and on; Query > Live Preview (Ctrl+Shift+L) and the line "Preview queries while typing" of
   Settings are the same switch, and the rows and the time of a preview and whether remote files are previewed
   are the lines under it.
+- **A part of a statement.** The preview can be of one part of the statement: a CTE, a subquery, one branch of a
+  UNION, an item of a select list. Which part is `Workbench.PreviewTargeting`, the Mac editor's own, which the
+  `EditorAssistant` keeps beside the preview: Ctrl+Shift+Down steps in towards the cursor (the Mac's ⌃⌘↓),
+  Ctrl+Shift+Up out again, a click with Ctrl (the Mac's ⌘) takes the innermost part there, Esc goes back to the
+  whole statement. What was chosen stays while the cursor moves and while its statement is typed in, an edit
+  outside its statement gives it up, and it is kept with the tab. Under the text a line of crumbs says what the
+  preview is of ("Preview of whole query › totals"; `Sql.PreviewOf`, `Sql.Crumb.<n>`), each crumb a button; the
+  line is there while the statement has parts. The part is tinted in the text with a bar in the margin, and the
+  status line names it ("Preview of CTE totals · 4 rows"). A part that cannot run alone (it uses columns of the
+  query around it) falls back to the whole query, and the status line says so.
 - **The cursor's ways.** See the keys below. Go to Definition (F12) on a name the statement defines itself (a
   CTE, an alias) selects the place where it is defined; on a table or a view of the catalog it shows that table
   in the sidebar, as on the Mac (`QueryNavigation.definition`, which the Mac's editor asks too): the sidebar
@@ -190,6 +200,8 @@ only when the window does not have it (`textHave`, `textId`).
 | Ctrl+Shift+\ | Go to the bracket's partner |
 | Shift+Alt+Right, Shift+Alt+Left | Select more by the statement's structure, and less again |
 | Shift+Alt+Down, Shift+Alt+Up | The next and the previous signature of a function |
+| Ctrl+Shift+Down, Ctrl+Shift+Up | The preview steps into the statement, towards the cursor (a CTE, a subquery, a branch of a UNION alone), and out again |
+| Ctrl with a click | The innermost part of the statement there is previewed alone |
 
 No key is Ctrl+Alt with a letter: that is AltGr, which types characters on many keyboards. The Format button's
 menu has when the editor formats by itself (while typing, as on the Mac, unless chosen otherwise).
@@ -822,8 +834,9 @@ once by hand on `main` and look at the signed installers it keeps.
 
 ## What the window does not show yet
 
-The Mac's window is ahead in places. In the editor: the markers in the margin that choose which part of a
-statement is previewed (a CTE, a subquery) and the bar that says which part it is; and with "Preview remote files while
+The Mac's window is ahead in places. In the editor: the markers in the margin (the small eyes) and the hint
+beside a part under the pointer, which choose which part of a statement is previewed (the keys, a click with Ctrl
+and the crumbs do); and with "Preview remote files while
 typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
 and can allow it for the window. In Ask: the
 Column Explorer of a result ("Columns"), sources that open the
@@ -881,7 +894,7 @@ to place, which stay rows with a sentence that says why); 52 the question before
 in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
 part of the smallest model, a card that takes the next larger one whole); 65 Go to Definition on a table, which
-the sidebar shows; 5 is
+the sidebar shows; 66 the preview of one part of a statement, and the crumbs that say which; 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

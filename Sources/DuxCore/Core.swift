@@ -304,6 +304,7 @@ final class Core {
         }
         if older { status += (status.isEmpty ? "" : "  ·  ") + Core.olderRows }
         state["status"] = Core.keys(status)
+        if let preview = editing.preview(of: tab) { state["preview"] = preview }
         state["dimmed"] = pane.isDimmed || older
         state["older"] = older
         if let pending = editing.pendingRun(of: tab), !pane.isRunning { state["pendingRun"] = pending.title }

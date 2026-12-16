@@ -1394,15 +1394,8 @@ final class QueryEditorViewController: NSViewController, QueryEditing, NSTextVie
     /// a subquery's parenthesis or first word), the whole query on a statement's first word;
     /// with ⌘ held, the innermost part that holds the place, or the query.
     private func choice(at character: Int, anywhereInside: Bool) -> PreviewChoice? {
-        guard let (statement, nodes) = parts(at: character) else { return nil }
-        if let node = nodes.last(where: { node in node.handles.contains { $0.contains(character) } }) { return PreviewChoice(statement: statement, node: node) }
-        guard targeting.isQuery(statement) else { return nil }
-        if let first = snapshot.tokenIndex(at: statement.range.lowerBound), snapshot.tokens[first].range.contains(character) {
-            return PreviewChoice(statement: statement, node: nil)
-        }
-        guard anywhereInside else { return nil }
-        // The innermost thing there: an item of a select list, else the part, else the query.
-        return PreviewChoice(statement: statement, node: targeting.innermost(holding: character..<character, of: statement, in: snapshot))
+        guard snapshotIsCurrent, let found = targeting.choice(at: character, anywhereInside: anywhereInside, in: snapshot) else { return nil }
+        return PreviewChoice(statement: found.statement, node: found.node)
     }
 
     /// Whether this is what was chosen already (not merely what the cursor happens to show).
