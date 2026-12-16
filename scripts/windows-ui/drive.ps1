@@ -80,7 +80,8 @@
 #                                    left), or when another bar has taken its place; with an element to wait for, also
 #                                    when that does not come. What the bar was at is kept for the next `forward` on it:
 #                                    after a pause, or a download that broke off, it goes on from where it was.
-#                                    Prints what it saw. The window has to be on the screen
+#                                    Prints what it saw. The bar is read off the screen: the window is moved until
+#                                    the bar is on it whole
 #   choose <seconds> <file>          a file chooser of the system's has to come within the seconds; the file's name is typed
 #                                    into it with real key strokes and Enter chooses it
 #   is <id> <on|off>                 fails unless the switch (or the ticked command of a menu, or the choice) is so
@@ -425,6 +426,37 @@ function Reach($id, [double]$alongX = 0.5, [double]$extraX = 0) {
     Start-Sleep -Milliseconds 500
   }
   throw "$id cannot be brought onto the screen"
+}
+
+# An element that is read off the screen (a progress bar, whose painted part is counted there) has to be on it
+# whole, not only with its middle: the window is moved until it is. `Reach` alone leaves it where a click before
+# put the window, and that may be with half of the element beyond the screen's edge, where nothing is painted.
+function Whole($id) {
+  [void][Drive]::Front($main)
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  for ($try = 0; $try -lt 3; $try++) {
+    $box = (Element $id).Current.BoundingRectangle
+    for ($wait = 0; $wait -lt 20; $wait++) {
+      Start-Sleep -Milliseconds 150
+      $again = (Element $id).Current.BoundingRectangle
+      $still = (-not $again.IsEmpty) -and $again.Equals($box)
+      $box = $again
+      if ($still) { break }
+    }
+    if ($box.IsEmpty) { throw "$id is not in sight (scrolled away, or hidden)" }
+    if ($box.Width -gt $area.Width - 16 -or $box.Height -gt $area.Height - 16) { throw "$id ($([int]$box.Width) by $([int]$box.Height)) is larger than the screen ($($area.Width) by $($area.Height)): it cannot be read off it whole" }
+    if (OnScreen $box 8) { return }
+    $r = New-Object Drive+RECT; [Drive]::GetWindowRect($main, [ref]$r) | Out-Null
+    $dx = [int]($area.Left + $area.Width / 2 - ($box.X + $box.Width / 2)); $dy = [int]($area.Top + $area.Height / 2 - ($box.Y + $box.Height / 2))
+    [Drive]::SetWindowPos($main, [IntPtr]::Zero, $r.L + $dx, $r.T + $dy, 0, 0, 0x0005) | Out-Null
+    Start-Sleep -Milliseconds 500
+  }
+  throw "$id cannot be brought onto the screen whole"
+}
+# Whether a rectangle is on the screen whole (above the taskbar), so many pixels from its edges.
+function OnScreen($box, [int]$within) {
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  return (-not $box.IsEmpty) -and $box.Left -ge $area.Left + $within -and $box.Right -le $area.Right - $within -and $box.Top -ge $area.Top + $within -and $box.Bottom -le $area.Bottom - $within
 }
 
 # Which of the app's three icons a picture is (scripts/make-windows-icon.swift draws them): by the colour of the
@@ -829,8 +861,9 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
       }
       'forward' {
         $id, $seconds, $other, $pattern = $rest -split ' ', 4
-        # (The window is moved, if it has to be, until the bar is on the screen: what is painted is read off the screen.)
-        [void](Reach $id)
+        # (The window is moved, if it has to be, until the bar is on the screen whole: what is painted is read
+        # off the screen, and the part of a bar that is beyond the screen's edge is not painted anywhere.)
+        Whole $id
         $bar = Element $id
         if (-not $bars[$id]) { $bars[$id] = @{ value = -1.0; painted = 0; control = '' } }
         $was = $bars[$id]
@@ -858,9 +891,15 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
             $r = $bar.Current.BoundingRectangle
             # (No place: it is on its way out of the window, or into it.)
             if ($r.IsEmpty) { $looked = $began; Start-Sleep -Milliseconds 30; continue }
+            # (The page moved it since, a line that came above it: it is brought back before it is counted again.)
+            if (-not (OnScreen $r 0)) { Whole $id; $looked = $began; continue }
             $width = [int]$r.Width
             $painted = [DriveBar]::Painted([int]$r.X, [int]$r.Y, $width, [int]$r.Height)
             if (-not $bar.TryGetCurrentPattern([System.Windows.Automation.RangeValuePattern]::Pattern, [ref]$range)) { break }
+            # (The value and the picture are of one moment only if the bar was in its place before the picture
+            # and after it: one that was hidden or moved in between is not what the picture shows.)
+            $after = $bar.Current.BoundingRectangle
+            if ($after.IsEmpty -or -not $after.Equals($r)) { $looked = $began; Start-Sleep -Milliseconds 30; continue }
             $said = if ($awaited) { $awaited.Current.Name } else { '' }
           } catch {
             # (The element is no longer the window's: the window is asked for the one that is.)
@@ -890,7 +929,7 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
           if ($awaited -and $awaited.Current.Name -match $pattern) { $came = $true } else { Start-Sleep -Milliseconds 200 }
         }
         # (Painted where it can be seen: a bar outside the screen, or under another window, was not looked at.)
-        if ($was.value -ge 5 -and $was.painted -lt $width * $was.value / 200) { throw "$id says $($was.value)% and $($was.painted) of its $width pixels are painted: it is not on the screen, or not drawn" }
+        if ($was.value -ge 5 -and $was.painted -lt $width * $was.value / 200) { throw "$id says $($was.value)% and $($was.painted) of its $width pixels are painted: it is under another window, or not drawn (looked at $samples times: $(($seen | Select-Object -Last 12) -join ' '))" }
         if ($other -and -not $came) { throw "$other did not say $pattern within $seconds s (${id}: $(($seen | Select-Object -Last 6) -join ' '))" }
         $distinct = @($seen | ForEach-Object { ($_ -split '%')[0] } | Select-Object -Unique).Count
         Write-Output "ok: $id only went forward: looked at $samples times in $([int]((Get-Date) - $began).TotalMilliseconds) ms, $distinct values from $first% to $($was.value)%, painted up to $($was.painted) of $width pixels, one control"
