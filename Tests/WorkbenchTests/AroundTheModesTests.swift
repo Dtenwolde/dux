@@ -29,7 +29,7 @@ private let windowsSources: String = {
 private let figureNames = ["app", "version", "issues", "model.name", "model.download", "model.memory", "model.source", "model.licence", "model.minimum", "model.folder",
                            "ask.seconds", "ask.statement-seconds", "chart.rows", "map.rows", "archive.files", "archive.size", "preview.rows", "preview.time", "text.default", "text.smallest", "text.largest",
                            "folder.support", "folder.caches", "closed.count", "duckdb.version", "model.larger", "model.small.name", "model.small.download",
-                           "load.disk-rate", "load.network-rate", "load.minute", "load.per-second", "load.warning"]
+                           "load.disk-rate", "load.minute", "load.per-second", "load.warning"]
 
 private let windowsPages: [HelpTopic: HelpDocument] = {
     var values = Dictionary(uniqueKeysWithValues: figureNames.map { ($0, "x") })

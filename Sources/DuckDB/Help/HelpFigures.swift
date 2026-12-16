@@ -117,7 +117,6 @@ enum HelpFigures {
             "text.largest": String(Int(AppSettings.fontSizes.upperBound)),
             // The load bars.
             "load.disk-rate": LoadWords.rate(load.diskReferenceRate),
-            "load.network-rate": LoadWords.rate(load.networkReferenceRate),
             "load.minute": "\(Int((Double(load.historyCapacity) * load.sampleInterval).rounded())) seconds",
             "load.per-second": Words.count(Int((1 / load.sampleInterval).rounded())),
             "load.warning": "\(Int((load.warningShare * 100).rounded()))%",

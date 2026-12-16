@@ -24,21 +24,16 @@ private func waiting() throws -> WindowlessProcess {
     private var ownPid: Int32 { Int32(bitPattern: GetCurrentProcessId()) }
 
     @Test func theAppsOwnProcessIsReadFirst() {
-        let sampler = WindowsLoadSampler(counter: nil)
+        let sampler = WindowsLoadSampler()
         let first = sampler.sample()
         #expect(first.ownProcesses == 1 && first.processes.first?.identity.pid == ownPid)
         #expect(first.processes[0].memoryBytes > 0 && first.processes[0].cpuSeconds > 0 && first.processes[0].identity.started > 0)
         #expect(first.cores >= 1 && first.physicalMemory > first.processes[0].memoryBytes)
-        #expect(first.networkBytesReceived == nil && first.networkBytesSent == nil)
         // No process twice, and the counters only grow; the clock only goes forward.
         #expect(Set(first.processes.map(\.identity)).count == first.processes.count)
         let second = sampler.sample()
         #expect(second.time >= first.time && second.processes[0].identity == first.processes[0].identity)
         #expect(second.processes[0].cpuSeconds >= first.processes[0].cpuSeconds && second.processes[0].diskBytesRead >= first.processes[0].diskBytesRead)
-        // The app's count of its transfers is part of a sample.
-        let counter = TransferCounter()
-        counter.add(received: 4096)
-        #expect(WindowsLoadSampler(counter: counter).sample().networkBytesReceived == 4096)
     }
 
     /// Processor time is in seconds. This thread works until the system says it has had a fifth of a second (in the
@@ -51,7 +46,7 @@ private func waiting() throws -> WindowlessProcess {
             let ticks = (UInt64(kernel.dwHighDateTime) << 32 | UInt64(kernel.dwLowDateTime)) + (UInt64(user.dwHighDateTime) << 32 | UInt64(user.dwLowDateTime))
             return Double(ticks) / 1e7
         }
-        let sampler = WindowsLoadSampler(counter: nil)
+        let sampler = WindowsLoadSampler()
         let before = sampler.sample()
         let threadBefore = threadSeconds()
         var spin = 0.0, rounds = 0
@@ -76,7 +71,7 @@ private func waiting() throws -> WindowlessProcess {
     @Test func whatTheProcessStartedIsReadWithIt() throws {
         let helper = try waiting()
         defer { helper.terminate() }
-        let sampler = WindowsLoadSampler(counter: nil)
+        let sampler = WindowsLoadSampler()
         let with = sampler.sample()
         let read = try #require(with.processes.dropFirst().first { $0.identity.pid == helper.processIdentifier })
         #expect(with.ownProcesses == 1 && with.processes[0].identity.pid == ownPid)
@@ -92,8 +87,8 @@ private func waiting() throws -> WindowlessProcess {
     @Test func anotherWindowOfTheAppIsNotAHelper() throws {
         let helper = try waiting()
         defer { helper.terminate() }
-        #expect(WindowsLoadSampler(root: nil, counter: nil, windowName: "other.exe").sample().processes.contains { $0.identity.pid == helper.processIdentifier })
-        #expect(!WindowsLoadSampler(root: nil, counter: nil, windowName: "WaitFor.exe").sample().processes.contains { $0.identity.pid == helper.processIdentifier })
+        #expect(WindowsLoadSampler(root: nil, windowName: "other.exe").sample().processes.contains { $0.identity.pid == helper.processIdentifier })
+        #expect(!WindowsLoadSampler(root: nil, windowName: "WaitFor.exe").sample().processes.contains { $0.identity.pid == helper.processIdentifier })
     }
 
     /// The system's list names for every process the one that started it; this process is in it.
@@ -105,7 +100,7 @@ private func waiting() throws -> WindowlessProcess {
 
     @Test func aProcessThatIsNotThereGivesNothing() {
         // (No process has this number: they are multiples of four.)
-        let sample = WindowsLoadSampler(root: 0x3FFF_FFF1, counter: nil).sample()
+        let sample = WindowsLoadSampler(root: 0x3FFF_FFF1).sample()
         #expect(sample.processes.isEmpty && sample.ownProcesses == 0 && sample.cores >= 1 && sample.physicalMemory > 0)
     }
 }
@@ -131,7 +126,7 @@ private func waiting() throws -> WindowlessProcess {
             bytes += read
             let app = ProcessCounters(identity: .init(pid: 1, started: 1), cpuSeconds: cpu, diskBytesRead: bytes, diskBytesWritten: 0, memoryBytes: memory)
             let helper = ProcessCounters(identity: .init(pid: 2, started: 2), cpuSeconds: 0, diskBytesRead: 0, diskBytesWritten: 0, memoryBytes: 2 * LoadCoreTests.gigabyte)
-            return LoadSample(time: Double(step) * 0.25, processes: [app, helper], networkBytesReceived: 0, networkBytesSent: 0, cores: 8, physicalMemory: 16 * LoadCoreTests.gigabyte)
+            return LoadSample(time: Double(step) * 0.25, processes: [app, helper], cores: 8, physicalMemory: 16 * LoadCoreTests.gigabyte)
         }
     }
 
@@ -151,19 +146,20 @@ private func waiting() throws -> WindowlessProcess {
         // Four of eight cores, smoothed for ten seconds: half a bar. Three of sixteen GB. 20 MB/s of 100.
         let cpu = try #require(reading["cpu"] as? Double), memory = try #require(reading["memory"] as? Double), disk = try #require(reading["diskRead"] as? Double)
         #expect(abs(cpu - 0.5) < 0.01 && abs(memory - 3.0 / 16) < 0.001 && abs(disk - 0.2) < 0.01)
-        #expect(reading["diskWrite"] as? Double == 0 && reading["networkReceive"] as? Double == 0)
+        #expect(reading["diskWrite"] as? Double == 0 && reading["networkReceive"] == nil && reading["networkSend"] == nil)
         let bars = try #require(reading["bars"] as? [[String: Any]])
-        #expect(bars.map { $0["id"] as? String } == ["cpu", "memory", "transfer"])
+        #expect(bars.map { $0["id"] as? String } == ["cpu", "memory", "disk"])
+        #expect(bars[2]["label"] as? String == "Disk transfer of dux" && bars[2]["value"] as? String == "Reading 20 MB/s, writing 0 KB/s")
         #expect(bars[0]["label"] as? String == "Processor load of dux" && bars[0]["value"] as? String == "50 percent of all cores: 4.0 of 8 cores")
         #expect((bars[1]["tip"] as? String)?.hasPrefix("Memory: 3 GB of 16 GB.") == true)
         // On Windows the transfer is what the system counts for the processes: the tip and the panel say what that is.
         #expect((bars[2]["tip"] as? String)?.contains("through files and pipes") == true)
-        // With the panel open the same reading brings its four rows and their histories.
+        // With the panel open the same reading brings its three rows and their histories.
         let withDetail = load.tick(detail: true, shown: true)
         let detail = try #require(withDetail["detail"] as? [String: Any])
         let rows = try #require(detail["rows"] as? [[String: Any]])
-        #expect(rows.map { $0["title"] as? String } == ["Processor", "Memory", "Disk", "Network"])
-        #expect(rows.map { $0["value"] as? String } == ["4.0 of 8 cores", "3 GB of 16 GB", "R 20 MB/s · W 0 KB/s", "↓ 0 KB/s · ↑ 0 KB/s"])
+        #expect(rows.map { $0["title"] as? String } == ["Processor", "Memory", "Disk"])
+        #expect(rows.map { $0["value"] as? String } == ["4.0 of 8 cores", "3 GB of 16 GB", "R 20 MB/s · W 0 KB/s"])
         #expect(rows[1]["note"] as? String == "App 1 GB · helpers 2 GB" && rows[2]["note"] as? String == "dux and its helpers · files and pipes")
         #expect((rows[0]["series"] as? [[Double]])?.first?.count == 41 && (rows[2]["series"] as? [[Double]])?.count == 2)
         // What goes to the window is JSON.
@@ -233,7 +229,7 @@ private func waiting() throws -> WindowlessProcess {
         let made = load.tick(detail: true, shown: true)
         #expect(source.asked == 1 && made["warning"] as? Bool == true && made["active"] as? Bool == true)
         let rows = try #require((made["detail"] as? [String: Any])?["rows"] as? [[String: Any]])
-        #expect(rows.map { $0["value"] as? String } == ["6.3 of 10 cores", "13.5 GB of 16 GB", "R 36 MB/s · W 85 MB/s", "↓ 0 KB/s · ↑ 0 KB/s"])
+        #expect(rows.map { $0["value"] as? String } == ["6.3 of 10 cores", "13.5 GB of 16 GB", "R 36 MB/s · W 85 MB/s"])
         #expect((rows[0]["series"] as? [[Double]])?.first?.count == 240)
         try "idle".write(to: file, atomically: true, encoding: .utf8)
         let idle = load.tick(detail: false, shown: true)
@@ -257,7 +253,7 @@ extension CoreTests {
         #expect(memory > 0 && memory < 1)
         let detailed = core.call(["cmd": "load", "detail": true])
         let rows = try #require((detailed["detail"] as? [String: Any])?["rows"] as? [[String: Any]])
-        #expect(rows.count == 4 && (rows[1]["value"] as? String)?.range(of: #"^[0-9.]+ (MB|GB) of [0-9.]+ (MB|GB)$"#, options: .regularExpression) != nil)
+        #expect(rows.count == 3 && (rows[1]["value"] as? String)?.range(of: #"^[0-9.]+ (MB|GB) of [0-9.]+ (MB|GB)$"#, options: .regularExpression) != nil)
         #expect((rows[0]["value"] as? String)?.range(of: #"^[0-9.]+ of [0-9]+ cores?$"#, options: .regularExpression) != nil)
         #expect(core.call(["cmd": "loadPause"]).isEmpty && core.load.isPaused)
         // The setting is one of General's on Windows too; off, nothing is read.

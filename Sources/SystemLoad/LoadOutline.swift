@@ -11,7 +11,6 @@ public enum LoadOutline {
         ("cpu", "Processor", "Processor, last 60 seconds"),
         ("memory", "Memory", "Memory, last 60 seconds"),
         ("disk", "Disk", "Disk transfer, last 60 seconds"),
-        ("network", "Network", "Network transfer, last 60 seconds"),
     ]
     /// The ends of the histories' time axis.
     public static let before = "−60 s"
@@ -22,26 +21,25 @@ public enum LoadOutline {
     /// The three bars: how long each mark is (0...1), whether there is work to show, the memory warning, and each
     /// bar's name, its value in words and the tip over it.
     public static func bars(_ reading: LoadReading) -> [String: Any] {
-        let ids = ["cpu", "memory", "transfer"]
+        let ids = ["cpu", "memory", "disk"]
         return [
             "title": LoadWords.title, "hint": hint,
             "active": reading.isActive, "warning": reading.memoryWarning,
             "cpu": share(reading.cpuShare), "memory": share(reading.memoryShare),
             "diskRead": share(reading.diskRead.share), "diskWrite": share(reading.diskWrite.share),
-            "networkReceive": share(reading.networkReceive.share), "networkSend": share(reading.networkSend.share),
             "bars": LoadWords.Bar.allCases.map { bar -> [String: Any] in
                 ["id": ids[bar.rawValue], "label": LoadWords.label(bar), "value": LoadWords.value(bar, reading), "tip": LoadWords.tip(bar, reading)]
             },
         ]
     }
 
-    /// The detail panel: four rows (processor, memory, disk, network), each with its value at the last reading, the
+    /// The detail panel: three rows (processor, memory, disk), each with its value at the last reading, the
     /// line that says what is measured, and its history as one or two series of 0...1, oldest first (the second
-    /// one is drawn dashed: writes and uploads). `capacity` is how many values a full minute has.
+    /// one is drawn dashed: writes). `capacity` is how many values a full minute has.
     public static func detail(_ reading: LoadReading, history: LoadHistory) -> [String: Any] {
-        let values = [LoadWords.cpuValue(reading), LoadWords.memoryValue(reading), LoadWords.diskValue(reading), LoadWords.networkValue(reading)]
-        let notes = [LoadWords.cpuNote, LoadWords.memoryNote(reading), LoadWords.diskNote, LoadWords.networkNote]
-        // Transfers are drawn against the minute's own peak (and at least 1 MB/s, so that nothing looks like much).
+        let values = [LoadWords.cpuValue(reading), LoadWords.memoryValue(reading), LoadWords.diskValue(reading)]
+        let notes = [LoadWords.cpuNote, LoadWords.memoryNote(reading), LoadWords.diskNote]
+        // The transfer is drawn against the minute's own peak (and at least 1 MB/s, so that nothing looks like much).
         func scaled(_ series: [[Double]]) -> [[Double]] {
             let peak = max(series.joined().max() ?? 0, 1_000_000)
             return series.map { $0.map { rounded($0 / peak) } }
@@ -51,7 +49,6 @@ public enum LoadOutline {
             [history.cpuShare.elements.map(rounded)],
             [history.memoryShare.elements.map(rounded)],
             scaled([history.diskRead.elements, history.diskWrite.elements]),
-            scaled([history.networkReceive.elements, history.networkSend.elements]),
         ]
         return [
             "title": LoadWords.title, "window": LoadWords.window, "legend": LoadWords.legend, "before": before, "now": now,
@@ -68,23 +65,22 @@ public enum LoadOutline {
 /// samples a quarter of a second apart on a computer of ten cores and 16 GB. Nothing of the machine is read.
 public struct LoadExample: Sendable {
     /// What the app is doing at the minute's end: cores in use, memory of the app and of its helper in GB, and
-    /// transfers in MB/s.
+    /// transfer in MB/s.
     public struct State: Equatable, Sendable {
         public var cores: Double
         public var appMemory: Double
         public var helperMemory: Double
-        public var read = 0.0, written = 0.0, received = 0.0
+        public var read = 0.0, written = 0.0
 
-        public init(cores: Double, appMemory: Double, helperMemory: Double, read: Double = 0, written: Double = 0, received: Double = 0) {
-            (self.cores, self.appMemory, self.helperMemory, self.read, self.written, self.received) = (cores, appMemory, helperMemory, read, written, received)
+        public init(cores: Double, appMemory: Double, helperMemory: Double, read: Double = 0, written: Double = 0) {
+            (self.cores, self.appMemory, self.helperMemory, self.read, self.written) = (cores, appMemory, helperMemory, read, written)
         }
 
-        /// The states by their names: no work; a heavy query; most of the memory in use; a model arriving.
+        /// The states by their names: no work; a heavy query; most of the memory in use.
         public static let named: [String: State] = [
             "idle": State(cores: 0.04, appMemory: 0.6, helperMemory: 3.2),
             "busy": State(cores: 9.7, appMemory: 5.4, helperMemory: 3.2, read: 42, written: 6),
             "memory": State(cores: 6.3, appMemory: 10.3, helperMemory: 3.2, read: 36, written: 85),
-            "download": State(cores: 1.4, appMemory: 0.9, helperMemory: 3.2, written: 14, received: 14),
         ]
     }
 
@@ -92,7 +88,7 @@ public struct LoadExample: Sendable {
     /// The step at which the work begins; it has risen to the state twenty steps later.
     public let rise: Int
     public private(set) var step = 0
-    private var cpu = 0.0, read = 0.0, written = 0.0, received = 0.0
+    private var cpu = 0.0, read = 0.0, written = 0.0
 
     public init(_ state: State, quietUntil rise: Int = 150) {
         self.state = state
@@ -108,13 +104,11 @@ public struct LoadExample: Sendable {
         cpu += (0.04 + (state.cores - 0.04) * share) * 0.25
         read += state.read * share * 250_000
         written += state.written * share * 250_000
-        received += state.received * share * 250_000
         let app = ProcessCounters(identity: .init(pid: 1, started: 1), cpuSeconds: cpu, diskBytesRead: UInt64(read), diskBytesWritten: UInt64(written),
                                   memoryBytes: UInt64((0.6 + (state.appMemory - 0.6) * ramp) * gigabyte))
         let helper = ProcessCounters(identity: .init(pid: 2, started: 1), cpuSeconds: 0, diskBytesRead: 0, diskBytesWritten: 0, memoryBytes: UInt64(state.helperMemory * gigabyte))
         defer { step += 1 }
-        return LoadSample(time: Double(step) * 0.25, processes: [app, helper], networkBytesReceived: UInt64(received), networkBytesSent: 0,
-                          cores: 10, physicalMemory: 16 << 30)
+        return LoadSample(time: Double(step) * 0.25, processes: [app, helper], cores: 10, physicalMemory: 16 << 30)
     }
 
     /// The model after the whole minute, and the example where it goes on from there.

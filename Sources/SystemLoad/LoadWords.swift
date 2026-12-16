@@ -71,31 +71,25 @@ public enum LoadWords {
     /// On Windows the system counts what a process reads and writes whatever it is on: files above all, and pipes.
     #if os(Windows)
     public static let diskNote = "\(subject) · files and pipes"
-    static let diskTip = "what \(subject) read (top) and wrote (bottom) through files and pipes"
+    static let diskTip = "What \(subject) read (upper line) and wrote (lower line) through files and pipes"
     #else
     public static let diskNote = subject
-    static let diskTip = "what \(subject) read from (top) and wrote to (bottom) storage"
+    static let diskTip = "What \(subject) read from (upper line) and wrote to (lower line) storage"
     #endif
 
-    /// "↓ 12 MB/s · ↑ 0 KB/s"
-    public static func networkValue(_ reading: LoadReading) -> String {
-        guard let receive = reading.networkReceive.bytesPerSecond, let send = reading.networkSend.bytesPerSecond else { return notMeasured }
-        return "↓ \(rate(receive)) · ↑ \(rate(send))"
-    }
-    public static let networkNote = "Model downloads by dux only"
     /// Under the histories: what a dashed line is.
-    public static let legend = "Dashed: writes and uploads"
+    public static let legend = "Dashed: writes"
 
     // MARK: the bars
 
-    public enum Bar: Int, CaseIterable, Sendable { case cpu, memory, transfer }
+    public enum Bar: Int, CaseIterable, Sendable { case cpu, memory, disk }
 
     /// The name of a bar for somebody who cannot see it.
     public static func label(_ bar: Bar) -> String {
         switch bar {
         case .cpu: return "Processor load of dux"
         case .memory: return "Memory use of dux"
-        case .transfer: return "Disk and network transfer of dux"
+        case .disk: return "Disk transfer of dux"
         }
     }
 
@@ -108,13 +102,9 @@ public enum LoadWords {
         case .memory:
             guard reading.memoryBytes != nil else { return notMeasured }
             return "\(percent(reading.memoryShare)) of this computer’s memory: \(memoryValue(reading))" + (reading.memoryWarning ? ". Warning: \(memoryNote(reading))" : "")
-        case .transfer:
+        case .disk:
             guard let read = reading.diskRead.bytesPerSecond, let write = reading.diskWrite.bytesPerSecond else { return notMeasured }
-            var text = "Disk: reading \(rate(read)), writing \(rate(write))"
-            if let receive = reading.networkReceive.bytesPerSecond, let send = reading.networkSend.bytesPerSecond {
-                text += ". Model downloads: receiving \(rate(receive)), sending \(rate(send))"
-            }
-            return text
+            return "Reading \(rate(read)), writing \(rate(write))"
         }
     }
 
@@ -126,10 +116,8 @@ public enum LoadWords {
         case .memory:
             return "Memory: \(memoryValue(reading)).\nMemory of \(subject), against this computer’s memory."
                 + (reading.memoryWarning ? "\n\(memoryNote(reading))." : "") + " Click for details."
-        case .transfer:
-            return "Disk: \(diskValue(reading)). Network: \(networkValue(reading)).\n"
-                + "Left: \(diskTip); full at 100 MB/s. "
-                + "Right: model downloads by dux; full at 25 MB/s. Other network use is not counted. Click for details."
+        case .disk:
+            return "Disk: \(diskValue(reading)).\n\(diskTip); each line is full at 100 MB/s. Click for details."
         }
     }
 }

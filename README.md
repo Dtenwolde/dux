@@ -140,11 +140,10 @@ A window has a switch in its toolbar: **Ask**, **SQL** and **Terminal**.
   and, for selected cells, their count and for numbers their sum, average, smallest and
   largest. At its right end, three thin bars show the load of dux itself (the app and the
   helper programs it started; nothing else on the Mac): processor time against all cores,
-  memory against the Mac's memory, and disk and network transfer. The network half counts
-  only what dux counts itself, the download of a model, because macOS does not tell an app
-  its network bytes. Click the bars for the numbers and the last 60 seconds. Nothing of it
-  is stored or sent anywhere, and Settings > General switches the bars off. The same bars
-  are under the input in Ask.
+  memory against the Mac's memory, and what is read from and written to the disk. Click
+  the bars for the numbers and the last 60 seconds. Nothing of it is stored or sent
+  anywhere, and Settings > General switches the bars off. The same bars are under the
+  input in Ask.
 - View > Show Column Explorer (⌘I) shows statistics for every column of a result.
 - The switch Results | Execution shows how the statement was executed: its operators with
   their times and row counts.

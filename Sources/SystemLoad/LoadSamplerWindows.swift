@@ -21,8 +21,7 @@
 //               devices. What reaches a process through a mapped file (a model as its helper loads it) is no
 //               read operation and is not in the count. Sockets are counted by Windows as "other" operations,
 //               which are not read here.
-// The system has no public way to ask how many bytes a process moved over the network: the network numbers are
-// the app's own count (TransferCounter), as on the Mac. Nothing that is read leaves the process.
+// Nothing that is read leaves the process.
 #if os(Windows)
 import Foundation
 import WinSDK
@@ -36,19 +35,17 @@ public struct WindowsLoadSampler: Sendable {
 
     private let cores: Int
     private let physicalMemory: UInt64
-    private let counter: TransferCounter?
     /// The name of the app's own program, in small letters: a process of that name under the app is another window.
     private let ownName: String
 
-    public init(root: Int32? = nil, counter: TransferCounter? = .shared) {
-        self.init(root: root, counter: counter, windowName: nil)
+    public init(root: Int32? = nil) {
+        self.init(root: root, windowName: nil)
     }
 
     /// `windowName`: the program name that is taken for another window of the app (for tests); `nil`: this program's.
-    init(root: Int32?, counter: TransferCounter?, windowName: String?) {
+    init(root: Int32?, windowName: String?) {
         let own = Int32(bitPattern: GetCurrentProcessId())
         self.root = root ?? own
-        self.counter = counter
         // (All groups of processors: a computer with more than 64 has several.)
         let active = Int(GetActiveProcessorCount(0xFFFF /* ALL_PROCESSOR_GROUPS */))
         cores = active > 0 ? active : max(ProcessInfo.processInfo.activeProcessorCount, 1)
@@ -164,10 +161,7 @@ public struct WindowsLoadSampler: Sendable {
                 depth += 1
             }
         }
-        let transferred = counter?.totals
-        return LoadSample(time: Self.now(), processes: processes, ownProcesses: own,
-                          networkBytesReceived: transferred?.received, networkBytesSent: transferred?.sent,
-                          cores: cores, physicalMemory: physicalMemory)
+        return LoadSample(time: Self.now(), processes: processes, ownProcesses: own, cores: cores, physicalMemory: physicalMemory)
     }
 }
 #endif

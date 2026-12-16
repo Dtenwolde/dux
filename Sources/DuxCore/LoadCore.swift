@@ -10,12 +10,12 @@
 //
 //   load       {"detail": true|false} -> {"shown": false}, or {"shown": true, "interval": seconds} with what
 //              LoadOutline.bars says (the marks' lengths 0...1, "active", "warning", the bars' names, values and
-//              tips) and, with "detail", "detail": what LoadOutline.detail says (the panel's four rows and their
+//              tips) and, with "detail", "detail": what LoadOutline.detail says (the panel's three rows and their
 //              histories)
 //   loadPause  the window stopped asking
 //
 // For pictures and for the checks of the window, `DUX_LOAD_SCENE` names a file: while it holds the name of one
-// of the made-up states (LoadExample.State.named: idle, busy, memory, download), the readings are that state's,
+// of the made-up states (LoadExample.State.named: idle, busy, memory), the readings are that state's,
 // of a made-up computer, and nothing of this one is read; while it is empty, missing or says anything else, the
 // readings are the real ones.
 #if os(Windows)
