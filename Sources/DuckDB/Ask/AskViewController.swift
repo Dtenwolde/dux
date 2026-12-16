@@ -816,7 +816,7 @@ final class AskViewController: NSViewController, NSTextViewDelegate {
             let title = WorkbenchTheme.label(passage.heading, size: 13, weight: .semibold)
             let prose = ProseView(syntax: self.syntax)
             prose.show(AnswerText.blocks(of: passage.text))
-            let source = WorkbenchTheme.label("DuckDB \(info?.duckdbVersion ?? "") documentation, on this Mac" + ((info?.licence).map { " · \($0)" } ?? ""), size: 11, color: .tertiaryLabelColor)
+            let source = WorkbenchTheme.label(AskOutline.passageSource(info), size: 11, color: .tertiaryLabelColor)
             source.lineBreakMode = .byWordWrapping
             source.maximumNumberOfLines = 2
             let stack = AskTheme.stack([title, prose, source], spacing: 8)

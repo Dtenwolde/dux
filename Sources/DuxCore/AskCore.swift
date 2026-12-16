@@ -44,9 +44,12 @@ extension Core {
             state["start"] = start
         }
         closeAskMapsThatWereShut()
-        state["conversations"] = model.conversations.enumerated().map { index, one in
-            ["title": one.title, "current": index == model.selectedConversation, "running": one.isRunning] as [String: Any]
-        }
+        // (The list, and what its menu offers for the one in front: a name, a place up or down, closing.)
+        let conversations = AskOutline.conversations(of: model)
+        state["conversations"] = conversations["list"]
+        state["conversationMenu"] = conversations["menu"]
+        state["renameTitle"] = AskOutline.renameTitle
+        state["renameWords"] = AskOutline.renameWords
         return state
     }
 
@@ -241,6 +244,28 @@ extension Core {
             model.selectConversation((command["index"] as? NSNumber)?.intValue ?? -1)
         case "askClose":
             _ = model.closeConversation(at: model.selectedConversation)
+        case "askSource":
+            // A source of an answer is opened: its passage of the documentation on this computer, as an event with
+            // the heading, the text as prose and where it is from (AskOutline.passage); "missing" when the
+            // documentation has no such passage, and then nothing opens (as on the Mac).
+            let id = text("id"), asked = text("turn"), knowledge = conversation.knowledge
+            Task { @MainActor in
+                var event: [String: Any] = ["event": "askSource", "id": id, "turn": asked]
+                if var passage = await AskOutline.passage(id, in: knowledge) {
+                    passage["source"] = Core.here(passage["source"] as? String ?? "")
+                    event.merge(passage) { known, _ in known }
+                } else {
+                    event["missing"] = true
+                }
+                self.emit(event)
+            }
+            return [:]
+        case "askRename":
+            // The name of the conversation in front; an empty one gives it its first question back (the Mac's rule).
+            model.rename(conversation, to: text("title"))
+        case "askMove":
+            // The conversation in front a place up (-1) or down (1) in the list; it stays in front.
+            guard model.moveConversationInFront(by: (command["by"] as? NSNumber)?.intValue ?? 0) else { return ["moved": false] }
         default:
             return nil
         }

@@ -300,6 +300,8 @@ public sealed partial class MainWindow
 
     private async void RenameTab()
     {
+        // (With a conversation in front the command is "Rename Conversation…", as on the Mac.)
+        if (mode == "ask") { askPane.RenameConversation(); return; }
         if (mode != "sql" || summaryShown) return;
         var state = Core.Call("state");
         var tabs = state.Part("tabs")!.Value.EnumerateArray().ToList();

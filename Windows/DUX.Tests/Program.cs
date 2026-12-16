@@ -142,6 +142,9 @@ public static class Program
         var next = UpdateFeed.Answer(UpdateFeed.Read(Signed(Payload("0.2.0", 2)), Keys), Installed, "x64", Feed);
         Check(next.Kind == UpdateAnswerKind.Newer, "the next build of the same version is an update");
         Check(next.Release.Name(Installed) == "0.2.0 (build 2)", "and is named with its build");
+        // (A preview, 0.2.0 build 1, is offered the first release for Windows, whatever its build number is.)
+        foreach (var build in new[] { 35, 1, 0 })
+            Check(UpdateFeed.Answer(UpdateFeed.Read(Signed(Payload("0.4.0", build)), Keys), Installed, "x64", Feed).Kind == UpdateAnswerKind.Newer, $"0.4.0 (build {build}) is an update of {Installed}");
         // (Number by number: 0.10.0 is above 0.9.0.)
         Check(UpdateFeed.Answer(UpdateFeed.Read(Signed(Payload("0.10.0", 1)), Keys), new Version(0, 9, 0, 40), "x64", Feed).Kind == UpdateAnswerKind.Newer, "0.10.0 is above 0.9.0");
     }

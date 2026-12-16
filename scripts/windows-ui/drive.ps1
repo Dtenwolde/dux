@@ -110,7 +110,10 @@
 # Ask.Input, Ask.Send, Ask.Stop, Ask.Progress, Ask.Model, Ask.New, Ask.Conversations, Ask.Start and Ask.Start.Open,
 # .Sample, .Suggestion.<n>; of the turn <t> of a conversation Ask.Question.<t>, Ask.Edit.<t>, Ask.Log.<t>,
 # Ask.Step.<t>.<n>, Ask.Step.Sql.<t>.<n>, Ask.Proposal.Run.<t>.<n>, Ask.Failure.<t>, Ask.Note.<t>; of a result r<n>
-# Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>; Sidebar.Toggle,
+# Ask.Grid.r<n>, Ask.Chart.r<n>, Ask.ChartToggle.r<n>, Ask.Caption.r<n>, Ask.Value.r<n>, Ask.Sql.r<n>, Ask.Columns.r<n> (which
+# opens Ask.Explorer, with the parts Sql.Explorer has); the sources of the turn <t> Ask.Source.<t>.<n>, and of the passage
+# one opens Ask.Passage.Heading, Ask.Passage.Text.<n>, Ask.Passage.Source; in the list of conversations Ask.Conversation.<n>,
+# Ask.Conversation.Rename, .MoveUp, .MoveDown, .Close, and the dialog's field Ask.Rename.Name; Sidebar.Toggle,
 # Sidebar.Filter, Sidebar.Tree, Sidebar.Item.<database>.<schema>.<table>.<column>, Sidebar.Menu.<action>; Summary.Title,
 # Summary.Facts, Summary.Column.<n>, Summary.Grid; Title.Icon; Sql.Load and Ask.Load (the load bars) with .cpu, .memory
 # and .transfer, and in their flyout Load.Title and Load.Row.<cpu|memory|disk|network>, Load.Value., Load.Warned.,
