@@ -155,7 +155,8 @@ struct CoreTests {
         // At the end of a number's line, how its values are spread, once the profile has it.
         func id() -> [String: Any] { (summary()["columns"] as? [[String: Any]])?.first ?? [:] }
         try await Fixture.wait("the histogram of a number") { (id()["bars"] as? [Double])?.contains(1) == true }
-        #expect((id()["spread"] as? String ?? "").hasPrefix("Histogram from "), "\(id()["spread"] ?? "")")
+        let spread = id()["spread"] as? String ?? ""
+        #expect(spread.hasPrefix("Histogram from "), "\(spread)")
         #expect((summary()["captions"] as? [String])?.last == "Distribution")
         _ = core.call(["cmd": "summaryClose"])
         #expect(core.state()["summary"] is NSNull)
@@ -417,7 +418,8 @@ struct CoreTests {
         let chosen = try #require(sidebar()["select"] as? [String: Any])
         #expect(chosen["path"] as? [String] == led["sidebar"] as? [String] && chosen["count"] as? Int == before + 1)
         #expect(sidebar()["shown"] as? Bool == true && sidebar()["filter"] as? String == "")
-        #expect(rows(sidebar()["nodes"]).contains { $0["path"] as? [String] == chosen["path"] as? [String] })
+        let shown = rows(sidebar()["nodes"]).contains(where: { $0["path"] as? [String] == chosen["path"] as? [String] })
+        #expect(shown)
         #expect((core.state()["summary"] as? [String: Any])?["selected"] as? Bool != true)
         // (A function is neither a place in the statement nor a table: nothing happens.)
         #expect(core.call(["cmd": "definition", "start": (text as NSString).range(of: "length").location + 1, "length": 0]).isEmpty)
@@ -433,9 +435,11 @@ struct CoreTests {
         #expect(preview()?["lead"] as? String == "Preview of" && preview()?["narrowed"] as? Bool == false && view()["part"] == nil)
         #expect(core.call(["cmd": "previewStep", "inwards": true, "start": 25, "length": 0])["handled"] as? Bool == true)
         try await Fixture.wait("the part's rows") { previewed() == ["name"] && crumbs() == ["whole query", ">heavy"] }
-        #expect((Fixture.sql(core)["status"] as? String ?? "").hasPrefix("Preview of CTE heavy"))
+        let narrowed = Fixture.sql(core)["status"] as? String ?? ""
+        #expect(narrowed.hasPrefix("Preview of CTE heavy"))
         #expect(preview()?["narrowed"] as? Bool == true && preview()?["part"] as? [Int] == [15, 42] && view()["part"] as? [Int] == [15, 42])
-        #expect(((preview()?["crumbs"] as? [[String: Any]])?.first?["help"] as? String ?? "").contains("Ctrl+Shift+Down"))
+        let help = (preview()?["crumbs"] as? [[String: Any]])?.first?["help"] as? String ?? ""
+        #expect(help.contains("Ctrl+Shift+Down"))
         // (Nothing further in.) Esc: the whole statement again. A crumb and a click with Ctrl choose the part too.
         #expect(core.call(["cmd": "previewStep", "inwards": true, "start": 25, "length": 0])["handled"] as? Bool == false)
         #expect(core.call(["cmd": "escape"])["handled"] as? Bool == true)
