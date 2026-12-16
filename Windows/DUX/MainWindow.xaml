@@ -228,8 +228,17 @@
              takes a second line in a narrow one before anything of it is cut. -->
         <Border x:Name="SqlStatusBar" Grid.Row="4" MinHeight="26" Padding="16,4,16,5" Background="{ThemeResource LayerOnMicaBaseAltFillColorSecondaryBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-          <TextBlock x:Name="SqlStatus" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                     TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Sql.Status" />
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="SqlStatus" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Sql.Status" />
+            <!-- At the line's end: the load of dux itself, three thin bars (LoadBars.cs). They take none of the line's
+                 height, and their marks end where the line's inset begins. -->
+            <ContentControl x:Name="SqlLoadHost" Grid.Column="1" Margin="0,-2,-6,-2" VerticalAlignment="Center" IsTabStop="False" />
+          </Grid>
         </Border>
         <!-- The summary of a table (SummaryPane.cs): in the place of the editor and the result while its tab is in front. -->
         <Grid x:Name="SummaryHost" Grid.RowSpan="5" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}" />

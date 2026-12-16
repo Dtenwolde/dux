@@ -310,6 +310,77 @@ private func close(_ a: Double, _ b: Double, within tolerance: Double = 1e-9) ->
     }
 }
 
+/// The indicator as plain values, for a window that this package does not draw, and the made-up minutes.
+@Suite struct LoadOutlineTests {
+    @Test func theBarsAsValues() throws {
+        let reading = LoadExample.minute(endingIn: LoadExample.State.named["memory"]!).model.reading
+        let bars = LoadOutline.bars(reading)
+        #expect(bars["active"] as? Bool == true && bars["warning"] as? Bool == true && bars["title"] as? String == "Load of dux")
+        // Every mark's length is a share, and the same one the model has.
+        for key in ["cpu", "memory", "diskRead", "diskWrite", "networkReceive", "networkSend"] {
+            let share = try #require(bars[key] as? Double)
+            #expect(share >= 0 && share <= 1)
+        }
+        #expect(bars["cpu"] as? Double == reading.cpuShare && bars["memory"] as? Double == reading.memoryShare && bars["diskWrite"] as? Double == reading.diskWrite.share)
+        let three = try #require(bars["bars"] as? [[String: Any]])
+        #expect(three.map { $0["id"] as? String } == ["cpu", "memory", "transfer"])
+        #expect(three.map { $0["label"] as? String } == LoadWords.Bar.allCases.map { LoadWords.label($0) })
+        #expect(three.map { $0["value"] as? String } == LoadWords.Bar.allCases.map { LoadWords.value($0, reading) })
+        #expect(three.map { $0["tip"] as? String } == LoadWords.Bar.allCases.map { LoadWords.tip($0, reading) })
+        // (It goes to the window as JSON.)
+        #expect(JSONSerialization.isValidJSONObject(bars))
+        // A share that is no number is no length.
+        var odd = reading
+        odd.cpuShare = .nan
+        odd.memoryShare = 7
+        #expect(LoadOutline.bars(odd)["cpu"] as? Double == 0 && LoadOutline.bars(odd)["memory"] as? Double == 1)
+    }
+
+    @Test func thePanelAsValues() throws {
+        let model = LoadExample.minute(endingIn: LoadExample.State.named["memory"]!).model
+        let detail = LoadOutline.detail(model.reading, history: model.history)
+        #expect(detail["title"] as? String == "Load of dux" && detail["window"] as? String == "Last 60 seconds" && detail["legend"] as? String == "Dashed: writes and uploads")
+        #expect(detail["capacity"] as? Int == 240 && detail["before"] as? String == "−60 s" && detail["now"] as? String == "Now")
+        let rows = try #require(detail["rows"] as? [[String: Any]])
+        #expect(rows.map { $0["title"] as? String } == ["Processor", "Memory", "Disk", "Network"])
+        #expect(rows.map { $0["value"] as? String } == ["6.3 of 10 cores", "13.5 GB of 16 GB", "R 36 MB/s · W 85 MB/s", "↓ 0 KB/s · ↑ 0 KB/s"])
+        #expect(rows[1]["note"] as? String == "Using most of this computer’s memory" && rows[3]["note"] as? String == LoadWords.networkNote)
+        #expect(rows.map { $0["warning"] as? Bool } == [false, true, false, false])
+        // One line for the processor and for memory, two for the transfers (the second one is the dashed one);
+        // every value is a share of the picture's height, a minute of them.
+        let series = rows.map { $0["series"] as? [[Double]] ?? [] }
+        #expect(series.map(\.count) == [1, 1, 2, 2])
+        #expect(series.joined().allSatisfy { $0.count == 240 && $0.allSatisfy { $0 >= 0 && $0 <= 1 } })
+        // Transfers are drawn against the minute's own peak: the larger of the two reaches the top, and what
+        // moved nothing stays at the bottom (it is not blown up to look like something).
+        #expect(series[2][1].max() == 1 && (series[2][0].max() ?? 0) < 0.5 && (series[2][0].max() ?? 0) > 0.3)
+        #expect(series[3].joined().allSatisfy { $0 == 0 })
+        #expect(series[0][0].first == model.history.cpuShare.elements.first.map { ($0 * 10_000).rounded() / 10_000 })
+        #expect(JSONSerialization.isValidJSONObject(detail))
+        // Before anything was measured the panel says so, and has no line to draw.
+        let empty = LoadModel()
+        let nothing = try #require(LoadOutline.detail(empty.reading, history: empty.history)["rows"] as? [[String: Any]])
+        #expect(nothing.map { $0["value"] as? String } == Array(repeating: LoadWords.notMeasured, count: 4))
+        #expect(nothing.allSatisfy { ($0["series"] as? [[Double]] ?? []).allSatisfy(\.isEmpty) })
+    }
+
+    @Test func theMadeUpMinutesEndInTheirStates() throws {
+        for (name, state) in LoadExample.State.named {
+            var (model, example) = LoadExample.minute(endingIn: state)
+            #expect(model.reading.isActive == (name != "idle"), "\(name)")
+            #expect(model.reading.memoryWarning == (name == "memory"), "\(name)")
+            #expect(example.step == 240 && model.history.cpuShare.count == 240)
+            // They go on from where the minute ended, in the same state, a quarter of a second a step.
+            let before = model.reading
+            for _ in 0..<8 { model.ingest(example.next()) }
+            #expect(model.reading.isActive == before.isActive && model.reading.memoryWarning == before.memoryWarning && example.step == 248)
+            #expect(abs(model.reading.cpuShare - before.cpuShare) < 0.05)
+        }
+        let download = LoadExample.minute(endingIn: LoadExample.State.named["download"]!).model.reading
+        #expect(LoadWords.networkValue(download) == "↓ 14 MB/s · ↑ 0 KB/s" && download.networkReceive.share > 0.4)
+    }
+}
+
 #if os(macOS)
 /// The Mac's sampler against the system as it is: what must hold whatever the machine is doing.
 @Suite struct MacLoadSamplerTests {

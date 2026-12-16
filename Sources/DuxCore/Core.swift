@@ -67,6 +67,8 @@ final class Core {
     lazy var traces = TraceCore(core: self)
     /// The Column Explorer beside the editor's result (ExplorerCore.swift).
     lazy var explorer = ExplorerCore(core: self)
+    /// The load of the app itself, for the bars in the status line and under Ask's input (LoadCore.swift).
+    lazy var load = LoadCore(environment: environment)
 
     init(arguments: [String], callback: DuxEventCallback?) throws {
         self.callback = callback
@@ -442,7 +444,7 @@ final class Core {
         case "close":
             close()
         default:
-            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) ?? explorer.command(name, command) { return answer }
+            if let answer = askCommand(name, command) ?? sidebarCommand(name, command) ?? aroundCommand(name, command) ?? filesCommand(name, command) ?? grids.command(name, command) ?? historyCommand(name, command) ?? maps.command(name, command) ?? traces.command(name, command) ?? explorer.command(name, command) ?? loadCommand(name, command) { return answer }
             return editorCall(name, command) ?? ["error": "unknown command \(name)"]
         }
         return [:]
