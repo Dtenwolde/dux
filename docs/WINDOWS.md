@@ -587,7 +587,8 @@ this repository's own `dux-map-build` (`Sources/MapBuild`), built for the machin
 for ARM64. The file is the Mac build's, byte for byte: both builds hold it against the one sum pinned in that
 script (`MAP_SUM`) and stop when it is another file. A second run finds the map there and makes nothing.
 
-`DUX_LOG=<file>` makes the core write a log.
+`DUX_LOG=<file>` makes the core write a log, and `<file>.err` gets what the runtime says when it stops. The
+windows of the app are programs of their own with the same `DUX_LOG`: they share both files (`LastWords.swift`).
 `DUX_WINDOW_STATE=<folder>` keeps what the window remembers about itself (the sidebar's width, whether it is
 shown) in that folder instead of the person's. `DUX_ASK_SCRIPT=<file>` plays answers from a file in place of a
 model (`Sources/DuxCore/ScriptedAsk.swift` says how it is written; `scripts/windows-ui/ask-script.json` is one):
