@@ -45,6 +45,9 @@ final class Core {
     private var closing = false
     /// (For the files beside this one: AskCore.swift, SidebarCore.swift.)
     let chips = AskChipDetails()
+    /// The panels of the maps of an answer's results, by the result's id, and the number of the last one (AskCore.swift).
+    var askMapPanels: [String: AskMapPanel] = [:]
+    var askMapNumber = 0
     var sample: AskSample?
     var scripted: ScriptedAsk?
     var sidebar = SidebarCore()
@@ -92,9 +95,6 @@ final class Core {
         // (Text is written a moment after it changed, as the Mac's windows do with a session store.)
         model.saveDelay = 0.1
         if model.tabs.isEmpty { _ = model.newTab() }
-        // The window does not draw the map of an answer yet: the model is not given the `map` tool, and an answer
-        // that asks for a map has its rows. (The shared rules draw one wherever they are not told otherwise.)
-        model.forEveryConversation { $0.drawsMaps = false }
         if session.window.mode != WindowMode.terminal.rawValue, session.window.surface == WorkSurface.ask.rawValue { mode = "ask" }
         model.onTabChange = { [weak self] tab, change in
             if change != .text {
@@ -195,7 +195,7 @@ final class Core {
             return
         }
         guard let runtime = LlamaRuntime.make(home: home, environment: environment) else {
-            unavailable = "Asking is not part of this build: the model's helper (\(LlamaRuntime.helperName)) is not beside the program.\n\nSQL and Terminal work without it."
+            unavailable = "Ask is not available in this build: the model's helper program (\(LlamaRuntime.helperName)) is missing from the app's folder.\n\nSQL and Terminal work without it."
             return
         }
         self.runtime = runtime
@@ -205,9 +205,15 @@ final class Core {
         self.setup = setup
         setup.onChange = { [weak self] in self?.modelsChanged() }
         setup.start()
-        // Where the model computes, behind "In use" in the list, as the helper says it.
-        runtime.assistant.helper.onAcceleration { [weak setup] found in
-            Task { @MainActor in setup?.runs(on: found?.words) }
+        // Where the model computes, behind "In use" in the list: as the helper says it once it has loaded the
+        // model, and until then (and after it has stopped) what is expected, said as an expectation.
+        setup.expectation = LlamaRuntime.expectation(home: home, environment: environment)
+        // The advice about the models (which one is recommended, which will be slow) goes by the same finding:
+        // a first loading that shows a graphics card in use, or a later one that shows none, changes it at once.
+        let learning = listed as? LlamaModelLibrary
+        runtime.assistant.helper.onAcceleration { [weak setup, weak learning, home, environment] found in
+            if found != nil { learning?.learn(compute: LlamaRuntime.compute(home: home, environment: environment)) }
+            Task { @MainActor in setup?.runs(on: found?.words, again: found?.expected()) }
         }
     }
 

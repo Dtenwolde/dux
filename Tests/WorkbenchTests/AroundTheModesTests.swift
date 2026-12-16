@@ -27,8 +27,8 @@ private let windowsSources: String = {
 /// Figures as the core gives them on Windows (Sources/DuxCore/AroundCore.swift), with stand-ins: this test is
 /// about the pages naming only what is given, not about the numbers.
 private let figureNames = ["app", "version", "issues", "model.name", "model.download", "model.memory", "model.source", "model.licence", "model.minimum", "model.folder",
-                           "ask.seconds", "ask.statement-seconds", "chart.rows", "archive.files", "archive.size", "preview.rows", "preview.time", "text.default", "text.smallest", "text.largest",
-                           "folder.support", "folder.caches", "closed.count", "duckdb.version", "model.larger"]
+                           "ask.seconds", "ask.statement-seconds", "chart.rows", "map.rows", "archive.files", "archive.size", "preview.rows", "preview.time", "text.default", "text.smallest", "text.largest",
+                           "folder.support", "folder.caches", "closed.count", "duckdb.version", "model.larger", "model.small.name", "model.small.download"]
 
 private let windowsPages: [HelpTopic: HelpDocument] = {
     var values = Dictionary(uniqueKeysWithValues: figureNames.map { ($0, "x") })

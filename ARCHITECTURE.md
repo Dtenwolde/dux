@@ -586,8 +586,14 @@ a field of a list of structs, UNNEST, a decimal comma, a date in another notatio
 question that names a file or a folder comes with what the app sees of it (`AskFileFacts`)
 and the columns of the files (`AskTools.columnFacts`: of a folder, every kind of file in it). The conversation accumulates: every request carries the turns
 before it as they happened (`ConversationTurn.steps`: the statements with what the model
-read), behind an unchanging head (the working method, the cheat-sheet, what there is), so
-the helper evaluates only what is new; when it no longer fits, the oldest turns are replaced
+read), behind an unchanging head (the working method, the cheat-sheet without its reference
+sections, what there is), so the helper evaluates only what is new. The head is kept short, because it is read
+before the first word of the first answer, and on a computer whose processor computes the
+model that is 12 to 25 seconds for every 1,000 tokens: of the cheat-sheet a conversation gets
+the sections in `LlamaAgentPrompt.sheetSections` (not the ones about text, joins, geometry and
+output, which the model looks up with `search_documentation`; the fixed pipeline, which has no
+tool, keeps the whole sheet), and a program can hold the tables it is told of to fewer
+characters (`AskConversationModel.schemaCharacters`, `AskTools.schemaCharacters(for:)`); when it no longer fits, the oldest turns are replaced
 by the summaries the app wrote (`ConversationTurn.summary`), never dropped. The runtime
 holds the loop: at most `AskConversationModel.maxToolCalls` (8) statements and
 `LlamaAssistant.agentSeconds` (180) a question; a statement that ran already is not run
@@ -1235,7 +1241,8 @@ gate, the row limit, the rows the model reads), and then the rows go on the map:
   latitude has a "Map" switch (`AskMaps.mayHaveMap`, `AskConversationModel.showMap`), also
   when the model did not ask for a map.
 - **What the model knows**: a paragraph of the working method that goes with the tool
-  (`LlamaAgentPrompt.maps`), a section of the cheat-sheet about GEOMETRY values, and two
+  (`LlamaAgentPrompt.maps`), a section of the cheat-sheet about GEOMETRY values (which the
+  fixed pipeline is given; a conversation looks it up), and two
   passages of the app's own that `search_documentation` finds before the pack's
   (`AskNotes`: how rows get onto a map, and what DuckDB does with geometries with and without
   the spatial extension). A test holds what they say to DuckDB (`AskMapTests`).
@@ -1251,13 +1258,19 @@ Another platform shows the same block with its own panel. The conversation as va
 and `mapColumns` (what it is drawn from); a `.map` block whose map is shown has no grid. The
 view calls `AskConversationModel.showMap` for the switch (the answer is the sentence to show
 when there is no map) and draws `AskMaps.scene` of the result's rows: the shapes with their
-names, radii and colours, the title for the window, the notes under the map. Until a platform
-has that view its program says so to every conversation (`AskConversationModel.drawsMaps`,
+names, radii and colours, the title for the window, the notes under the map. A program whose
+window has no such view says so to every conversation (`AskConversationModel.drawsMaps`,
 handed to `AskTools.drawsMaps`): the tool is not offered to the model there, and the
 paragraph and the passages go with the tool. The shared rules themselves draw a map wherever
-they are not told otherwise, so their tests are the same on every platform. The core of the
-Windows app says no for now (a test of the core states it) and has the switch and the
-scene's words as commands (`askMap`, `askMapScene`).
+they are not told otherwise, so their tests are the same on every platform.
+
+The Windows app shows the block with the map panel of its grid (`docs/WINDOWS.md`, "The map
+panel"): the core hands the scene's shapes to the map's side (`askMapPanel`; `askMapWindow`
+for a window of its own), which draws `Geometry`'s `MapScene`. That is why a shape's name,
+radius and place in the palette are also in `Geometry` (`MapItem`; `MapSceneBuilder` writes
+the names where there is room and leaves the world's names the rest; `MapSession.readout`
+says the name under the pointer), with the same rules as the Mac's `MapRenderer`. The switch
+and the scene's words are commands as well (`askMap`, `askMapScene`).
 
 Not built: colouring the shapes by a column (it needs a legend); a click on a shape that
 selects its row; a map in the SQL editor's results beyond the grid's own.

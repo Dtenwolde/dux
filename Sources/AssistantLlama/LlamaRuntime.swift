@@ -220,6 +220,69 @@ public struct LlamaRuntime {
         #endif
     }
 
+    /// Where the model in use is expected to compute, for the list of models while no helper has loaded it:
+    /// "will run on Apple M3 Max", "will run on the processor". Never said as a fact: the helper's own report
+    /// (`LlamaAcceleration`) is that. On a Mac the system names the graphics processor. On Windows the helper for
+    /// graphics cards finds out when it loads a model, so what it found the last time is expected again; before
+    /// its first loading the sentence says both ways it can go.
+    public static func expectation(home: String = NSHomeDirectory(), bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
+        let (graphics, remembered) = graphicsHelperState(home: home, bundle: bundle, environment: environment)
+        return expectation(compute: compute(environment: environment), layers: gpuLayers(environment: environment), graphics: graphics, remembered: remembered)
+    }
+
+    /// The helper for graphics cards of this build on this computer, and what it said the last time it loaded a model.
+    private static func graphicsHelperState(home: String, bundle: Bundle, environment: [String: String]) -> (GraphicsHelper, LlamaAcceleration?) {
+        #if os(Windows)
+        guard let plain = helper(bundle: bundle, environment: environment), setting("GPU", environment)?.lowercased() != "off",
+              FileManager.default.isExecutableFile(atPath: plain.deletingLastPathComponent().appendingPathComponent(graphicsHelperName).path) else { return (.none, nil) }
+        guard graphicsHelper(beside: plain, environment: environment) != nil else { return (.cannotStart, nil) }
+        return (.chosen, LlamaAcceleration.remembered(in: stateDirectory(home: home, environment: environment), helper: graphicsHelperName))
+        #else
+        return (.none, nil)
+        #endif
+    }
+
+    /// What the models of this computer are computed on, for the advice about them (which one is recommended,
+    /// which will be slow). As `compute(environment:)` says it, except where the helper for graphics cards is
+    /// the one that will be started: there the answer is what that helper found the last time it loaded a
+    /// model, and before its first loading it is not known.
+    public static func compute(home: String, bundle: Bundle = .main, environment: [String: String] = ProcessInfo.processInfo.environment) -> ModelCompute {
+        let (graphics, remembered) = graphicsHelperState(home: home, bundle: bundle, environment: environment)
+        return compute(build: compute(environment: environment), layers: gpuLayers(environment: environment), graphics: graphics, remembered: remembered)
+    }
+
+    /// The same from its parts (as `expectation(compute:layers:graphics:remembered:)`).
+    public static func compute(build: ModelCompute, layers: Int = LlamaHelperConfiguration.allLayers, graphics: GraphicsHelper = .none, remembered: LlamaAcceleration? = nil) -> ModelCompute {
+        guard layers > 0 else { return .processor }
+        switch graphics {
+        case .none: return build
+        case .cannotStart: return .processor
+        case .chosen: return remembered?.compute ?? .undetermined
+        }
+    }
+
+    /// The helper for graphics cards that some builds have beside the plain one (`graphicsHelperName`).
+    public enum GraphicsHelper: Sendable, Equatable {
+        /// Not part of this build, or switched off: what the build computes on stands.
+        case none
+        /// It is there, and this computer has nothing it could start with (no graphics driver with Vulkan).
+        case cannotStart
+        /// It is the helper that will be started.
+        case chosen
+    }
+
+    /// The same from its parts. `layers`: how many layers a graphics card is given (0: none, the processor
+    /// only); `remembered`: what the helper for graphics cards said the last time it loaded a model.
+    public static func expectation(compute: ModelCompute, layers: Int = LlamaHelperConfiguration.allLayers, graphics: GraphicsHelper = .none, remembered: LlamaAcceleration? = nil) -> String {
+        guard layers > 0 else { return ModelCompute.processor.expected }
+        switch graphics {
+        case .none: return compute.expected
+        case .cannotStart: return ModelCompute.processor.expected + ": no graphics card it can use was found"
+        case .chosen:
+            return remembered?.expected(counts: false) ?? ModelCompute.undetermined.expected
+        }
+    }
+
     #if canImport(Metal)
     /// The graphics processor Metal gives a program by default; `nil`: none.
     private static let systemGraphics: ModelCompute.Graphics? = MTLCreateSystemDefaultDevice().map { device in
@@ -239,7 +302,7 @@ public struct LlamaRuntime {
         var files: [URL] = []
         if let path = setting("MODEL_PATH", environment) { files.append(URL(fileURLWithPath: path)) }
         return LlamaModelLibrary(directory: supportDirectory(home: home, environment: environment).appendingPathComponent("Models", isDirectory: true), readOnlyDirectories: folders, files: files,
-                                 compute: compute(environment: environment))
+                                 compute: compute(home: home, bundle: bundle, environment: environment))
     }
 
     /// Where the model computes on the processor (Windows, Linux without a graphics card) it is kept for half an

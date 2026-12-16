@@ -113,8 +113,10 @@ public sealed partial class MainWindow : Window
             case "editor": editor.Assist(); break;
             case "explorer": ExplorerHeard(e); break;
             case "chart": if (e.Text("target").StartsWith("ask:")) askPane.Chart(e); else ShowChart(e); break;
+            case "askMapPanel": case "askMap": askPane.Map(e); break;
             case "alert": Alert(e.Text("title"), e.Text("text")); break;
-            case "saved": Render(); break;
+            // (Saved from the question before closing: the closing goes on. The database is a file now.)
+            case "saved": Render(); if (e.Flag("close")) CloseAsThePersonDoes(); break;
             case "terminal": terminal.Changed(); break;
             case "closed": reallyClosing = true; Close(); break;
         }

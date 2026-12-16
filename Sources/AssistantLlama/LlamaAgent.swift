@@ -66,9 +66,28 @@ public enum LlamaAgentPrompt {
         Maps: when the question is about where things are (where, places, a route, areas, "on a map"), call map instead of run_query: one row for each place, with a GEOMETRY column or with the longitude and the latitude as two number columns (no extension needed), and label for the column that names the places. "Where are our stores?": sql SELECT name, lon, lat FROM stores, lon lon, lat lat, label name. Cite the result as usual; the map stands there. Data without positions has no map: answer with its rows and say so.
         """
 
+    /// The sections of the cheat-sheet a conversation begins with, by how their `## ` headings begin. Left out are
+    /// the ones about text and regular expressions, joins and reshaping, geometry and output: reference, which the
+    /// model looks up with search_documentation when it needs it. That makes the prompt some 640 tokens shorter,
+    /// which on a computer whose processor computes the model is 8 to 16 seconds before the first word.
+    /// (Measured, with the 9B and the 4B model: answers are as good as with the whole sheet. Without the sections
+    /// about dates and about lists as well they are not: questions the wording was never tried on lost about one
+    /// answer in ten, each of the two sections about half of that. So those stay, although they are the longest.)
+    /// The fixed pipeline, `LlamaPrompt`, has no tool to look anything up with and keeps the whole sheet.
+    public static let sheetSections = ["Changed in 2.0", "Friendly SQL", "Dates and times", "Lists, structs, maps", "Files are tables"]
+
+    /// The cheat-sheet as a conversation gets it: its introduction and `sheetSections`. A text that has none of
+    /// those sections is not this sheet and is taken whole.
+    public static func sheet(_ text: String) -> String {
+        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n## ")
+        let kept = parts.dropFirst().filter { part in sheetSections.contains { part.hasPrefix($0) } }
+        guard !kept.isEmpty else { return parts.joined(separator: "\n## ") }
+        return ([parts[0]] + kept.map { "## " + $0 }).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.joined(separator: "\n\n")
+    }
+
     public static func system(cheatSheet: String?, context: String, maps: Bool = false) -> String {
         var parts = [maps ? method + "\n" + self.maps : method]
-        if let cheatSheet, !cheatSheet.isEmpty { parts.append(cheatSheet.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if let cheatSheet, !cheatSheet.isEmpty { parts.append(sheet(cheatSheet)) }
         if !context.isEmpty { parts.append("## What there is\n" + context) }
         return parts.joined(separator: "\n\n")
     }

@@ -1,5 +1,5 @@
 // A stand-in for llama-server, for the tests of AssistantLlama: the same command line, the
-// same two endpoints (GET /health, POST /v1/chat/completions as server-sent events), the same
+// same endpoints (GET /health, GET /v1/models, POST /v1/chat/completions as server-sent events), the same
 // key check, and the ways the real one fails. A program of its own, as the real helper is,
 // built for the system the tests run on; it listens on 127.0.0.1.
 //
@@ -11,6 +11,8 @@
 //                        second; reads: before an answer it says twice how far it is with reading the prompt)
 //                        (deaf: does not end when asked to, SIGTERM, as a helper that is busy with a model may not
 //                        for a while; on Windows, where a helper is never asked, it is `ok`)
+//   FAKE_LLAMA_LATE      a port: started on that one, it does not get to it for half a minute, and then finds it
+//                        taken (as a helper that is slow to start finds a port that another program took meanwhile)
 //   FAKE_LLAMA_ANSWERS   a JSON file with a list of answers, given in order (the last one repeats)
 //   FAKE_LLAMA_STATE     a directory: requests.jsonl (every start and request), and counters
 import Foundation
@@ -75,6 +77,11 @@ if mode == "port-once", count("port") == 0 {
     say("srv  start: couldn't bind HTTP server socket, hostname: \(host), port: \(port)")
     exit(1)
 }
+if port != 0, environment["FAKE_LLAMA_LATE"] == String(port) {
+    Thread.sleep(forTimeInterval: 30)
+    say("srv  start: couldn't bind HTTP server socket, hostname: \(host), port: \(port)")
+    exit(1)
+}
 #if !os(Windows)
 if mode == "deaf" { signal(SIGTERM, SIG_IGN) }
 #endif
@@ -110,6 +117,15 @@ func answer(_ connection: LoopbackServer.Connection) {
         if request.path == "/health" {
             if Date() < loadedAt { return reply(503, ["error": ["message": "Loading model", "type": "unavailable_error", "code": 503]]) }
             return reply(200, ["status": "ok"])
+        }
+        if request.path == "/v1/models" {
+            // (As the real server: first whether the model is there, then the key.)
+            if Date() < loadedAt { return reply(503, ["error": ["message": "Loading model", "type": "unavailable_error", "code": 503]]) }
+            if key.isEmpty || request.headers["authorization"] != "Bearer " + key {
+                note(["unauthorized": request.path])
+                return reply(401, ["error": ["message": "Invalid API Key", "type": "authentication_error", "code": 401]])
+            }
+            return reply(200, ["object": "list", "data": [["id": argument("-m") ?? "", "object": "model"]]])
         }
         return reply(404, ["error": ["message": "not found"]])
     }

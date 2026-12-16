@@ -105,12 +105,19 @@ internal sealed class TurnView : StackPanel
         // The answer.
         var places = new List<string>();
         var proposals = 0;
+        var paragraphs = 0;
         foreach (var block in turn.Part("blocks")!.Value.EnumerateArray())
         {
             switch (block.Text("kind"))
             {
                 case "prose":
-                    foreach (var piece in block.Part("blocks")!.Value.EnumerateArray()) Children.Add(Prose(piece));
+                    foreach (var piece in block.Part("blocks")!.Value.EnumerateArray())
+                    {
+                        var said = Prose(piece);
+                        // (The paragraphs of an answer, counted through it, for checks.)
+                        AutomationProperties.SetAutomationId(said, "Ask.Prose." + Ordinal + "." + ++paragraphs);
+                        Children.Add(said);
+                    }
                     break;
                 case "data":
                     var place = block.Text("place");
@@ -353,7 +360,7 @@ internal sealed class TurnView : StackPanel
     }
 }
 
-/// <summary>A result in an answer: its statement (folded or not), its chart when the switch is on, its rows, and the line of its switches.</summary>
+/// <summary>A result in an answer: its statement (folded or not), its chart or its map when their switch is on, its rows, and the line of its switches.</summary>
 internal sealed class DataView : StackPanel
 {
     private const double ChartHeight = 300;
@@ -368,8 +375,20 @@ internal sealed class DataView : StackPanel
     private readonly StackPanel sqlRow = new() { Spacing = 6 };
     private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly TextBlock value = new() { FontSize = 30, FontWeight = Ui.SemiBold, IsTextSelectionEnabled = true, Visibility = Visibility.Collapsed };
+    // The rows on the map of the world: the window's map panel (MapPanel.cs, the one under a row of a grid) in a card
+    // of its own, as high as the hand makes it, with the lines under it that say what is not on it.
+    private const double MapHeight = 320, MapHeightLeast = 120, MapHeightMost = 900;
+    private readonly Border mapCard = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Visibility = Visibility.Collapsed };
+    private readonly Border mapHost = new() { Height = MapHeight };
+    private readonly Splitter mapEdge = new();
+    private readonly TextBlock mapStatus = Ui.Caption("");
+    private readonly TextBlock mapNotes = Ui.Caption("");
+    private readonly TextBlock mapSaid = Ui.Caption("");
+    private MapPanel? map;
+    private string mapPanel = "";
+    private double mapHeight = MapHeight;
     private string shown = "", chartFor = "", key = "", id = "";
-    private bool showsChart;
+    private bool showsChart, showsMap;
 
     public string Target => "ask:" + id;
     public bool HasGrid => grid != null && card.Visibility == Visibility.Visible;
@@ -386,7 +405,31 @@ internal sealed class DataView : StackPanel
         chartBox.Children.Add(chartNote);
         chartBox.SizeChanged += (_, _) => RequestChart();
         chartCard.Child = chartBox;
-        foreach (var view in new FrameworkElement[] { value, sqlRow, chartCard, card, tools }) Children.Add(view);
+        var mapBox = new Grid();
+        mapBox.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        mapBox.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        mapBox.Children.Add(mapHost);
+        Grid.SetRow(mapEdge, 1);
+        mapBox.Children.Add(mapEdge);
+        mapCard.Child = mapBox;
+        // (The map is a picture to the card's edge: its upper corners are rounded with the card's.)
+        mapHost.SizeChanged += (_, e) =>
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(mapHost);
+            visual.Clip = map == null ? null : visual.Compositor.CreateRectangleClip(0, 0, (float)e.NewSize.Width, (float)e.NewSize.Height,
+                new System.Numerics.Vector2(7), new System.Numerics.Vector2(7), System.Numerics.Vector2.Zero, System.Numerics.Vector2.Zero);
+        };
+        mapStatus.HorizontalAlignment = HorizontalAlignment.Center;
+        mapStatus.Margin = new Thickness(16);
+        mapNotes.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetName(mapEdge, "Height of the map");
+        ToolTipService.SetToolTip(mapEdge, "Drag to make the map higher or lower");
+        mapEdge.Moved += by =>
+        {
+            mapHeight = Math.Clamp(mapHeight + by, MapHeightLeast, MapHeightMost);
+            if (map != null) mapHost.Height = mapHeight;
+        };
+        foreach (var view in new FrameworkElement[] { value, sqlRow, chartCard, mapCard, mapNotes, card, tools }) Children.Add(view);
     }
 
     public void Forget() { shown = ""; chartFor = ""; }
@@ -451,6 +494,17 @@ internal sealed class DataView : StackPanel
         AutomationProperties.SetAutomationId(chart, "Ask.Chart." + place);
         if (showsChart) RequestChart(); else { chartFor = ""; chart.Source = null; }
 
+        // The result on the map of the world when its switch is on: above its rows, or in their place when the map was asked for.
+        showsMap = block.Flag("map") && result != null;
+        mapCard.Visibility = showsMap ? Visibility.Visible : Visibility.Collapsed;
+        mapCard.BorderBrush = Ui.Brush("CardStrokeColorDefaultBrush");
+        mapCard.Background = Ui.Brush("CardBackgroundFillColorDefaultBrush");
+        AutomationProperties.SetAutomationId(mapStatus, "Ask.MapStatus." + place);
+        AutomationProperties.SetAutomationId(mapNotes, "Ask.MapNotes." + place);
+        AutomationProperties.SetAutomationId(mapSaid, "Ask.MapSaid." + place);
+        AutomationProperties.SetAutomationId(mapEdge, "Ask.MapEdge." + place);
+        if (showsMap) { mapSaid.Text = ""; RequestMap(); } else DropMap();
+
         tools.Children.Clear();
         var caption = Ui.Caption(block.Text("caption"));
         AutomationProperties.SetAutomationId(caption, "Ask.Caption." + place);
@@ -466,11 +520,83 @@ internal sealed class DataView : StackPanel
             button.Click += (_, _) => Core.Call("askChart", ("id", result_id), ("on", !on));
             tools.Children.Add(button);
         }
+        if (block.Flag("mapOffered"))
+        {
+            var on = showsMap;
+            var button = new ToggleButton { IsChecked = on, Padding = new Thickness(8, 3, 10, 4), MinHeight = 0 };
+            Ui.Fill(button, "Map", "\uE707");
+            Ui.Name(button, "Ask.MapToggle." + place, "Map");
+            ToolTipService.SetToolTip(button, on ? "Hide the map" : "Show the rows on a map");
+            var result_id = id;
+            button.Click += (_, _) => Core.Call("askMap", ("id", result_id), ("on", !on));
+            tools.Children.Add(button);
+        }
         if (block.Flag("rerunOffered"))
         {
             var result_id = id;
             tools.Children.Add(Ui.Small("Run Again", "\uE72C", "Ask.Rerun." + place, () => Core.Call("askRerun", ("id", result_id)), "Run the statement again to see its rows"));
         }
+        // (Why the switch did not bring a map, said beside it.)
+        if (mapSaid.Text.Length > 0) tools.Children.Add(mapSaid);
+    }
+
+    // MARK: the map
+
+    /// <summary>Asks the core for the panel of this result's map: the one it has, or a new one whose rows are being read.</summary>
+    private void RequestMap()
+    {
+        var answer = Core.Call("askMapPanel", ("id", id));
+        if (answer.Text("panel").Length == 0) { MapSays("No map was drawn: the rows are no longer kept."); return; }
+        MapTold(answer, mine: true);
+    }
+
+    /// <summary>What the core says about the map: with the answer to the request, and when the rows are read.</summary>
+    public void MapTold(JsonElement e, bool mine = false)
+    {
+        var panel = e.Text("panel");
+        if (!showsMap || (!mine && panel != mapPanel)) return;
+        if (e.Text("problem") is { Length: > 0 } problem) { mapPanel = panel; MapSays(problem); return; }
+        if (e.Flag("reading")) { if (panel != mapPanel) { mapPanel = panel; MapSays("Reading the rows\u2026"); } return; }
+        if (panel == mapPanel && map != null) return;
+        mapPanel = panel;
+        var made = new MapPanel(panel, "Ask.Map." + place, inline: true);
+        var result_id = id;
+        made.OpenInWindow += () => Core.Call("askMapWindow", ("id", result_id));
+        // (The core gave the panel back, with a conversation that was not in front: it has a new one for a map that is shown.)
+        made.Gone += () => { if (ReferenceEquals(map, made)) { map = null; mapPanel = ""; if (showsMap) RequestMap(); } };
+        map = made;
+        mapHost.Height = mapHeight;
+        mapHost.Child = made;
+        mapEdge.Visibility = Visibility.Visible;
+        var notes = e.Part("notes") is { ValueKind: JsonValueKind.Array } lines ? string.Join(" ", lines.EnumerateArray().Select(l => l.GetString())) : "";
+        mapNotes.Text = notes;
+        mapNotes.Visibility = notes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>A sentence in the place of the map: while its rows are read, or why there is none.</summary>
+    private void MapSays(string text)
+    {
+        map = null;
+        mapStatus.Text = text;
+        mapHost.Height = double.NaN;
+        mapHost.Child = mapStatus;
+        mapEdge.Visibility = Visibility.Collapsed;
+        mapNotes.Visibility = Visibility.Collapsed;
+    }
+
+    private void DropMap()
+    {
+        map = null;
+        mapPanel = "";
+        mapHost.Child = null;
+        mapNotes.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>The "Map" switch did not bring a map: the sentence that says why, beside the switch.</summary>
+    public void MapSwitchSaid(string problem)
+    {
+        mapSaid.Text = problem;
+        if (mapSaid.Parent == null) tools.Children.Add(mapSaid);
     }
 
     private void RequestChart()
