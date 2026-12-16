@@ -54,10 +54,7 @@ PY="$(command -v python3)" || fail "python3 not found"
 
 # ---- 1. the files
 step "checking the files against release-macos.json"
-# Prints: the version, then one line "<sha256> <name> <where it is in the folder>" per file to
-# upload, the feed last. (A file is put on the release under its name; one that the summary
-# gives a "path" is in a folder of its own, like the disk image under its former name, which
-# cannot be beside the one whose name differs from it only in capitals.)
+# Prints: the version, then one line "<sha256> <name>" per file to upload, the feed last.
 LIST="$("$PY" -I - "$SUMMARY" "$DIR" "$RELEASE_TAG" "${RELEASE_COMMIT:-}" <<'PY'
 import hashlib, json, os, re, sys
 summary_path, folder, tag, commit = sys.argv[1:5]
@@ -73,8 +70,12 @@ if commit and s.get("commit") != commit: stop("the files were built from %s, the
 version = s.get("version", "")
 if tag != "v" + version: stop("version %s does not belong to tag %s" % (version, tag))
 feed = s.get("feedUrl", "").rsplit("/", 1)[-1]
-# The disk image under its fixed name, and once more under the former name of that file (links to it are out in the world).
-wanted = ["dux-%s-macos.zip" % version, "dux-%s.dmg" % version, "dux.dmg", "DUX.dmg", feed]   # DUX.dmg: the former name
+# The disk image under its fixed name once, as dux.dmg. Not under the former name of that file,
+# DUX.dmg, as well: on GitHub names that differ only in capitals are one name, the second upload
+# is refused, and the links to the former name are served by dux.dmg (release/fixed-names.sh).
+wanted = ["dux-%s-macos.zip" % version, "dux-%s.dmg" % version, "dux.dmg", feed]
+if len(set(name.lower() for name in wanted)) != len(wanted):
+    stop("two files to upload have one name when capitals are ignored: %s" % ", ".join(wanted))
 have = {f["name"]: f for f in s.get("files", [])}
 for kind in ("app", "dmg"):
     if (s.get("notarization", {}).get(kind) or {}).get("status") != "Accepted":
@@ -83,19 +84,16 @@ print(version)
 for name in wanted:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) or name not in have:
         stop("release-macos.json does not list %s" % name)
-    where = have[name].get("path", name)
-    if not re.fullmatch(r"(?:[A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*", where) or where.rsplit("/", 1)[-1] != name:
-        stop("release-macos.json says %s is at %r" % (name, where))
-    path = os.path.join(folder, where)
+    path = os.path.join(folder, name)
     if not os.path.isfile(path): stop("%s is not there" % path)
-    if name not in os.listdir(os.path.dirname(path)): stop("%s is not written that way in its folder" % path)
+    if name not in os.listdir(folder): stop("%s is not written that way in its folder" % path)
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     if h.hexdigest() != have[name]["sha256"] or os.path.getsize(path) != have[name]["bytes"]:
         stop("%s is not the file release-macos.json describes" % name)
-    print("%s %s %s" % (have[name]["sha256"], name, where))
+    print("%s %s" % (have[name]["sha256"], name))
 PY
 )"
 VERSION="$(printf '%s\n' "$LIST" | sed -n 1p)"
@@ -138,14 +136,14 @@ fi
 # ---- 3. upload
 step "uploading"
 UPLOAD=()
-while read -r sha name where; do
+while read -r sha name; do
   there="$(printf '%s\n' "$STATE" | awk -v n="$name" '$1 == "uploaded" && $2 == n {print $3}')"
   if [ "$there" = "sha256:$sha" ]; then
     echo "$name is there already, the same file"
   elif [ -n "$there" ]; then
     fail "$name is on the release with other content ($there): a released file is never replaced. Release a new version instead."
   else
-    UPLOAD+=("$DIR/$where")
+    UPLOAD+=("$DIR/$name")
   fi
 done <<< "$FILES"
 # One by one, in the order of the list: the feed names the archive, so it goes last.
@@ -159,7 +157,7 @@ done
 # ---- 4. read back
 step "reading the release back"
 STATE="$(release_state)"
-while read -r sha name where; do
+while read -r sha name; do
   there="$(printf '%s\n' "$STATE" | awk -v n="$name" '$1 == "uploaded" && $2 == n {print $3}')"
   [ "$there" = "sha256:$sha" ] || fail "$name on the release is ${there:-missing}, expected sha256:$sha"
   echo "$name  sha256:$sha"
