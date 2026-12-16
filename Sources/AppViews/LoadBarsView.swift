@@ -54,7 +54,7 @@ public final class LoadBarsView: NSView, LoadObserver, NSPopoverDelegate {
     public static let fadeOut: CFTimeInterval = 0.3
 
     private let reduceMotion: () -> Bool
-    private let canBeSeen: (NSView) -> Bool
+    private let canBeSeen: @MainActor (NSView) -> Bool
     /// Where the readings come from; nil for a view that is shown readings by hand (pictures, tests).
     public weak var monitor: LoadMonitor? {
         didSet {
@@ -84,7 +84,7 @@ public final class LoadBarsView: NSView, LoadObserver, NSPopoverDelegate {
     /// screen and not covered. Both are given by tests.
     public init(monitor: LoadMonitor? = nil,
                 reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
-                canBeSeen: @escaping (NSView) -> Bool = { $0.window?.occlusionState.contains(.visible) ?? false }) {
+                canBeSeen: @escaping @MainActor (NSView) -> Bool = { $0.window?.occlusionState.contains(.visible) ?? false }) {
         self.reduceMotion = reduceMotion
         self.canBeSeen = canBeSeen
         elements = LoadWords.Bar.allCases.map { LoadBarElement(bar: $0) }

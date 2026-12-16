@@ -235,10 +235,8 @@ public final class LocalEngine: Engine, @unchecked Sendable {
     }
 
     public func open(_ location: DatabaseLocation, options: InstanceOptions) async throws -> Instance {
-        var key: String?
-        if let file = location.fileURL {
-            let path = LocalEngine.key(file)
-            key = path
+        let key = location.fileURL.map { LocalEngine.key($0) }
+        if let file = location.fileURL, let path = key {
             // The place is taken before the file is opened, so that two opens at once cannot both win.
             let taken: Bool = looking { seen in
                 if !holders(of: path, &seen).isEmpty || reserved.contains(path) { return true }

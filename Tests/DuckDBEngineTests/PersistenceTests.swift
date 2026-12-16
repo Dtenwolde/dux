@@ -224,7 +224,7 @@ extension Scratch {
         let scratch = try Scratch()
         let directory = scratch.engine.configuration.resultStoreDirectory
         let process = Process()
-        process.executableURL = try #require(KeptResults.helper)
+        process.executableURL = KeptResults.helper
         process.arguments = ["--engine-check", "--write-results", directory.path, "crash"]
         let output = Pipe()
         process.standardOutput = output

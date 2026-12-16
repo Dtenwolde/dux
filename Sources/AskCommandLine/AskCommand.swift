@@ -81,7 +81,7 @@ public enum AskCommand {
             print("usage: \(program) \"<question>\" [--then \"<follow-up>\"]... [--database <file>] [--model <file.gguf>] [--rows <n>] [--steps <n>] [--pipeline]")
             exit(2)
         }
-        Task { @MainActor in
+        Task { @MainActor [questions, places, database, model, rows, steps, pipeline, schemaCharacters, json, jsonRows] in
             let code = await converse(questions, home: home, places: places, database: database, model: model, rows: rows, steps: steps, pipeline: pipeline,
                                       schemaCharacters: schemaCharacters, json: json, jsonRows: jsonRows)
             exit(code)

@@ -144,7 +144,11 @@ public final class WindowlessProcess: @unchecked Sendable {
         }
         let output = self.output, read = self.read
         read.enter()
+        // (A handle names an object of the system's and points at no memory: the thread gets the number, which
+        // may go from one thread to another.)
+        let readNumber = UInt(bitPattern: readEnd)
         Thread.detachNewThread {
+            let readEnd = HANDLE(bitPattern: readNumber)
             var buffer = [UInt8](repeating: 0, count: 16384)
             while true {
                 var count: DWORD = 0

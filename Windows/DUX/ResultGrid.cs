@@ -111,7 +111,7 @@ internal sealed class GridRowView : Canvas
     public readonly Border Band = new() { Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     public readonly Canvas Cells = new();
     public readonly Rectangle Selected = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-    public readonly Border Focus = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(2) };
+    public readonly Border FocusRing = new() { IsHitTestVisible = false, Visibility = Visibility.Collapsed, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(2) };
     public readonly Border GutterBack = new() { IsHitTestVisible = false };
     public readonly TextBlock Number = new() { FontSize = 12, TextAlignment = TextAlignment.Right, IsHitTestVisible = false };
     public readonly Border MapHost = new() { Visibility = Visibility.Collapsed };
@@ -818,7 +818,7 @@ internal sealed class ResultGrid : UserControl
         view.Band.Background = palette.Band;
         view.Number.Foreground = palette.Tertiary;
         view.Number.Width = Math.Max(0, gutter - 14);
-        view.Focus.BorderBrush = palette.Accent;
+        view.FocusRing.BorderBrush = palette.Accent;
         Canvas.SetTop(view.Number, 6);
         AutomationProperties.SetAutomationId(view.Number, $"{id}.Row.{row}");
         if (described.ValueKind == JsonValueKind.Null)
@@ -829,7 +829,7 @@ internal sealed class ResultGrid : UserControl
             view.Extra = 0; view.MapColumn = -1; view.MapHeight = 0; view.RowId = -1;
             view.MapHost.Visibility = view.Grip.Visibility = Visibility.Collapsed;
             Size(view, width, RowHeight);
-            view.Cells.Children.Add(view.Focus);
+            view.Cells.Children.Add(view.FocusRing);
             return;
         }
         view.Number.Text = described.Text("n");
@@ -927,7 +927,7 @@ internal sealed class ResultGrid : UserControl
             }
         }
         view.Spoken = string.Join(" | ", spoken);
-        view.Cells.Children.Add(view.Focus);
+        view.Cells.Children.Add(view.FocusRing);
         Size(view, width, RowHeight + linesHeight + view.MapHeight);
 
         // The map of the row's geometry, under its cells, from the row numbers to the right edge.
@@ -1016,7 +1016,7 @@ internal sealed class ResultGrid : UserControl
         {
             if (selection is not var (ar, ac, fr, fc, child) || view.Row < Math.Min(ar, fr) || view.Row > Math.Max(ar, fr))
             {
-                view.Selected.Visibility = view.Focus.Visibility = Visibility.Collapsed;
+                view.Selected.Visibility = view.FocusRing.Visibility = Visibility.Collapsed;
                 view.GutterBack.Background = null;
                 continue;
             }
@@ -1031,14 +1031,14 @@ internal sealed class ResultGrid : UserControl
             if (view.Row == fr)
             {
                 var top = child >= 0 ? RowHeight + child * LineHeight : 0;
-                view.Focus.Width = widths[fc];
-                view.Focus.Height = child >= 0 ? LineHeight : RowHeight;
-                Canvas.SetLeft(view.Focus, gutter + lefts[fc]);
-                Canvas.SetTop(view.Focus, top);
-                view.Focus.Opacity = focused ? 1 : 0.5;
-                view.Focus.Visibility = Visibility.Visible;
+                view.FocusRing.Width = widths[fc];
+                view.FocusRing.Height = child >= 0 ? LineHeight : RowHeight;
+                Canvas.SetLeft(view.FocusRing, gutter + lefts[fc]);
+                Canvas.SetTop(view.FocusRing, top);
+                view.FocusRing.Opacity = focused ? 1 : 0.5;
+                view.FocusRing.Visibility = Visibility.Visible;
             }
-            else view.Focus.Visibility = Visibility.Collapsed;
+            else view.FocusRing.Visibility = Visibility.Collapsed;
         }
     }
 

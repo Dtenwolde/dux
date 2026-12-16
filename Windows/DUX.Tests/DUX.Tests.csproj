@@ -5,15 +5,14 @@
        the part without the window, and IconChoice.cs) and the feed tool's. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- (For Windows, as the app is: what is tested of it calls the system.) -->
+    <TargetFramework>net8.0-windows</TargetFramework>
     <RootNamespace>Dux.Tests</RootNamespace>
     <AssemblyName>dux-tests</AssemblyName>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <!-- (The app is for Windows only; so is what is tested of it.) -->
-    <NoWarn>$(NoWarn);CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- (The icon files, for the tests of which picture of one the title bar takes.) -->

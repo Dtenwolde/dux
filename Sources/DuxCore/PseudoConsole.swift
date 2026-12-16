@@ -79,8 +79,11 @@ final class PseudoConsole: @unchecked Sendable {
         process = information.hProcess
         input = inWrite
         output = outRead
-        let reading = outRead, waiting = information.hProcess
+        // (A handle names an object of the system's and points at no memory: the threads get the number, which
+        // may go from one thread to another.)
+        let readingNumber = UInt(bitPattern: outRead), waitingNumber = UInt(bitPattern: information.hProcess)
         Thread.detachNewThread { [weak self] in
+            let reading = HANDLE(bitPattern: readingNumber)
             var buffer = [UInt8](repeating: 0, count: 16384)
             while true {
                 var count: DWORD = 0
@@ -91,6 +94,7 @@ final class PseudoConsole: @unchecked Sendable {
             }
         }
         Thread.detachNewThread { [weak self] in
+            let waiting = HANDLE(bitPattern: waitingNumber)
             WaitForSingleObject(waiting, 0xFFFF_FFFF)
             var code: DWORD = 0
             GetExitCodeProcess(waiting, &code)

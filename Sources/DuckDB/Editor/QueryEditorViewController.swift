@@ -184,7 +184,7 @@ final class QueryEditorViewController: NSViewController, QueryEditing, NSTextVie
             range = NSRange(first.range.lowerBound..<last.range.upperBound)
         }
         let original = source.substring(with: range)
-        var options = formatOptions
+        let options = formatOptions
         let result = commandFormatter.format(original, options: options)
         let note = result.untouched == 0 ? nil
             : (result.statements == 1 ? "Not formatted: the statement does not parse" : "\(result.untouched) of \(result.statements) statements were not formatted: they do not parse")
@@ -329,7 +329,7 @@ final class QueryEditorViewController: NSViewController, QueryEditing, NSTextVie
         }
         guard upper - lower <= QueryEditorViewController.typingFormatLimit, !isFormattingOff(for: statement) else { return false }
         let text = source.substring(with: NSRange(location: lower, length: upper - lower))
-        var options = formatOptions
+        let options = formatOptions
         noteUnfinishedWord(at: caret)
         guard let live = liveFormat(text, caret: caret - lower, options: options) else { return false }
         if let word = unfinishedWord { unfinishedWord = lower + formatter.position(of: word - lower, in: text, after: live.text) }
@@ -343,7 +343,7 @@ final class QueryEditorViewController: NSViewController, QueryEditing, NSTextVie
     @discardableResult private func formatFinished(endingAt caret: Int, quietly: Bool) -> Bool {
         guard let statement = snapshot.statement(at: caret), statement.range.count <= QueryEditorViewController.liveFormatLimit,
               !isFormattingOff(for: statement), !leftAlone.contains(canon.key(statement.text)), !(quietly && pausedStatement == statement.index) else { return false }
-        var options = formatOptions
+        let options = formatOptions
         var formatted: String?
         if quietly {
             formatted = settledFormat(statement.text, options: options)
@@ -371,7 +371,7 @@ final class QueryEditorViewController: NSViewController, QueryEditing, NSTextVie
         guard let first, let last, last.range.upperBound - first.range.lowerBound <= 10 * QueryEditorViewController.liveFormatLimit else { return false }
         let range = NSRange(first.range.lowerBound..<last.range.upperBound)
         let text = source.substring(with: range)
-        var options = formatOptions
+        let options = formatOptions
         let result = commandFormatter.format(text, options: options)
         guard result.text != text else { return false }
         replace(range, text, with: result.text, quietly: true)
@@ -388,7 +388,7 @@ final class QueryEditorViewController: NSViewController, QueryEditing, NSTextVie
         guard !textView.hasMarkedText(), textView.selectedRanges.count == 1, textView.undoManager?.isUndoing != true, textView.undoManager?.isRedoing != true,
               let statement = snapshot.statement(at: word), statement.range.contains(word), pausedStatement != statement.index, statement.range.count <= QueryEditorViewController.liveFormatLimit,
               !isFormattingOff(for: statement), !leftAlone.contains(canon.key(statement.text)) else { return }
-        var options = formatOptions
+        let options = formatOptions
         guard let formatted = settledFormat(statement.text, options: options) else { return }
         replace(NSRange(statement.range), statement.text, with: formatted, quietly: true)
         lastAutomatic = (textGeneration, canon.key(formatted))
