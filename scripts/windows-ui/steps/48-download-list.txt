@@ -20,8 +20,8 @@ wait Models.Status.steady 10 ^Paused at .* of 3 MB$
 forward Models.Bar.steady 2
 key Space
 wait Models.Primary.steady 10 ^Pause$
-forward Models.Bar.steady 90 Models.Status.steady ^(Checking the download|In use)
-wait Models.Status.steady 20 ^In use$
+forward Models.Bar.steady 90 Models.Status.steady ^(Checking the download|In use · will run on\b)
+wait Models.Status.steady 20 ^In use · will run on\b
 gone Models.Bar.steady
 # One that breaks off half way, and is taken up again. (Its line is further down the page.)
 wheel Models.Status.steady -4

@@ -53,6 +53,9 @@ public final class ModelSetupModel {
         public var secondsLeft: Double?
         /// Of the model in use, once it is loaded: where it computes ("runs on the processor (AVX2)").
         public var runsOn: String?
+        /// Of the model in use, while no helper has it loaded: where it is expected to compute, worded as an
+        /// expectation ("will run on Apple M3 Max"). `nil`: nothing is known.
+        public var expects: String?
         /// It will answer slowly on this Mac, and why; `nil`: it will not, or nothing is known of it.
         public var slow: ModelChoice.Slow?
         public var id: String { entry.id }
@@ -119,7 +122,8 @@ public final class ModelSetupModel {
                 return (paused ? "Paused at " : "") + "\(ByteText.size(received)) of \(ByteText.size(total))"
                     + (paused ? "" : " · " + (secondsLeft.map { DownloadPace.words(secondsLeft: $0) } ?? DownloadPace.estimating))
             case .verifying: return "Checking the download…"
-            case .ready: return isChosen ? "In use" + (runsOn.map { ": " + $0 } ?? "") : "Ready"
+            // (Where it computes: what its helper said once it had loaded it; until then, what is expected.)
+            case .ready: return isChosen ? "In use" + ((runsOn ?? expects).map { " · " + $0 } ?? "") : "Ready"
             case .failed(let failure, let received): return failure.message + (received > 0 ? " \(ByteText.size(received)) are kept." : "")
             }
         }
@@ -217,23 +221,44 @@ public final class ModelSetupModel {
         }
         // (What was said of one model is not said of the next.)
         if let running, running.model != chosen { self.running = nil }
+        if let learned, learned.model != chosen { self.learned = nil }
         for index in rows.indices {
             rows[index].isChosen = rows[index].id == chosen
             rows[index].runsOn = rows[index].isChosen ? running?.words : nil
+            rows[index].expects = rows[index].isChosen ? learned?.words ?? expectation : nil
+        }
+    }
+
+    /// Where a model is expected to compute on this computer while no helper has one loaded ("will run on the
+    /// processor"), as the app that owns the helper says it. Shown behind "In use" until the helper says where
+    /// the model does compute, and again when the helper has stopped. `nil`: nothing is said.
+    public var expectation: String? {
+        didSet {
+            guard expectation != oldValue else { return }
+            for index in rows.indices { rows[index].expects = rows[index].isChosen ? learned?.words ?? expectation : nil }
+            notify()
         }
     }
 
     /// Where the model in use computes, in words, as its helper said when it had loaded it; `nil` when the
-    /// helper has stopped. Shown behind "In use".
-    public func runs(on words: String?) {
+    /// helper has stopped. Shown behind "In use". `again`: the same as an expectation ("will run on …"), which
+    /// is what the line says of this model once the helper has stopped: what was found is the best guess.
+    public func runs(on words: String?, again: String? = nil) {
         let chosen = rows.first { $0.isChosen }?.id
         let next = words.flatMap { words in chosen.map { (model: $0, words: words) } }
-        guard next?.model != running?.model || next?.words != running?.words else { return }
+        let later = again.flatMap { words in chosen.map { (model: $0, words: words) } } ?? learned
+        guard next?.model != running?.model || next?.words != running?.words || later?.model != learned?.model || later?.words != learned?.words else { return }
         running = next
-        for index in rows.indices { rows[index].runsOn = rows[index].isChosen ? next?.words : nil }
+        learned = later
+        for index in rows.indices {
+            rows[index].runsOn = rows[index].isChosen ? next?.words : nil
+            rows[index].expects = rows[index].isChosen ? later?.words ?? expectation : nil
+        }
         notify()
     }
     private var running: (model: String, words: String)?
+    /// What the helper found for the model in use the last time it had it loaded, as an expectation.
+    private var learned: (model: String, words: String)?
 
     /// The model that answers: chosen and ready. `nil`: there is none, and the window is the SQL editor.
     public var activeModel: ModelEntry? { rows.first { $0.isChosen && $0.state.isReady }?.entry }

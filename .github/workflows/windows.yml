@@ -30,9 +30,11 @@ permissions:
   contents: read
 
 # A newer push to a pull request replaces the run before it. Runs of main and of a tag are
-# never cancelled: a release that is half way must finish or fail on its own.
+# never cancelled: a release that is half way must finish or fail on its own. The kind of
+# run is part of the group, because only one run of a group can wait: without it a merge
+# into main would replace a run started by hand that is still waiting its turn.
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

@@ -514,12 +514,34 @@ private func query(_ sql: String) -> MockStep { .call(ToolName.runQuery, ["sql":
         #expect(setup.activeModel?.id == "slide-rule-12b" && setup.rows[0].status == "Ready")
         // Where the model in use computes is said behind it, once its helper has said so, and not of the next model.
         setup.runs(on: "runs on the processor (AVX2)")
-        #expect(setup.rows[1].status == "In use: runs on the processor (AVX2)" && setup.rows[0].status == "Ready")
+        #expect(setup.rows[1].status == "In use · runs on the processor (AVX2)" && setup.rows[0].status == "Ready")
         setup.runs(on: nil)
         #expect(setup.rows[1].status == "In use")
-        setup.runs(on: "runs on the processor (AVX2)")
+        // Before the helper has loaded the model the line says where it is expected to compute, as an expectation,
+        // and only of the model in use; what the helper says takes its place, and it is back when the helper stops.
+        changes = 0
+        setup.expectation = "will run on NVIDIA GeForce RTX 4050 Laptop GPU"
+        #expect(setup.rows[1].status == "In use · will run on NVIDIA GeForce RTX 4050 Laptop GPU" && setup.rows[0].status == "Ready" && changes == 1)
+        setup.expectation = "will run on NVIDIA GeForce RTX 4050 Laptop GPU"
+        #expect(changes == 1)
+        setup.runs(on: "runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers")
+        #expect(setup.rows[1].status == "In use · runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers" && changes == 2)
+        setup.runs(on: nil)
+        #expect(setup.rows[1].status == "In use · will run on NVIDIA GeForce RTX 4050 Laptop GPU" && changes == 3)
+        // What the helper found for this model is what is expected of it afterwards: here, that the card took none of it.
+        setup.runs(on: "runs on the processor (AVX2): no graphics card it can use was found", again: "will run on the processor (AVX2): no graphics card it can use was found")
+        #expect(setup.rows[1].status == "In use · runs on the processor (AVX2): no graphics card it can use was found")
+        setup.runs(on: nil)
+        #expect(setup.rows[1].status == "In use · will run on the processor (AVX2): no graphics card it can use was found")
+        // Another model: what was found for the first is not said of it; the computer's expectation is.
+        setup.runs(on: "runs on the processor (AVX2)", again: "will run on the processor (AVX2)")
         setup.choose("abacus-4b")
-        #expect(setup.activeModel?.id == "abacus-4b" && setup.rows[0].status == "In use" && setup.rows[1].status == "Ready")
+        #expect(setup.activeModel?.id == "abacus-4b" && setup.rows[0].status == "In use · will run on NVIDIA GeForce RTX 4050 Laptop GPU" && setup.rows[1].status == "Ready")
+        // (And the list that is read again keeps it.)
+        await setup.reload()
+        #expect(setup.rows[0].status == "In use · will run on NVIDIA GeForce RTX 4050 Laptop GPU" && setup.rows[1].status == "Ready")
+        setup.expectation = nil
+        #expect(setup.rows[0].status == "In use")
         setup.choose("difference-engine-32b")                              // not downloaded, and too large: not chosen
         #expect(setup.activeModel?.id == "abacus-4b")
         // A model that cannot be removed says why, and is still there; the next thing that works takes the words away.

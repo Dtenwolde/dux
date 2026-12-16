@@ -5,7 +5,7 @@ import Foundation
 // (the lines "using device …", "offloaded N/M layers to GPU" and "system_info: …"), so that a helper built for a
 // graphics card that found none, or put nothing on it, is seen to run on the processor and is not taken for fast.
 
-public struct LlamaAcceleration: Sendable, Equatable {
+public struct LlamaAcceleration: Sendable, Equatable, Codable {
     /// The graphics card the helper chose, by its own name ("NVIDIA GeForce RTX 4050 Laptop GPU"); none on the processor.
     public var device: String?
     /// How many of the model's layers went to the card, of how many.
@@ -30,11 +30,42 @@ public struct LlamaAcceleration: Sendable, Equatable {
     /// "runs on NVIDIA GeForce RTX 4050 Laptop GPU, 25 of 33 layers", "runs on the processor (AVX2)", and with
     /// the reason behind it when a graphics card was expected: "runs on the processor (AVX2): no graphics card
     /// it can use was found".
-    public var words: String {
+    public var words: String { "runs on " + place() }
+
+    /// The same as an expectation, for the time when no helper has the model loaded: "will run on NVIDIA GeForce
+    /// RTX 4050 Laptop GPU, 25 of 33 layers", "will run on the processor (AVX2): no graphics card it can use was
+    /// found". `counts`: with the layers, which are one model's (left out when it may be another model's turn).
+    public func expected(counts: Bool = true) -> String { "will run on " + place(counts: counts) }
+
+    private func place(counts: Bool = true) -> String {
         if let device, let offloaded, offloaded > 0 {
-            return "runs on \(device), " + (layers.map { "\(offloaded) of \($0) layers" } ?? "\(offloaded) layers")
+            guard counts else { return device }
+            return "\(device), " + (layers.map { "\(offloaded) of \($0) layers" } ?? "\(offloaded) layers")
         }
-        return "runs on the processor" + (processor.map { " (\($0))" } ?? "") + (why.map { ": \($0)" } ?? "")
+        return "the processor" + (processor.map { " (\($0))" } ?? "") + (why.map { ": \($0)" } ?? "")
+    }
+
+    // MARK: what the last helper said, for the next launch
+
+    /// What is kept of the last loading, with the helper that said it: another helper's word is not this one's.
+    private struct Kept: Codable {
+        var helper: String
+        var found: LlamaAcceleration
+    }
+    private static func file(in directory: URL) -> URL { directory.appendingPathComponent("llama-server.runs-on.json") }
+
+    /// Writes down where the helper computed, beside its log: the list of models says it as an expectation
+    /// before the next helper has loaded a model.
+    public func remember(in directory: URL, helper: String) {
+        guard let data = try? JSONEncoder().encode(Kept(helper: helper, found: self)) else { return }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: Self.file(in: directory), options: .atomic)
+    }
+
+    /// What a helper of that name said the last time it loaded a model; `nil`: nothing is kept of it.
+    public static func remembered(in directory: URL, helper: String) -> LlamaAcceleration? {
+        guard let data = try? Data(contentsOf: file(in: directory)), let kept = try? JSONDecoder().decode(Kept.self, from: data), kept.helper == helper else { return nil }
+        return kept.found
     }
 
     /// A line of the helper's that says where it computes, or why not on a graphics card: kept as it passes (the
