@@ -228,6 +228,10 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(RunButton, running ? "Cancel" : "Run");
         SqlStatus.Text = sql.Text("status");
         editor.Preview(sql.Part("preview"));
+        // A query reads a remote file, and remote previews ask first: the bar that asks.
+        var asks = running ? "" : sql.Text("consent");
+        SqlConsentText.Text = asks;
+        SqlConsentBar.Visibility = asks.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         // Statements above the one that is previewed have not been run: a button runs them.
         var pending = running ? "" : sql.Text("pendingRun");
         RunPendingButton.Content = pending;
@@ -310,6 +314,8 @@ public sealed partial class MainWindow : Window
     private void OnRun(object sender, RoutedEventArgs e) { if (RunText.Text == "Cancel") Core.Call("cancel"); else editor.Run(false); editor.FocusBox(); }
     private void OnRunAll(object sender, RoutedEventArgs e) { editor.Run(true); editor.FocusBox(); }
     private void OnRunPending(object sender, RoutedEventArgs e) { Core.Call("runPending"); editor.FocusBox(); }
+    private void OnConsentAllow(object sender, RoutedEventArgs e) { Core.Call("remoteConsent", ("allow", true)); editor.FocusBox(); }
+    private void OnConsentNotNow(object sender, RoutedEventArgs e) { Core.Call("remoteConsent", ("allow", false)); editor.FocusBox(); }
     private void OnLivePreview(object sender, RoutedEventArgs e) { Core.Call("editorSet", ("livePreview", LiveToggle.IsChecked == true)); editor.FocusBox(); }
     private void OnFormat(object sender, RoutedEventArgs e) { editor.Format(false); editor.FocusBox(); }
     private void OnFormatAll(object sender, RoutedEventArgs e) { editor.Format(true); editor.FocusBox(); }

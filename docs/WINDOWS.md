@@ -167,6 +167,11 @@ and `NameLookup`, and the rules the Mac's view controller has around them, so th
   line is there while the statement has parts. The part is tinted in the text with a bar in the margin, and the
   status line names it ("Preview of CTE totals · 4 rows"). A part that cannot run alone (it uses columns of the
   query around it) falls back to the whole query, and the status line says so.
+- **Remote files.** With "Preview remote files while typing" at "Ask first" (Settings) a query that reads a file
+  from the web is not previewed and nothing is fetched: a bar over the status line asks ("Preview reads from
+  https://…", `Sql.Consent`), as on the Mac. "Allow" previews remote files in this window from now on (the
+  setting stays as it is: `PreviewPolicy.allowingRemotePreviews`, which the Mac's window asks too; the command is
+  `remoteConsent`); "Not Now" leaves the statement alone until it is edited (`QueryTabModel.consentDeclined`).
 - **The cursor's ways.** See the keys below. Go to Definition (F12) on a name the statement defines itself (a
   CTE, an alias) selects the place where it is defined; on a table or a view of the catalog it shows that table
   in the sidebar, as on the Mac (`QueryNavigation.definition`, which the Mac's editor asks too): the sidebar
@@ -836,9 +841,7 @@ once by hand on `main` and look at the signed installers it keeps.
 
 The Mac's window is ahead in places. In the editor: the markers in the margin (the small eyes) and the hint
 beside a part under the pointer, which choose which part of a statement is previewed (the keys, a click with Ctrl
-and the crumbs do); and with "Preview remote files while
-typing" at "Ask first" a query on a remote file is not previewed and a line says so, where the Mac asks in a bar
-and can allow it for the window. In Ask: the
+and the crumbs do). In Ask: the
 Column Explorer of a result ("Columns"), sources that open the
 documentation, renaming and reordering conversations, colours in the statements. In the sidebar: the summary's
 distribution of a column's values.
@@ -894,7 +897,8 @@ to place, which stay rows with a sentence that says why); 52 the question before
 in memory (Cancel, Save Database As… with and without a file, and Close, which is asked once); 54 to 57 the
 advice in the list of models by what the model's helper found (nothing yet, no graphics card, a card that took a
 part of the smallest model, a card that takes the next larger one whole); 65 Go to Definition on a table, which
-the sidebar shows; 66 the preview of one part of a statement, and the crumbs that say which; 5 is
+the sidebar shows; 66 the preview of one part of a statement, and the crumbs that say which; 67 the bar that asks before a remote
+file is previewed (the file is served on this computer); 5 is
 the one with the model (`-Ask`). Every scene keeps its settings under a name of its own (`DUX_SETTINGS`), never
 among the person's, and begins with the settings as they come; 21 and 26 look at what the scene before them left
 (as 14 does with the window's state of 13), so run them with it: `-Only 20,21`. The models that are downloaded

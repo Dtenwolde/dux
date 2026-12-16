@@ -101,6 +101,7 @@
 #   copies <number> [<seconds>]      fails unless so many copies of the app have a window (within the seconds)
 #   file <path> <seconds> [<regex>]  until the file is there (and its text matches); fails after the seconds
 #   nofile <path>                    fails if the file or folder is there
+#   nomatch <path> <regex>           fails if the file is there and its text matches
 #   registry <key> [<value name>]    fails unless the key (and the value in it) is in the registry; prints the value
 #   noregistry <key> [<value name>]  fails if it is
 #
@@ -1082,6 +1083,11 @@ foreach ($line in Get-Content -LiteralPath $Steps -Encoding UTF8) {
         }
         if (-not $ok) { throw "$path is not there$(if ($pattern) { ", or does not say $pattern" })" }
         Write-Output "ok: $path is there"
+      }
+      'nomatch' {
+        $path, $pattern = $rest -split ' ', 2
+        if ((Test-Path -LiteralPath $path) -and ([IO.File]::ReadAllText($path) -match $pattern)) { throw "$path says $pattern" }
+        Write-Output "ok: $path does not say $pattern"
       }
       'nofile' {
         if (Test-Path -LiteralPath $rest) { throw "$rest is there" }

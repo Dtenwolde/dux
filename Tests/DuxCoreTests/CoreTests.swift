@@ -643,5 +643,37 @@ struct CoreTests {
         try await Fixture.wait("the text in the session's folder", seconds: 10) { isKept() }
         _ = core.call(["cmd": "closeTab"])
     }
+    /// With "Preview remote files while typing" at "Ask first", a query on a remote file is not previewed: the
+    /// state has the question for the bar. "Not Now" leaves the statement alone until it is edited; "Allow" holds
+    /// for the window, whatever the setting says. (The address is this computer's, and nothing listens there.)
+    @Test func aRemoteFileIsPreviewedOnlyAfterTheBarWasAnswered() async throws {
+        let core = try Fixture.started()
+        _ = core.call(["cmd": "switchMode", "to": "sql"])
+        _ = core.call(["cmd": "newTab"])
+        defer { _ = core.call(["cmd": "closeTab"]) }
+        #expect(core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.remotePreviews, "value": "ask"])["done"] as? Bool == true)
+        defer { _ = core.call(["cmd": "settingSet", "key": WorkbenchSettings.Key.remotePreviews, "value": "on"]) }
+        func consent() -> String? { Fixture.sql(core)["consent"] as? String }
+        func status() -> String { Fixture.sql(core)["status"] as? String ?? "" }
+        func write(_ text: String) {
+            _ = core.call(["cmd": "edit", "text": text, "start": (text as NSString).length, "length": 0])
+            _ = core.call(["cmd": "caret", "start": (text as NSString).length, "length": 0])
+        }
+        write("FROM 'http://127.0.0.1:9/none.csv'")
+        try await Fixture.wait("the question") { consent() == "Preview reads from http://…" }
+        #expect(status().hasPrefix("Not previewed yet: reads from http://") && status().contains("Ctrl+Enter"))
+        // Not Now: the bar goes, the line says why there is no preview; an edit asks again.
+        _ = core.call(["cmd": "remoteConsent", "allow": false])
+        #expect(consent() == nil)
+        #expect(status().hasPrefix("Not previewed: reads from http://, and remote previews ask first"))
+        write("FROM 'http://127.0.0.1:9/nothing.csv'")
+        try await Fixture.wait("the question again") { consent() != nil }
+        // Allow: remote files are previewed in this window from now on. (This one is not there: the preview fails.)
+        _ = core.call(["cmd": "remoteConsent", "allow": true])
+        try await Fixture.wait("the answer") { consent() == nil && !status().hasPrefix("Not previewed yet") }
+        write("FROM 'http://127.0.0.1:9/other.csv'")
+        try await Fixture.wait("no question for another remote file", seconds: 5) { !status().isEmpty }
+        #expect(consent() == nil && !status().hasPrefix("Not previewed yet"))
+    }
 }
 #endif

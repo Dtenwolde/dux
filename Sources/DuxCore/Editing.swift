@@ -94,7 +94,8 @@ final class Editing {
             }
         }
         assistant.resultPaneShowsPreview = tab.paneShowsPreview
-        let policy = settings.previewPolicy
+        // (Remote files are previewed in this window once "Allow" was answered to the bar that asks.)
+        let policy = settings.previewPolicy.allowingRemotePreviews(remotePreviewsAllowed)
         if assistant.liveQuery.policy != policy { assistant.liveQuery.policy = policy }
         if tab.previewPolicy != policy { tab.previewPolicy = policy }
         if assistant.isLivePreviewEnabled != settings.livePreview { assistant.isLivePreviewEnabled = settings.livePreview }
@@ -142,6 +143,9 @@ final class Editing {
     }
     private var running = Set<UUID>()
     private var restoringTarget = false
+    /// "Allow" was answered to the question whether a remote file is previewed: for this window from now on
+    /// (the setting stays what it is).
+    var remotePreviewsAllowed = false
 
     /// What the line of crumbs under the editor says: "Preview of", then the whole query and the parts of it that
     /// hold the cursor (or the one that was chosen), the one that is previewed marked; `nil` while the statement
@@ -265,6 +269,18 @@ extension Core {
             var runs: [Int] = []
             for run in view.runs { runs.append(run.range.location); runs.append(run.range.length); runs.append(Int(run.role.rawValue)) }
             return ["runs": runs]
+        }
+        if name == "remoteConsent" {
+            // The bar that asks before a remote file is previewed: "Allow" previews remote files in this window from
+            // now on; "Not Now" leaves this statement alone until it is edited.
+            if flag("allow") {
+                editing.remotePreviewsAllowed = true
+                editorSettingsChanged()
+            } else {
+                model.selectedTab?.consentDeclined = true
+            }
+            changed()
+            return [:]
         }
         if name == "editorSet" {
             editing.set(command)

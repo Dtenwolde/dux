@@ -226,6 +226,10 @@ if ($LASTEXITCODE -ne 0) { Write-Output 'prove: the data could not be made'; exi
 $scenes += @{ steps = '65-definition-sidebar.txt'; arguments = @((Join-Path $data 'wide.duckdb')); environment = @{ DUX_WINDOW_STATE = (Join-Path $data 'state-definition') } }
 # (The live preview of one part of a statement, and the crumbs that say which.)
 $scenes += @{ steps = '66-preview-part.txt'; arguments = @() }
+# (The bar that asks before a remote file is previewed: the file is served on this computer, and the server's log
+# of this scene says when it was first asked for.)
+Copy-Item -LiteralPath (Join-Path $data 'cities.csv') -Destination (Join-Path $served 'towns.csv')
+$scenes += @{ steps = '67-remote-consent.txt'; arguments = @(); server = $true; log = (Join-Path $data 'remote-server.log') }
 if ($Associations) { $scenes += @{ steps = '45-association.txt'; arguments = @(); environment = $files } }
 if ($Ask) {
   $scenes += @{ steps = '5-ask.txt'; arguments = @((Join-Path $data 'shop.duckdb')); environment = @{ DUX_WINDOW_STATE = $state }; crash = $true }
@@ -256,7 +260,10 @@ foreach ($scene in $scenes) {
   foreach ($name in $set.Keys) { [Environment]::SetEnvironmentVariable($name, $set[$name], 'Process') }
   $server = $null
   if ($scene.server) {
-    $server = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $here 'model-server.ps1') + '"'), '-Folder', ('"' + $served + '"'), '-Port', "$port", '-Log', ('"' + (Join-Path $Shots 'model-server.log') + '"')) -WindowStyle Hidden -PassThru
+    # (A scene that looks at what was asked of the server has a log of its own, begun anew.)
+    $log = if ($scene.log) { $scene.log } else { Join-Path $Shots 'model-server.log' }
+    if ($scene.log) { Remove-Item -Force -LiteralPath $log -ErrorAction SilentlyContinue }
+    $server = Start-Process -FilePath powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $here 'model-server.ps1') + '"'), '-Folder', ('"' + $served + '"'), '-Port', "$port", '-Log', ('"' + $log + '"')) -WindowStyle Hidden -PassThru
     Start-Sleep -Seconds 2
   }
   $started = if ($scene.arguments.Count -gt 0) { Start-Process -FilePath $program -ArgumentList ($scene.arguments | ForEach-Object { '"' + $_ + '"' }) -PassThru } else { Start-Process -FilePath $program -PassThru }

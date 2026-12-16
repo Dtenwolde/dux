@@ -359,6 +359,12 @@ func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
         #expect(tab.paneState().remoteConsent == nil)
         tab.text += " "
         #expect(tab.paneState().remoteConsent == "https://")
+        // "Allow" holds for the window: "Ask first" becomes "On" there; "Off" stays off, and without the answer nothing changes.
+        var policy = PreviewPolicy.standard
+        policy.remotePreviews = .ask
+        #expect(policy.allowingRemotePreviews(true).remotePreviews == .on && policy.allowingRemotePreviews(false).remotePreviews == .ask)
+        policy.remotePreviews = .off
+        #expect(policy.allowingRemotePreviews(true).remotePreviews == .off)
 
         let error = SQLError(kind: .binding, type: "Binder", message: "Referenced column \"x\" not found\nCandidates: y", range: 7..<8)
         tab.previewChanged(.error(error, statement: statement))
