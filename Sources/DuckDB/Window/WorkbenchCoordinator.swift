@@ -1063,6 +1063,7 @@ final class WorkbenchCoordinator: NSObject, NSMenuItemValidation, NSMenuDelegate
             func insert(_ new: NSMenuItem) { view.insertItem(new, at: index); index += 1 }
             insert(item("Editor", #selector(DatabaseWindowController.showEditorMode(_:)), "1"))
             insert(item("Terminal", #selector(DatabaseWindowController.showTerminalMode(_:)), "2"))
+            insert(item("Sheet", #selector(DatabaseWindowController.showSheetMode(_:)), "3"))
             insert(.separator())
             insert(item("Show Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control]))
             insert(item("Show Column Explorer", #selector(DatabaseWindowController.toggleColumnExplorer(_:)), "i"))
