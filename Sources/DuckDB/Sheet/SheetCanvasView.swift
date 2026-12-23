@@ -28,9 +28,16 @@ protocol SheetCanvasDelegate: AnyObject {
     func canvas(_ canvas: SheetCanvasView, menuFor target: SheetCanvasView.Hit) -> NSMenu?
 }
 
+/// "Undo" and "Redo" as the Edit menu sends them to whatever has the keyboard. AppKit's text views answer to both
+/// without declaring them, so the menu and the sheet share this name for the two.
+@objc protocol UndoActions {
+    func undo(_ sender: Any?)
+    func redo(_ sender: Any?)
+}
+
 enum SheetCommand { case clear, copy, cut, paste, fillDown, fillRight, undo, redo, selectAll, addRow }
 
-final class SheetCanvasView: NSView {
+final class SheetCanvasView: NSView, UndoActions {
     static let rowHeight: CGFloat = 22
     static let headerHeight: CGFloat = 40
     static let lettersHeight: CGFloat = 16

@@ -1014,9 +1014,9 @@ final class WorkbenchCoordinator: NSObject, NSMenuItemValidation, NSMenuDelegate
             }
         }
 
-        if let edit = menu("Edit"), !edit.items.contains(where: { $0.action == Selector(("undo:")) }) {
-            edit.insertItem(item("Undo", Selector(("undo:")), "z"), at: 0)
-            edit.insertItem(item("Redo", Selector(("redo:")), "Z"), at: 1)
+        if let edit = menu("Edit"), !edit.items.contains(where: { $0.action == #selector(UndoActions.undo(_:)) }) {
+            edit.insertItem(item("Undo", #selector(UndoActions.undo(_:)), "z"), at: 0)
+            edit.insertItem(item("Redo", #selector(UndoActions.redo(_:)), "Z"), at: 1)
             edit.insertItem(.separator(), at: 2)
             edit.insertItem(item("Cut", #selector(NSText.cut(_:)), "x"), at: 3)
             if let paste = edit.items.firstIndex(where: { $0.action == #selector(NSText.paste(_:)) }) {
