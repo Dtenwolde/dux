@@ -123,6 +123,12 @@ public indirect enum FormulaNode: Hashable, Sendable {
         return self
     }
 
+    /// Whether this is `""`, in parentheses or not: how a formula says "an empty cell".
+    var isEmptyText: Bool {
+        if case .text(let text) = bare { return text.isEmpty }
+        return false
+    }
+
     /// The formula in a column `distance` further to the right: references that are not pinned go along.
     /// `nil` when one of them would leave the sheet of `columnCount` columns.
     public func movedRight(by distance: Int, columnCount: Int) -> FormulaNode? {

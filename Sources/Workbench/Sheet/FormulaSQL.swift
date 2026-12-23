@@ -251,7 +251,7 @@ public struct FormulaCompiler {
 
     private mutating func topLevel(_ node: FormulaNode) throws -> Fragment {
         // An empty text in a column that holds no text is an empty cell: =IF(B2>5,B2,"").
-        if case .text("") = node.bare, targetType != .text { return Fragment("NULL", .empty) }
+        if node.isEmptyText, targetType != .text { return Fragment("NULL", .empty) }
         return try compile(node)
     }
 
@@ -535,16 +535,20 @@ public struct FormulaCompiler {
     }
 
     private mutating func compare(_ op: FormulaNode.Operator, _ left: FormulaNode, _ right: FormulaNode) throws -> Fragment {
-        // A comparison with "" asks whether the cell is empty.
+        // A comparison with "" asks whether the cell is empty. (Two questions and no loop over the two sides: Swift
+        // 6.4 lets go of the text too early when it unrolls that loop, and its Windows build stops with an error there.)
         if op == .equal || op == .unequal {
-            for (side, other) in [(left, right), (right, left)] {
-                guard case .text("") = side.bare else { continue }
-                let value = try compile(other)
-                if value.type == .text || value.type == .unknown { return Fragment("coalesce(\(value.sql), '') \(op.rawValue) ''", .truth, level: Level.compare) }
-                return Fragment("\(wrapped(value, Level.compare + 1)) IS \(op == .equal ? "" : "NOT ")NULL", .truth, level: Level.compare)
-            }
+            if left.isEmptyText { return try emptiness(op, of: right) }
+            if right.isEmptyText { return try emptiness(op, of: left) }
         }
         return try comparison(op, compile(left), compile(right))
+    }
+
+    /// `node = ""` and `node <> ""`.
+    private mutating func emptiness(_ op: FormulaNode.Operator, of node: FormulaNode) throws -> Fragment {
+        let value = try compile(node)
+        if value.type == .text || value.type == .unknown { return Fragment("coalesce(\(value.sql), '') \(op.rawValue) ''", .truth, level: Level.compare) }
+        return Fragment("\(wrapped(value, Level.compare + 1)) IS \(op == .equal ? "" : "NOT ")NULL", .truth, level: Level.compare)
     }
 
     /// Text is compared as Excel does, without regard to case.
@@ -571,7 +575,7 @@ public struct FormulaCompiler {
     /// The values of a condition's branches as one type: text when any is text, and an empty text among others is an empty cell.
     private mutating func branches(_ nodes: [FormulaNode]) throws -> ([String], FormulaType) {
         let values = try nodes.map { try compile($0) }
-        let isEmptyText = nodes.map { node -> Bool in if case .text("") = node.bare { return true } else { return false } }
+        let isEmptyText = nodes.map(\.isEmptyText)
         let kinds = zip(values, isEmptyText).filter { !$0.1 && $0.0.type != .empty }.map(\.0.type)
         guard let first = kinds.first else { return (values.map { targetType == .text ? $0.sql : "NULL" }, .text) }
         if !kinds.contains(.text) {
@@ -958,7 +962,7 @@ public struct FormulaCompiler {
             let found = try find(arguments[0], in: columns[0], span, giving: columns[1])
             guard arguments.count > 3, arguments[3] != .missing else { return found }
             let otherwise = try compile(arguments[3])
-            if case .text("") = arguments[3].bare, targetType != .text { return found }
+            if arguments[3].isEmptyText, targetType != .text { return found }
             let mixed = (found.type == .text) != (otherwise.type == .text)
             return Fragment("coalesce(\(mixed ? text(found).sql : found.sql), \(mixed ? text(otherwise).sql : otherwise.sql))", mixed ? .text : found.type)
         case "VLOOKUP":
