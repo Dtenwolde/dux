@@ -464,6 +464,20 @@ final class LocalSession: Session, @unchecked Sendable {
         }
     }
 
+    func read(_ sql: String, maxRows: Int) async throws -> TextRows {
+        if let nul = LocalSession.nulError(in: sql) { throw EngineError.sql(nul) }
+        let answer: Result<TextRows, EngineError> = await enqueue(sql) { [self] _ in
+            guard !isClosed else { return .failure(.closed) }
+            do {
+                let rows = try worker.connection.execute(sql, maxRows: maxRows) { [self] in !wasInterrupted }
+                return .success(TextRows(columnNames: rows.names, cells: rows.cells, isComplete: rows.complete))
+            } catch let error as NativeError {
+                return .failure(.sql(SQLErrorParser.parse(error.text, sql: sql).withLineContext(in: sql)))
+            } catch { return .failure(.closed) }
+        }
+        return try answer.get()
+    }
+
     /// A query: its rows go to the result store. `limit` for a preview: that many rows at most.
     func query(_ statement: StatementSpan, limit: Int?, tick: @escaping () -> Bool, giveUp: (() -> Bool)? = nil) -> RunOutcome.Status {
         // Prepared as written first: errors come with their place in the user's own text, and
